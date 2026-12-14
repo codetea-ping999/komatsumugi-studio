@@ -3324,3 +3324,39 @@ pre,
   font-size: 0.8rem;
   overflow-wrap: anywhere;
 }
+
+/* GLB viewer inside the 3D asset facts */
+.glb-viewer {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.glb-viewer__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.glb-viewer__toolbar button {
+  min-height: 36px;
+  padding: 0 12px;
+}
+.glb-viewer__stage {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.glb-viewer__canvas {
+  display: block;
+  width: 100%;
+  height: clamp(240px, 45vh, 480px);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  touch-action: none;
+}
+.glb-viewer__canvas[hidden] {
+  display: none;
+}
+.glb-viewer__name {
+  overflow-wrap: anywhere;
+}
