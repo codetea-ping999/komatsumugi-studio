@@ -518,7 +518,9 @@ describe("Project scope of the gallery", () => {
     await waitFor(() =>
       expect(requests.some((request) => request.path === "/gallery?project_id=project_c")).toBe(true),
     );
-    expect((projectSelect as HTMLSelectElement).value).toBe(projectC.id);
+    // The project is selected inside a transition, so the select catches up
+    // after the request for its gallery has already gone out.
+    await waitFor(() => expect((projectSelect as HTMLSelectElement).value).toBe(projectC.id));
 
     // Project A's gallery now arrives late; it must not land on project C.
     releaseProjectA();
