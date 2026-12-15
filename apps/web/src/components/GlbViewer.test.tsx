@@ -64,4 +64,17 @@ describe("GlbViewer", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("3D を表示できませんでした");
     expect(createGlbScene).not.toHaveBeenCalled();
   });
+
+  it("starts a fresh load when asked again after an error", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503 });
+    render(<GlbViewer url="/outputs/models3d/a.glb" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "回して見る" }));
+    await screen.findByRole("alert");
+
+    fireEvent.click(screen.getByRole("button", { name: "回して見る" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(resetButton().disabled).toBe(false));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

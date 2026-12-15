@@ -20,12 +20,18 @@ const ZOOM_STEP = 0.8;
 export function GlbViewer({ url }: GlbViewerProps) {
   const t = useT();
   const [source, setSource] = useState<Source | null>(null);
+  // Bumped on every open, so asking again after an error starts a fresh load.
+  const [attempt, setAttempt] = useState(0);
+  const open = (next: Source) => {
+    setSource(next);
+    setAttempt((count) => count + 1);
+  };
   const fileInput = useRef<HTMLInputElement>(null);
 
   const pickFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      setSource({ kind: "file", file });
+      open({ kind: "file", file });
     }
     // Allow picking the same file again after closing.
     event.target.value = "";
@@ -39,7 +45,7 @@ export function GlbViewer({ url }: GlbViewerProps) {
             type="button"
             className="secondary-button"
             aria-pressed={source?.kind === "asset"}
-            onClick={() => setSource({ kind: "asset", url })}
+            onClick={() => open({ kind: "asset", url })}
           >
             {t("回して見る")}
           </button>
@@ -67,7 +73,7 @@ export function GlbViewer({ url }: GlbViewerProps) {
       </div>
       {source ? (
         <GlbStage
-          key={source.kind === "asset" ? source.url : `${source.file.name}:${source.file.lastModified}`}
+          key={attempt}
           source={source}
         />
       ) : null}

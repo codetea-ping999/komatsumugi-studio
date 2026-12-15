@@ -21,7 +21,14 @@ import {
   type Object3D,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+// Bundled with the app so compressed models never fetch a decoder from a CDN.
+// Named explicitly: DRACOLoader's own default path breaks under the Vite dev
+// server, where three is pre-bundled into another folder.
+import dracoWrapperUrl from "three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url";
+import dracoWasmUrl from "three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url";
 
 export type GlbScene = {
   rotate: (radians: number) => void;
@@ -58,7 +65,16 @@ export async function createGlbScene(
 ): Promise<GlbScene> {
   const manager = new LoadingManager();
   manager.setURLModifier((url) => (isEmbeddedUrl(url) ? url : "data:,"));
-  const gltf = await new GLTFLoader(manager).parseAsync(data, "");
+  // Blender and gltf-transform can export Draco or meshopt compressed meshes.
+  const draco = new DRACOLoader().setDecoderPath({ js: dracoWrapperUrl, wasm: dracoWasmUrl });
+  const loader = new GLTFLoader(manager).setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
+  let gltf;
+  try {
+    gltf = await loader.parseAsync(data, "");
+  } finally {
+    // The decoder worker is only needed while parsing.
+    draco.dispose();
+  }
   const model = gltf.scene;
 
   // Exported lamp intensities vary by orders of magnitude between tools, so
