@@ -435,3 +435,77 @@ describe("Library screen", () => {
     expect(screen.queryByRole("textbox", { name: "プロンプト" })).toBeNull();
   });
 });
+
+describe("Project switching", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    window.location.hash = "";
+    window.localStorage.clear();
+  });
+
+  it("does not show the previous project's assets in a project just created", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.location.hash = "#/setup";
+    const asset = makeVideoAsset();
+    stubStudioApi(asset);
+    const baseFetch = globalThis.fetch;
+    const newProject = {
+      id: "project_empty",
+      name: "空のプロジェクト",
+      description: "",
+      status: "active",
+      tags: [],
+      pinned_asset_ids: [],
+      asset_count: 0,
+      job_count: 0,
+      cover_asset_path: null,
+    };
+    // Every gallery reply for anything but the new project comes back late,
+    // as a slow reply for the previous project did on the release check.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://studio.test");
+        if (url.pathname === "/projects" && init?.method === "POST") {
+          return new Response(JSON.stringify(newProject), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname === "/gallery") {
+          if (url.searchParams.get("project_id") === newProject.id) {
+            return new Response("[]", {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        return baseFetch(input, init);
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByText("新しいプロジェクト"));
+    await user.type(screen.getByRole("textbox", { name: "プロジェクト名" }), newProject.name);
+    await user.click(screen.getByRole("button", { name: "作成して保存先にする" }));
+    await waitFor(() => {
+      expect(
+        (screen.getByRole("textbox", { name: "プロジェクト名" }) as HTMLInputElement).value,
+      ).toBe("");
+    });
+
+    // Let every delayed reply for the old filter arrive.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    window.location.hash = "#/library";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+    expect(await screen.findByRole("heading", { name: "判定・再利用・書き出し" })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "同じ条件で作り直す" })).toBeNull();
+    });
+    expect(screen.queryByText(SOURCE_PROMPT)).toBeNull();
+  });
+});

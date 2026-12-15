@@ -28,6 +28,10 @@ if str(ROOT) not in sys.path:
 PYTHON_VERSION_FILE = ROOT / ".python-version"
 NODE_VERSION_FILE = ROOT / ".nvmrc"
 MIN_PYTHON_VERSION = (3, 10)
+# First minor with no ``torch~=2.10.0`` wheel on PyPI (cp310..cp314 only), so
+# ``pip install -r requirements.txt`` cannot succeed there.  Raise it together
+# with the torch pin in requirements.txt.
+PYTHON_CEILING_EXCLUSIVE = (3, 15)
 MIN_NODE_20_VERSION = (20, 19, 0)
 MIN_NODE_22_VERSION = (22, 12, 0)
 
@@ -111,7 +115,8 @@ def canonical_node_version() -> tuple[int, ...]:
 
 
 def python_requirement() -> str:
-    return f"Python {_format_version(MIN_PYTHON_VERSION)}+"
+    newest = (PYTHON_CEILING_EXCLUSIVE[0], PYTHON_CEILING_EXCLUSIVE[1] - 1)
+    return f"Python {_format_version(MIN_PYTHON_VERSION)}-{_format_version(newest)}"
 
 
 def node_requirement() -> str:
@@ -123,6 +128,10 @@ def node_requirement() -> str:
 
 def meets_python_floor(version: Sequence[int]) -> bool:
     return tuple(version[:3]) >= (*MIN_PYTHON_VERSION, 0)
+
+
+def below_python_ceiling(version: Sequence[int]) -> bool:
+    return tuple(version[:2]) < PYTHON_CEILING_EXCLUSIVE
 
 
 def meets_node_floor(version: Sequence[int]) -> bool:
@@ -144,7 +153,7 @@ def classify_python_version(
 
     current = _pad(version)
     pinned = tuple(canonical if canonical is not None else canonical_python_version())[:2]
-    if not meets_python_floor(current):
+    if not meets_python_floor(current) or not below_python_ceiling(current):
         status = UNSUPPORTED
     elif current[:2] == pinned:
         status = CANONICAL
