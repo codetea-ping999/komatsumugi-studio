@@ -1,6 +1,7 @@
 import { createOutputUrl } from "../studioClient";
 import { formatDimensions, readModel3DFacts } from "../lib/model3d";
 import { useT } from "../i18n";
+import { GlbViewer } from "./GlbViewer";
 
 type Model3DFactsPanelProps = {
   metadata: Record<string, unknown> | null | undefined;
@@ -8,8 +9,8 @@ type Model3DFactsPanelProps = {
 };
 
 /**
- * Mesh facts and the GLB download for a 3D asset. The stage shows the PNG
- * preview; the GLB itself opens in any 3D viewer (Blender, macOS Preview).
+ * Mesh facts, interactive viewer and GLB download for a 3D asset. The stage
+ * keeps showing the PNG preview.
  */
 export function Model3DFactsPanel({ metadata, outputPath }: Model3DFactsPanelProps) {
   const t = useT();
@@ -21,7 +22,7 @@ export function Model3DFactsPanel({ metadata, outputPath }: Model3DFactsPanelPro
       <div className="form-section__header">
         <div>
           <h3 id="model3d-facts-title">{t("3D の情報")}</h3>
-          <p>{t("プレビューは静止画です。GLB は Blender などの 3D ビューアで開けます。")}</p>
+          <p>{t("「回して見る」で、GLB をこの画面で回して確認できます。")}</p>
         </div>
         {glbUrl ? (
           <a className="secondary-button" href={glbUrl} download>
@@ -29,6 +30,7 @@ export function Model3DFactsPanel({ metadata, outputPath }: Model3DFactsPanelPro
           </a>
         ) : null}
       </div>
+      <GlbViewer key={glbUrl} url={glbUrl} />
       {facts ? (
         <>
           <div className="metadata-grid">
