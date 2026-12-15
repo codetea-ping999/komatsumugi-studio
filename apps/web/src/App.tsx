@@ -190,7 +190,20 @@ function App() {
     Partial<Record<MediaType, string>>
   >({});
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
-  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [selectedProjectId, setSelectedProjectIdState] = useState("");
+  // The project the gallery is scoped to, readable the moment it changes.
+  // State only catches up on the next render, so a refresh started in the
+  // same handler that picked a project would otherwise ask for the previous
+  // project's gallery.
+  const selectedProjectIdRef = useRef("");
+  // Each gallery refresh takes a number; only the newest one may write its
+  // result, so an older project's slow response cannot land on top of the
+  // project chosen after it.
+  const galleryRefreshSeq = useRef(0);
+  const setSelectedProjectId = (projectId: string) => {
+    selectedProjectIdRef.current = projectId;
+    setSelectedProjectIdState(projectId);
+  };
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectDescription, setNewProjectDescription] = useState("");
   const [projectStatusDraft, setProjectStatusDraft] = useState("active");
@@ -555,13 +568,16 @@ function App() {
     targetMediaType: MediaType,
     options: RefreshStudioOptions = {},
   ): Promise<void> {
+    const refreshId = ++galleryRefreshSeq.current;
+    const isStale = () => refreshId !== galleryRefreshSeq.current;
+    const projectId = selectedProjectIdRef.current;
     try {
       const galleryQuery = new URLSearchParams({
         media_type: targetMediaType,
         limit: "8",
       });
-      if (selectedProjectId) {
-        galleryQuery.set("project_id", selectedProjectId);
+      if (projectId) {
+        galleryQuery.set("project_id", projectId);
       }
       if (gallerySearch.trim()) {
         galleryQuery.set("q", gallerySearch.trim());
@@ -574,6 +590,9 @@ function App() {
         requestJson<MetricsSummaryResponse>("/metrics/summary"),
         requestJson<GalleryStatsResponse>("/gallery/stats"),
       ]);
+      if (isStale()) {
+        return;
+      }
 
       let detailPayload: GalleryAssetDetailResponse | null = null;
       let nextAssetId: string | null = null;
@@ -609,6 +628,9 @@ function App() {
         detailPayload && !galleryPayload.some((item) => item.asset_id === detailPayload.asset_id)
           ? [detailPayload, ...galleryPayload].slice(0, 8)
           : galleryPayload;
+      if (isStale()) {
+        return;
+      }
 
       startTransition(() => {
         setGalleryItems(resolvedGalleryPayload);
@@ -619,6 +641,9 @@ function App() {
         setSelectedAssetProjectId(detailPayload?.project_id ?? "");
       });
     } catch (error) {
+      if (isStale()) {
+        return;
+      }
       setErrorMessage(error instanceof Error ? error.message : t("最新の状態を読み込めませんでした。"));
     }
   }

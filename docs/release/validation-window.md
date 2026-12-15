@@ -24,12 +24,13 @@ RC（`v1.0.0-rc.N`）を切ってから RC 判定までの検証期間に、手�
 ```bash
 mkdir -p ~/rc-validation && cd ~/rc-validation
 # ここに tarball と SHA256SUMS を置く
-python3 --version          # 3.10 以上であること（下の注意を参照）
+python3.12 --version       # Python 3.12.x であること（下の注意を参照）
 ```
 
-> **macOS の注意**: Xcode Command Line Tools の `/usr/bin/python3` は 3.9 系です。
-> 3.10 未満しかない場合は Homebrew などで 3.10 以上を入れ、そのパスで venv を
-> 作ってください。3.9 で進めて失敗した場合も、その事実を所見に記録します
+> **macOS の注意**: Xcode Command Line Tools の `/usr/bin/python3` は 3.9 系、Homebrew の
+> `python3` は最新版（3.13 以降）を指すことがあります。どちらも推奨外で、新しすぎる版では
+> `torch` が入りません。`python3.12` を入れ、そのパスで venv を作ってください。
+> 別の版で進めて失敗した場合も、その事実を所見に記録します
 > （インストール手順の前提が守れるかどうか自体が検証対象です）。
 
 ## Track 1. Clean Install
@@ -42,7 +43,7 @@ python3 --version          # 3.10 以上であること（下の注意を参照�
 shasum -a 256 -c SHA256SUMS
 tar -xzf creative-ai-studio-v<VERSION>.tar.gz
 cd creative-ai-studio-v<VERSION>
-python3 -m venv venv
+python3.12 -m venv venv
 ./venv/bin/pip install --upgrade pip
 ./venv/bin/pip install -r requirements.txt   # 所要時間を記録する
 ./scripts/run_studio.sh

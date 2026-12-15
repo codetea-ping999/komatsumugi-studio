@@ -435,3 +435,98 @@ describe("Library screen", () => {
     expect(screen.queryByRole("textbox", { name: "プロンプト" })).toBeNull();
   });
 });
+
+describe("Project scope of the gallery", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    window.location.hash = "";
+    window.localStorage.clear();
+  });
+
+  it("does not show the previous project's assets in a project created while they load", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.location.hash = "#/setup";
+    const asset = makeVideoAsset();
+    const projectA = {
+      id: "project_a",
+      name: "実機確認A",
+      description: "",
+      status: "active",
+      tags: [],
+      pinned_asset_ids: [],
+      asset_count: 1,
+      job_count: 1,
+      cover_asset_path: null,
+    };
+    const projectC = { ...projectA, id: "project_c", name: "実機確認C空", asset_count: 0, job_count: 0 };
+    const requests = stubStudioApi({ ...asset, project_id: projectA.id });
+    const studioFetch = globalThis.fetch as unknown as (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => Promise<Response>;
+
+    // Project A's gallery answers only when the test lets it, after project C
+    // already exists: the order the Mac check (v1.1.0-rc.2) ran into.
+    let releaseProjectA: () => void = () => undefined;
+    const projectAGate = new Promise<void>((resolve) => {
+      releaseProjectA = resolve;
+    });
+    const json = (value: unknown) =>
+      new Response(JSON.stringify(value), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://studio.test");
+        const method = init?.method ?? "GET";
+        if (url.pathname === "/projects") {
+          if (method === "POST") {
+            requests.push({ method, path: url.pathname, body: null });
+            return json(projectC);
+          }
+          return json([projectA]);
+        }
+        if (url.pathname === "/gallery") {
+          const projectId = url.searchParams.get("project_id");
+          requests.push({ method, path: `/gallery?project_id=${projectId ?? ""}`, body: null });
+          if (projectId === projectA.id) {
+            await projectAGate;
+            return studioFetch(input, init);
+          }
+          return json([]);
+        }
+        return studioFetch(input, init);
+      }),
+    );
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    const projectSelect = await screen.findByRole("combobox", { name: "保存先" });
+    await screen.findByRole("option", { name: "実機確認A（1 件）" });
+    await user.selectOptions(projectSelect, projectA.id);
+    await waitFor(() =>
+      expect(requests.some((request) => request.path === "/gallery?project_id=project_a")).toBe(true),
+    );
+
+    await user.click(screen.getByText("新しいプロジェクト"));
+    await user.type(screen.getByRole("textbox", { name: "プロジェクト名" }), projectC.name);
+    await user.click(screen.getByRole("button", { name: "作成して保存先にする" }));
+    await waitFor(() =>
+      expect(requests.some((request) => request.path === "/gallery?project_id=project_c")).toBe(true),
+    );
+    expect((projectSelect as HTMLSelectElement).value).toBe(projectC.id);
+
+    // Project A's gallery now arrives late; it must not land on project C.
+    releaseProjectA();
+    await new Promise((resolve) => window.setTimeout(resolve, 50));
+
+    window.location.hash = "#/library";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { name: "判定・再利用・書き出し" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "同じ条件で作り直す" })).toBeNull();
+  });
+});

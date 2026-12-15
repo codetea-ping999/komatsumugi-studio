@@ -7,7 +7,12 @@
 
 ## 前提
 
-- Python 3.10 以上
+- Python 3.12（推奨。リリースの実機確認はこの版で行っています）
+  - 3.10 / 3.11 も動きますが推奨外です。
+  - 3.13 以降は未検証です。依存の `torch~=2.10.0` に対応する配布物がない版ではインストールに
+    失敗します（v1.1.0-rc.2 の確認で、Python 3.15 では `torch` が見つからず失敗しました）。
+  - `python3` が 3.12 以外を指す場合は、`python3.12` を入れて（macOS なら
+    `brew install python@3.12` など）手順 3 でそれを使ってください。
 - Node.js は不要
 
 ## 手順
@@ -20,8 +25,10 @@ sha256sum -c SHA256SUMS      # macOS では shasum -a 256 -c SHA256SUMS
 tar -xzf creative-ai-studio-v<VERSION>.tar.gz
 cd creative-ai-studio-v<VERSION>
 
-# 3. Python 環境を用意する
-python3 -m venv venv
+# 3. Python 環境を用意する（Python 3.12 で作る。上の「前提」を参照）
+python3.12 --version                   # Python 3.12.x と出ること
+python3.12 -m venv venv
+./venv/bin/python --version            # venv も 3.12.x であること
 ./venv/bin/pip install --upgrade pip   # venv 同梱の pip は古いことがあるため
 ./venv/bin/pip install -r requirements.txt
 
