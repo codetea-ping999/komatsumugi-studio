@@ -60,6 +60,8 @@ rc.2 より後の変更は [Unreleased] に書きます。
   表示します（#121、#122、#123、#478）。
 - Web の開発用依存（vitest、typescript-eslint）を更新し、`npm audit` の moderate 指摘を
   解消しました（#458、#488）。
+- リリース成果物（tar.gz）に、開発用の Claude Code 設定フォルダ `.claude/` を含めないように
+  しました（#458）。
 
 ### Fixed
 
