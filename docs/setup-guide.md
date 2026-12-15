@@ -41,8 +41,8 @@ python3 scripts/check_local_setup.py --toolchain-only
 ## 最短セットアップ
 
 ```bash
-git clone https://github.com/codetea-ping999/Creative_AI_Studio.git
-cd Creative_AI_Studio
+git clone https://github.com/codetea-ping999/komatsumugi-studio.git
+cd komatsumugi-studio
 ./setup.sh
 ```
 
@@ -81,7 +81,7 @@ cp .env.example .env
 cp apps/web/.env.example apps/web/.env
 ```
 
-ランタイム設定と manifest の考え方は [model-system.md](/Users/toyoharukohyama/Documents/Creative_AI_Studio/docs/model-system.md) を参照してください。
+ランタイム設定と manifest の考え方は [model-system.md](./model-system.md) を参照してください。
 
 ## 起動
 
@@ -231,6 +231,6 @@ Galleryへ公開しません。
 
 ## 関連ドキュメント
 
-- [model-system.md](/Users/toyoharukohyama/Documents/Creative_AI_Studio/docs/model-system.md)
-- [model-download-guide.md](/Users/toyoharukohyama/Documents/Creative_AI_Studio/docs/model-download-guide.md)
-- [api-contract.md](/Users/toyoharukohyama/Documents/Creative_AI_Studio/docs/api-contract.md)
+- [model-system.md](./model-system.md)
+- [model-download-guide.md](./model-download-guide.md)
+- [api-contract.md](./api-contract.md)

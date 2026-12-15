@@ -16,7 +16,7 @@ Creative AI Studio v0.2 のセットアップおよびアップグレード手�
 ```bash
 # 1. リポジトリをクローン
 git clone <repository-url>
-cd Creative_AI_Studio
+cd komatsumugi-studio
 
 # 2. Python 環境を準備
 python3 -m venv venv
