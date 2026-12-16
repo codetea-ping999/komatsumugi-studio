@@ -29,6 +29,12 @@ python scripts/device_tokens.py revoke <id>                   # 次のリクエ�
 - 例外: プロキシを通らない loopback 直結のリクエストは、開発用にトークンなしで通します。
   `tailscale serve` のようなプロキシは loopback から接続しますが、`X-Forwarded-For` などの
   転送ヘッダーが付くため、トークンが必要です。
+- 信頼境界: この例外は転送ヘッダーの有無で判定します。転送ヘッダーを一切付けずに外部のトラフィックを
+  loopback へ中継するもの（自作の中継など）は、ローカルの呼び出しと区別できず、トークンなしで通ります。
+  そのような中継が同じマシンにありうる場合は `DEVICE_TOKEN_ALLOW_LOOPBACK=false` にしてください。
+  loopback 直結にもトークンを要求するようになります（ローカルの Web UI や curl もトークンが要ります）。
+- トークンファイルの更新（`create` / `revoke`）は、隣の `device_tokens.json.lock` で OS のロックを取って
+  直列化します。CLI を同時に走らせても、失効が古い内容で上書きされることはありません。
 
 トークンがない、または無効な場合は 401 を返し、`detail.code` で判別できます（文言は変わることがあります）。
 
@@ -45,7 +51,7 @@ python scripts/device_tokens.py revoke <id>                   # 次のリクエ�
 | --- | --- |
 | `device_token_required` | `Authorization: Bearer` がない |
 | `device_token_invalid` | 不明、または失効済みのトークン |
-| `device_token_store_unavailable` | トークンファイルが読めない（HTTP 503。安全側に倒して拒否） |
+| `device_token_store_unavailable` | トークンファイルが読めない、または形式が不正（HTTP 503。安全側に倒して拒否） |
 
 401 には `WWW-Authenticate: Bearer` が付きます。CORS ヘッダーは 401 にも付くので、Web UI から読めます。
 

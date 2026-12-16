@@ -567,6 +567,7 @@ cp apps/web/.env.example apps/web/.env
 | `API_HOST` | `127.0.0.1` | API バインドアドレス。既定では loopback 以外を拒否します。 |
 | `ALLOW_UNSAFE_API_BIND` | `0` | `1` の場合のみ非 loopback bind を許可。API は無認証のため、ネットワーク公開リスクを理解した場合だけ使用します。 |
 | `REQUIRE_DEVICE_TOKEN` | `false` | `true` で全 route（`/outputs` を含む）に端末ごとの Bearer トークンを要求。プロキシを通らない loopback 直結は対象外。トークンは `scripts/device_tokens.py` で作成・失効します。詳細は [docs/api-contract.md](docs/api-contract.md#authentication)。 |
+| `DEVICE_TOKEN_ALLOW_LOOPBACK` | `true` | `false` にすると、プロキシを通らない loopback 直結にもトークンを要求します（ヘッダーなしの中継を信頼しない場合）。 |
 | `DEVICE_TOKENS_PATH` | `DB_PATH` と同じディレクトリの `device_tokens.json` | 端末トークン（ハッシュのみ）の保存先 |
 | `API_PORT` | `8000` | API ポート番号 |
 | `WEB_PORT` | `5173` | Studio Web UI のポート。API の CORS 設定にも使われます。 |

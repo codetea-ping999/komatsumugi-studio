@@ -101,6 +101,13 @@ def _device_token_required() -> bool:
     return os.getenv("REQUIRE_DEVICE_TOKEN", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _device_token_allows_loopback() -> bool:
+    """``DEVICE_TOKEN_ALLOW_LOOPBACK`` (default true) keeps direct loopback open."""
+
+    value = os.getenv("DEVICE_TOKEN_ALLOW_LOOPBACK", "true").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
 def _default_web_dist_dir() -> Path:
     """Return the prebuilt web UI directory for this repository layout.
 
@@ -119,6 +126,7 @@ def create_app(
     web_dist_dir: str | os.PathLike[str] | None = None,
     require_device_token: bool | None = None,
     device_token_store: DeviceTokenStore | None = None,
+    device_token_allow_loopback: bool | None = None,
 ) -> FastAPI:
     # Keep the default service graph lazy.  JobRepository creates and migrates
     # SQLite during construction, so it must not run until this process owns
@@ -262,6 +270,11 @@ def create_app(
         app.add_middleware(
             DeviceTokenMiddleware,
             store=device_token_store or DeviceTokenStore(),
+            allow_loopback=(
+                _device_token_allows_loopback()
+                if device_token_allow_loopback is None
+                else device_token_allow_loopback
+            ),
         )
 
     app.add_middleware(

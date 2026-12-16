@@ -7,6 +7,12 @@ Loopback stays open for local development, but only when the request really
 came straight from a local client. A reverse proxy on the same machine (such as
 ``tailscale serve``) also connects from loopback, and it marks the request with
 forwarding headers; those requests are treated as remote and need a token.
+
+Trust boundary: the exemption rests on those headers. A local relay that
+forwards remote traffic over loopback *without* adding any forwarding header
+cannot be told apart from a local client and is let through. If such a relay
+can exist on the machine, turn the exemption off with
+``DEVICE_TOKEN_ALLOW_LOOPBACK=false`` so loopback callers need a token too.
 """
 
 from __future__ import annotations
@@ -81,12 +87,17 @@ def _bearer_token(scope: Scope) -> str | None:
 
 
 class DeviceTokenMiddleware:
-    def __init__(self, app: ASGIApp, *, store: DeviceTokenStore) -> None:
+    def __init__(
+        self, app: ASGIApp, *, store: DeviceTokenStore, allow_loopback: bool = True
+    ) -> None:
         self.app = app
         self.store = store
+        self.allow_loopback = allow_loopback
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] not in ("http", "websocket") or is_direct_loopback(scope):
+        if scope["type"] not in ("http", "websocket") or (
+            self.allow_loopback and is_direct_loopback(scope)
+        ):
             await self.app(scope, receive, send)
             return
 

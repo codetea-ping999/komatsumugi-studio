@@ -12,6 +12,8 @@ working on the very next request, without restarting the API.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 import hashlib
@@ -20,8 +22,10 @@ import json
 import os
 from pathlib import Path
 import secrets
+import sys
 from threading import Lock
-from typing import Any
+import time
+from typing import Any, BinaryIO
 
 from core.storage.json_files import ensure_utc, utc_now, write_json_atomic
 
@@ -33,6 +37,54 @@ _MAX_TOKEN_LENGTH = 256
 
 class DeviceTokenError(ValueError):
     """Raised for an invalid token name or a token id that does not exist."""
+
+
+def _lock_handle(handle: BinaryIO) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+
+        handle.seek(0)
+        while True:
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                return
+            except OSError:
+                time.sleep(0.05)
+    import fcntl
+
+    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+
+
+def _unlock_handle(handle: BinaryIO) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        return
+    import fcntl
+
+    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+@contextmanager
+def interprocess_lock(token_file: Path) -> Iterator[None]:
+    """Hold an OS lock on a sidecar file so CLI runs and the API do not interleave.
+
+    ``os.replace`` makes each write atomic, but a read-modify-write is not: two
+    processes that read the same snapshot would each write back a file that is
+    missing the other's change, which could resurrect a revoked token. The
+    lock file is never deleted, so every process locks the same inode.
+    """
+
+    lock_path = token_file.with_name(token_file.name + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "a+b") as handle:
+        _lock_handle(handle)
+        try:
+            yield
+        finally:
+            _unlock_handle(handle)
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,7 +146,7 @@ class DeviceTokenStore:
             raise DeviceTokenError(f"A device name is at most {_MAX_NAME_LENGTH} characters.")
 
         plaintext = TOKEN_PREFIX + secrets.token_urlsafe(32)
-        with self._lock:
+        with self._lock, interprocess_lock(self._path):
             records = self._read_file()
             existing_ids = {record.id for record in records}
             token_id = secrets.token_hex(4)
@@ -116,7 +168,7 @@ class DeviceTokenStore:
     def revoke(self, token_id: str) -> DeviceToken:
         """Revoke a token. Revoking an already revoked token keeps its first time."""
 
-        with self._lock:
+        with self._lock, interprocess_lock(self._path):
             records = self._read_file()
             for index, record in enumerate(records):
                 if record.id != token_id:
@@ -159,6 +211,8 @@ class DeviceTokenStore:
             self._signature = None
             self._by_hash = {}
             return
+        except OSError as exc:
+            raise DeviceTokenError(f"Device token file {self._path} is unreadable: {exc}") from exc
         signature = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
         if signature == self._signature:
             return
@@ -173,13 +227,14 @@ class DeviceTokenStore:
             raw = self._path.read_text(encoding="utf-8")
         except FileNotFoundError:
             return []
-        try:
-            payload = json.loads(raw)
-            return [_record_from_json(item) for item in payload["tokens"]]
-        except (ValueError, KeyError, TypeError) as exc:
-            # Fail closed: an unreadable file must not silently mean "no
-            # tokens" for the CLI, which would then overwrite it.
+        except (OSError, UnicodeDecodeError) as exc:
             raise DeviceTokenError(f"Device token file {self._path} is unreadable: {exc}") from exc
+        # Fail closed on anything unexpected: an unreadable file must not
+        # silently mean "no tokens", or the CLI would overwrite it.
+        try:
+            return _parse_payload(json.loads(raw))
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise DeviceTokenError(f"Device token file {self._path} is invalid: {exc}") from exc
 
     def _write_file(self, records: list[DeviceToken]) -> None:
         payload = {
@@ -200,12 +255,39 @@ class DeviceTokenStore:
         self._signature = None
 
 
-def _record_from_json(item: dict[str, Any]) -> DeviceToken:
+def _parse_payload(payload: Any) -> list[DeviceToken]:
+    if not isinstance(payload, dict):
+        raise ValueError("the top level must be an object")
+    if payload.get("version") != _FORMAT_VERSION:
+        raise ValueError(f"unsupported version {payload.get('version')!r}")
+    items = payload.get("tokens")
+    if not isinstance(items, list):
+        raise ValueError("'tokens' must be a list")
+    records = [_record_from_json(item) for item in items]
+    if len({record.id for record in records}) != len(records):
+        raise ValueError("duplicate token ids")
+    if len({record.token_hash for record in records}) != len(records):
+        raise ValueError("duplicate token hashes")
+    return records
+
+
+def _text_field(item: dict[str, Any], key: str) -> str:
+    value = item[key]
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{key!r} must be a non-empty string")
+    return value
+
+
+def _record_from_json(item: Any) -> DeviceToken:
+    if not isinstance(item, dict):
+        raise ValueError("each token must be an object")
     revoked_at = item.get("revoked_at")
+    if revoked_at is not None and not isinstance(revoked_at, str):
+        raise ValueError("'revoked_at' must be a string or null")
     return DeviceToken(
-        id=str(item["id"]),
-        name=str(item["name"]),
-        token_hash=str(item["token_hash"]),
-        created_at=ensure_utc(datetime.fromisoformat(item["created_at"])),
+        id=_text_field(item, "id"),
+        name=_text_field(item, "name"),
+        token_hash=_text_field(item, "token_hash"),
+        created_at=ensure_utc(datetime.fromisoformat(_text_field(item, "created_at"))),
         revoked_at=ensure_utc(datetime.fromisoformat(revoked_at)) if revoked_at else None,
     )

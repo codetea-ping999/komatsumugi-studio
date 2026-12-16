@@ -10,10 +10,16 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
+from threading import Thread
 import unittest
 
 from core.auth import DeviceTokenError, DeviceTokenStore
+from core.auth.device_tokens import interprocess_lock
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 try:
     from fastapi.testclient import TestClient
@@ -92,6 +98,107 @@ class DeviceTokenStoreTests(unittest.TestCase):
     def test_missing_file_means_no_tokens(self) -> None:
         self.assertEqual(self.store.list_tokens(), [])
         self.assertIsNone(self.store.verify("cas_anything"))
+
+    def test_broken_utf8_is_a_store_error_not_a_crash(self) -> None:
+        self.path.write_bytes(b'{"version": 1, "tokens": [\xff\xfe]}')
+
+        with self.assertRaises(DeviceTokenError):
+            self.store.verify("cas_anything")
+        with self.assertRaises(DeviceTokenError):
+            self.store.list_tokens()
+
+    def test_malformed_but_valid_json_is_a_store_error(self) -> None:
+        good = {
+            "id": "a1b2c3d4",
+            "name": "iPhone",
+            "token_hash": "0" * 64,
+            "created_at": "2026-12-16T00:00:00+00:00",
+            "revoked_at": None,
+        }
+        broken_payloads = {
+            "top level is a list": [],
+            "top level is a string": "tokens",
+            "no version": {"tokens": []},
+            "future version": {"version": 2, "tokens": []},
+            "tokens is not a list": {"version": 1, "tokens": {}},
+            "item is a string": {"version": 1, "tokens": ["x"]},
+            "item is null": {"version": 1, "tokens": [None]},
+            "missing hash": {"version": 1, "tokens": [{**good, "token_hash": None}]},
+            "hash is a number": {"version": 1, "tokens": [{**good, "token_hash": 5}]},
+            "name is empty": {"version": 1, "tokens": [{**good, "name": ""}]},
+            "bad date": {"version": 1, "tokens": [{**good, "created_at": "yesterday"}]},
+            "revoked_at is a number": {"version": 1, "tokens": [{**good, "revoked_at": 7}]},
+            "duplicate id": {"version": 1, "tokens": [good, {**good, "token_hash": "1" * 64}]},
+            "duplicate hash": {"version": 1, "tokens": [good, {**good, "id": "ffffffff"}]},
+        }
+
+        for label, payload in broken_payloads.items():
+            with self.subTest(label):
+                self.path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaises(DeviceTokenError):
+                    self.store.verify("cas_anything")
+                with self.assertRaises(DeviceTokenError):
+                    DeviceTokenStore(self.path).create("iPhone")
+
+    def test_a_valid_file_still_loads_after_the_validation_rules(self) -> None:
+        record, plaintext = self.store.create("iPhone")
+        self.store.revoke(record.id)
+        _, other = self.store.create("iPad")
+
+        fresh = DeviceTokenStore(self.path)
+        self.assertEqual(len(fresh.list_tokens()), 2)
+        self.assertIsNone(fresh.verify(plaintext))
+        self.assertIsNotNone(fresh.verify(other))
+
+    def test_revoke_waits_for_the_file_lock_held_by_another_process_or_handle(self) -> None:
+        record, plaintext = self.store.create("iPhone")
+        finished = []
+
+        def revoke() -> None:
+            DeviceTokenStore(self.path).revoke(record.id)
+            finished.append(True)
+
+        with interprocess_lock(self.path):
+            worker = Thread(target=revoke)
+            worker.start()
+            worker.join(timeout=0.5)
+            self.assertTrue(worker.is_alive(), "revoke must block while the lock is held")
+            self.assertEqual(finished, [])
+        worker.join(timeout=10)
+
+        self.assertEqual(finished, [True])
+        self.assertIsNone(self.store.verify(plaintext))
+
+    def test_concurrent_cli_creates_never_undo_a_revocation(self) -> None:
+        # Separate OS processes, like real CLI runs. Without a cross-process
+        # lock, a create that read the file before the revoke would write back
+        # a stale snapshot and bring the revoked token back to life.
+        victims = [self.store.create(f"old-{index}") for index in range(6)]
+        script = (
+            "import sys\n"
+            "from core.auth import DeviceTokenStore\n"
+            "store = DeviceTokenStore(sys.argv[1])\n"
+            "for index in range(8):\n"
+            "    store.create(f'{sys.argv[2]}-{index}')\n"
+        )
+        creators = [
+            subprocess.Popen(
+                [sys.executable, "-c", script, str(self.path), f"proc{number}"],
+                cwd=REPO_ROOT,
+            )
+            for number in range(4)
+        ]
+        for record, _ in victims:
+            DeviceTokenStore(self.path).revoke(record.id)
+        for process in creators:
+            self.assertEqual(process.wait(timeout=120), 0)
+
+        final = DeviceTokenStore(self.path)
+        records = final.list_tokens()
+        self.assertEqual(len(records), 6 + 4 * 8, "no create may be lost")
+        for record, plaintext in victims:
+            self.assertIsNone(final.verify(plaintext), record.id)
+        self.assertEqual(sum(1 for record in records if record.revoked), 6)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"missing dependency: {IMPORT_ERROR}")
@@ -197,6 +304,29 @@ class DeviceTokenMiddlewareTests(unittest.TestCase):
         )
         self.assertEqual(proxied.status_code, 200)
 
+    def test_loopback_exemption_can_be_turned_off(self) -> None:
+        app = self._app(
+            require_device_token=True,
+            device_token_store=self.store,
+            device_token_allow_loopback=False,
+        )
+        client = TestClient(app, client=("127.0.0.1", 50000))
+
+        self.assertEqual(client.get("/health").status_code, 401)
+        ok = client.get("/health", headers={"Authorization": f"Bearer {self.token}"})
+        self.assertEqual(ok.status_code, 200)
+
+    def test_loopback_environment_switch(self) -> None:
+        from unittest import mock
+
+        with mock.patch.dict("os.environ", {"DEVICE_TOKEN_ALLOW_LOOPBACK": "false"}):
+            app = self._app(require_device_token=True, device_token_store=self.store)
+        self.assertEqual(TestClient(app, client=("127.0.0.1", 1)).get("/health").status_code, 401)
+
+        with mock.patch.dict("os.environ", {"DEVICE_TOKEN_ALLOW_LOOPBACK": "true"}):
+            app = self._app(require_device_token=True, device_token_store=self.store)
+        self.assertEqual(TestClient(app, client=("127.0.0.1", 1)).get("/health").status_code, 200)
+
     def test_ipv6_and_mapped_loopback_count_as_local(self) -> None:
         app = self._app(require_device_token=True, device_token_store=self.store)
 
@@ -211,12 +341,22 @@ class DeviceTokenMiddlewareTests(unittest.TestCase):
         self.assertEqual(client.get("/health").status_code, 401)
 
     def test_unreadable_token_file_refuses_remote_requests_with_503(self) -> None:
-        self.store.path.write_text("{not json", encoding="utf-8")
+        headers = {"Authorization": f"Bearer {self.token}"}
+        broken_files = {
+            "not json": b"{not json",
+            "broken utf-8": b'{"version": 1, "tokens": [\xff]}',
+            "wrong shape": b'{"version": 1, "tokens": ["x"]}',
+            "wrong type": b"[]",
+        }
 
-        response = self._remote().get("/health", headers={"Authorization": f"Bearer {self.token}"})
-
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["detail"]["code"], "device_token_store_unavailable")
+        for label, content in broken_files.items():
+            with self.subTest(label):
+                self.store.path.write_bytes(content)
+                response = self._remote().get("/health", headers=headers)
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(
+                    response.json()["detail"]["code"], "device_token_store_unavailable"
+                )
 
     def test_error_responses_still_carry_cors_headers_for_the_web_ui(self) -> None:
         client = self._remote()
