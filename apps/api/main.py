@@ -10,7 +10,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from bootstrap import ApplicationServices, create_application_services
-from core.auth import DeviceTokenMiddleware, DeviceTokenStore
+from core.auth import (
+    DeviceTokenMiddleware,
+    DeviceTokenStore,
+    allow_loopback_from_env,
+    require_device_token_from_env,
+)
 from core.jobs.startup_recovery import run_startup_recovery
 from apps.api.routes.agent import router as agent_router
 from apps.api.routes.batches import router as batches_router
@@ -95,19 +100,6 @@ def _tauri_webview_origins() -> list[str]:
     ]
 
 
-def _device_token_required() -> bool:
-    """Whether ``REQUIRE_DEVICE_TOKEN`` asks for a bearer token on every route."""
-
-    return os.getenv("REQUIRE_DEVICE_TOKEN", "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _device_token_allows_loopback() -> bool:
-    """``DEVICE_TOKEN_ALLOW_LOOPBACK`` (default true) keeps direct loopback open."""
-
-    value = os.getenv("DEVICE_TOKEN_ALLOW_LOOPBACK", "true").strip().lower()
-    return value not in {"0", "false", "no", "off"}
-
-
 def _default_web_dist_dir() -> Path:
     """Return the prebuilt web UI directory for this repository layout.
 
@@ -128,6 +120,17 @@ def create_app(
     device_token_store: DeviceTokenStore | None = None,
     device_token_allow_loopback: bool | None = None,
 ) -> FastAPI:
+    # Resolve the authentication switches first: a misspelled value must stop
+    # startup, not quietly turn authentication off.
+    token_required = (
+        require_device_token_from_env() if require_device_token is None else require_device_token
+    )
+    token_allows_loopback = (
+        allow_loopback_from_env()
+        if device_token_allow_loopback is None
+        else device_token_allow_loopback
+    )
+
     # Keep the default service graph lazy.  JobRepository creates and migrates
     # SQLite during construction, so it must not run until this process owns
     # the configured data directory.
@@ -266,15 +269,11 @@ def create_app(
 
     # Added before CORS so CORS stays outermost: a 401 from the token check
     # still carries the CORS headers a browser client needs to read it.
-    if _device_token_required() if require_device_token is None else require_device_token:
+    if token_required:
         app.add_middleware(
             DeviceTokenMiddleware,
             store=device_token_store or DeviceTokenStore(),
-            allow_loopback=(
-                _device_token_allows_loopback()
-                if device_token_allow_loopback is None
-                else device_token_allow_loopback
-            ),
+            allow_loopback=token_allows_loopback,
         )
 
     app.add_middleware(

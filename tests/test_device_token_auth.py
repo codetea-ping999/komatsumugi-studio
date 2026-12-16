@@ -7,8 +7,10 @@ requires a bearer token on every route when ``REQUIRE_DEVICE_TOKEN`` is on.
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -16,8 +18,9 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 
-from core.auth import DeviceTokenError, DeviceTokenStore
-from core.auth.device_tokens import interprocess_lock
+from core.auth import DeviceTokenConfigError, DeviceTokenError, DeviceTokenStore
+from core.auth.config import env_flag
+from core.auth.device_tokens import _acquire, _LockBusy, interprocess_lock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -201,6 +204,133 @@ class DeviceTokenStoreTests(unittest.TestCase):
         self.assertEqual(sum(1 for record in records if record.revoked), 6)
 
 
+class LockAcquisitionTests(unittest.TestCase):
+    """The lock must never hang an emergency revoke (reviewer follow-up, Windows retry loop)."""
+
+    def test_permanent_error_stops_at_once_without_retrying(self) -> None:
+        calls: list[int] = []
+        sleeps: list[float] = []
+
+        def failing_lock(_handle: object) -> None:
+            calls.append(1)
+            raise OSError(errno.EIO, "disk on fire")
+
+        with self.assertRaises(DeviceTokenError) as caught:
+            _acquire(
+                None,  # type: ignore[arg-type]
+                timeout=30,
+                try_lock=failing_lock,
+                sleep=sleeps.append,
+                monotonic=lambda: 0.0,
+            )
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(sleeps, [])
+        self.assertIn("disk on fire", str(caught.exception))
+
+    def test_contention_that_never_clears_times_out_with_a_clear_error(self) -> None:
+        clock = [0.0]
+        calls: list[int] = []
+
+        def busy(_handle: object) -> None:
+            calls.append(1)
+            raise _LockBusy
+
+        def sleep(seconds: float) -> None:
+            clock[0] += seconds
+
+        with self.assertRaises(DeviceTokenError) as caught:
+            _acquire(
+                None,  # type: ignore[arg-type]
+                timeout=1.0,
+                try_lock=busy,
+                sleep=sleep,
+                monotonic=lambda: clock[0],
+            )
+
+        self.assertIn("Timed out", str(caught.exception))
+        self.assertGreater(len(calls), 1, "contention is retried")
+        self.assertLess(len(calls), 200, "but only until the deadline")
+
+    def test_lock_is_taken_once_the_other_holder_lets_go(self) -> None:
+        clock = [0.0]
+        attempts = [0]
+
+        def busy_three_times(_handle: object) -> None:
+            attempts[0] += 1
+            if attempts[0] <= 3:
+                raise _LockBusy
+
+        def sleep(seconds: float) -> None:
+            clock[0] += seconds
+
+        _acquire(
+            None,  # type: ignore[arg-type]
+            timeout=5.0,
+            try_lock=busy_three_times,
+            sleep=sleep,
+            monotonic=lambda: clock[0],
+        )
+
+        self.assertEqual(attempts[0], 4)
+
+    def test_real_lock_held_elsewhere_times_out_instead_of_hanging(self) -> None:
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "device_tokens.json"
+            with interprocess_lock(path):
+                with self.assertRaises(DeviceTokenError) as caught:
+                    with interprocess_lock(path, timeout=0.2):
+                        self.fail("the second holder must not get the lock")
+            self.assertIn("Timed out", str(caught.exception))
+            # Released again: the next holder gets it at once.
+            with interprocess_lock(path, timeout=0.2):
+                pass
+
+    def test_unusable_lock_file_is_a_store_error(self) -> None:
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "device_tokens.json"
+            # A directory cannot be opened as a file.
+            (Path(tmp) / "device_tokens.json.lock").mkdir()
+
+            with self.assertRaises(DeviceTokenError):
+                DeviceTokenStore(path).create("iPhone")
+            with self.assertRaises(DeviceTokenError):
+                DeviceTokenStore(path).revoke("deadbeef")
+
+
+class DeviceTokenConfigTests(unittest.TestCase):
+    def _env(self, **values: str):  # type: ignore[no-untyped-def]
+        from unittest import mock
+
+        cleaned = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("REQUIRE_DEVICE_TOKEN", "DEVICE_TOKEN_ALLOW_LOOPBACK")
+        }
+        return mock.patch.dict("os.environ", {**cleaned, **values}, clear=True)
+
+    def test_unset_keeps_the_existing_defaults(self) -> None:
+        with self._env():
+            self.assertFalse(env_flag("REQUIRE_DEVICE_TOKEN", default=False))
+            self.assertTrue(env_flag("DEVICE_TOKEN_ALLOW_LOOPBACK", default=True))
+
+    def test_known_words_are_accepted_in_any_case(self) -> None:
+        for word in ("1", "true", "TRUE", " yes ", "On"):
+            with self._env(REQUIRE_DEVICE_TOKEN=word):
+                self.assertTrue(env_flag("REQUIRE_DEVICE_TOKEN", default=False), word)
+        for word in ("0", "false", "False", "no", " OFF "):
+            with self._env(DEVICE_TOKEN_ALLOW_LOOPBACK=word):
+                self.assertFalse(env_flag("DEVICE_TOKEN_ALLOW_LOOPBACK", default=True), word)
+
+    def test_unknown_values_are_errors_that_name_the_variable(self) -> None:
+        for word in ("maybe", "2", "tru", "enabled", "ture", "", "  "):
+            with self.subTest(word):
+                with self._env(REQUIRE_DEVICE_TOKEN=word):
+                    with self.assertRaises(DeviceTokenConfigError) as caught:
+                        env_flag("REQUIRE_DEVICE_TOKEN", default=False)
+                self.assertIn("REQUIRE_DEVICE_TOKEN", str(caught.exception))
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"missing dependency: {IMPORT_ERROR}")
 class DeviceTokenMiddlewareTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -371,6 +501,26 @@ class DeviceTokenMiddlewareTests(unittest.TestCase):
         denied = client.get("/health", headers={"Origin": origin})
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(denied.headers["access-control-allow-origin"], origin)
+
+    def test_a_misspelled_switch_stops_startup_instead_of_loosening_auth(self) -> None:
+        from unittest import mock
+
+        for name in ("REQUIRE_DEVICE_TOKEN", "DEVICE_TOKEN_ALLOW_LOOPBACK"):
+            for word in ("ture", "enabled", ""):
+                with self.subTest(name=name, word=word):
+                    with mock.patch.dict("os.environ", {name: word}):
+                        with self.assertRaises(DeviceTokenConfigError) as caught:
+                            self._app()
+                    self.assertIn(name, str(caught.exception))
+
+    def test_an_explicit_argument_wins_over_a_bad_environment_value(self) -> None:
+        from unittest import mock
+
+        with mock.patch.dict("os.environ", {"REQUIRE_DEVICE_TOKEN": "ture"}):
+            client = TestClient(
+                self._app(require_device_token=True, device_token_store=self.store)
+            )
+        self.assertEqual(client.get("/health").status_code, 401)
 
     def test_environment_switch_turns_the_check_on(self) -> None:
         from unittest import mock

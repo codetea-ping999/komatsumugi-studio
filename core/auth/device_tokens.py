@@ -12,10 +12,11 @@ working on the very next request, without restarting the API.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+import errno
 import hashlib
 import hmac
 import json
@@ -39,36 +40,90 @@ class DeviceTokenError(ValueError):
     """Raised for an invalid token name or a token id that does not exist."""
 
 
-def _lock_handle(handle: BinaryIO) -> None:
+LOCK_TIMEOUT_SECONDS = 10.0
+_LOCK_POLL_SECONDS = 0.05
+
+
+class _LockBusy(Exception):
+    """Another process holds the lock right now. Retrying can succeed."""
+
+
+def _try_lock(handle: BinaryIO) -> None:
+    """Take the lock without waiting.
+
+    Raises ``_LockBusy`` only for contention. Any other ``OSError`` (a broken
+    disk, a missing permission) is permanent, so it propagates instead of being
+    retried until the deadline.
+    """
+
     if sys.platform == "win32":
         import msvcrt
 
         handle.seek(0)
-        while True:
-            try:
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                return
-            except OSError:
-                time.sleep(0.05)
-    import fcntl
-
-    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-
-
-def _unlock_handle(handle: BinaryIO) -> None:
-    if sys.platform == "win32":
-        import msvcrt
-
-        handle.seek(0)
-        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            # A lock held by another process shows up as EACCES, EDEADLOCK or
+            # ERROR_LOCK_VIOLATION (33).
+            if exc.errno in (errno.EACCES, errno.EDEADLOCK) or getattr(exc, "winerror", 0) == 33:
+                raise _LockBusy from exc
+            raise
         return
     import fcntl
 
-    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        raise _LockBusy from exc
+
+
+def _acquire(
+    handle: BinaryIO,
+    *,
+    timeout: float,
+    try_lock: Callable[[BinaryIO], None] = _try_lock,
+    sleep: Callable[[float], None] = time.sleep,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> None:
+    """Poll for the lock until ``timeout`` seconds pass.
+
+    Only contention is retried. A permanent error, or the deadline passing,
+    becomes a ``DeviceTokenError`` so ``create`` and ``revoke`` (an emergency
+    revoke, in particular) always finish instead of hanging.
+    """
+
+    deadline = monotonic() + timeout
+    while True:
+        try:
+            try_lock(handle)
+            return
+        except _LockBusy:
+            if monotonic() >= deadline:
+                raise DeviceTokenError(
+                    f"Timed out after {timeout:g}s waiting for the device token file lock."
+                ) from None
+            sleep(_LOCK_POLL_SECONDS)
+        except OSError as exc:
+            raise DeviceTokenError(f"Could not lock the device token file: {exc}") from exc
+
+
+def _unlock_handle(handle: BinaryIO) -> None:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    except OSError:
+        pass  # Closing the handle releases the lock anyway.
 
 
 @contextmanager
-def interprocess_lock(token_file: Path) -> Iterator[None]:
+def interprocess_lock(token_file: Path, *, timeout: float | None = None) -> Iterator[None]:
     """Hold an OS lock on a sidecar file so CLI runs and the API do not interleave.
 
     ``os.replace`` makes each write atomic, but a read-modify-write is not: two
@@ -78,9 +133,13 @@ def interprocess_lock(token_file: Path) -> Iterator[None]:
     """
 
     lock_path = token_file.with_name(token_file.name + ".lock")
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path, "a+b") as handle:
-        _lock_handle(handle)
+    try:
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(lock_path, "a+b")
+    except OSError as exc:
+        raise DeviceTokenError(f"Could not open the device token lock file: {exc}") from exc
+    with handle:
+        _acquire(handle, timeout=LOCK_TIMEOUT_SECONDS if timeout is None else timeout)
         try:
             yield
         finally:
