@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from bootstrap import ApplicationServices, create_application_services
+from core.auth import DeviceTokenMiddleware, DeviceTokenStore
 from core.jobs.startup_recovery import run_startup_recovery
 from apps.api.routes.agent import router as agent_router
 from apps.api.routes.batches import router as batches_router
@@ -94,6 +95,12 @@ def _tauri_webview_origins() -> list[str]:
     ]
 
 
+def _device_token_required() -> bool:
+    """Whether ``REQUIRE_DEVICE_TOKEN`` asks for a bearer token on every route."""
+
+    return os.getenv("REQUIRE_DEVICE_TOKEN", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _default_web_dist_dir() -> Path:
     """Return the prebuilt web UI directory for this repository layout.
 
@@ -110,6 +117,8 @@ def create_app(
     *,
     start_job_runner: bool = True,
     web_dist_dir: str | os.PathLike[str] | None = None,
+    require_device_token: bool | None = None,
+    device_token_store: DeviceTokenStore | None = None,
 ) -> FastAPI:
     # Keep the default service graph lazy.  JobRepository creates and migrates
     # SQLite during construction, so it must not run until this process owns
@@ -246,6 +255,14 @@ def create_app(
     if resolved_services is not None:
         app.state.services = resolved_services
     app.state.agent_protocol = AgentProtocol()
+
+    # Added before CORS so CORS stays outermost: a 401 from the token check
+    # still carries the CORS headers a browser client needs to read it.
+    if _device_token_required() if require_device_token is None else require_device_token:
+        app.add_middleware(
+            DeviceTokenMiddleware,
+            store=device_token_store or DeviceTokenStore(),
+        )
 
     app.add_middleware(
         CORSMiddleware,
