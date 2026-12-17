@@ -76,7 +76,8 @@ Status (2026-12): 実装済み。
   `Model3DMetadata`（形式、頂点・三角形数、bounds/dimensions、material/texture 数、validation）。
 - `core.quality.evaluate_model3d_output()`（`heuristic_local_v1`、形状のみ）。
 - Web UI の「つくる」に 3D、ライブラリ詳細にメッシュ情報と GLB ダウンロード。
-  インタラクティブな 3D ビューアは UI ライブラリ追加の承認が必要なため未導入（静止画プレビューのみ）。
+  インタラクティブな GLB ビューア（three.js、追加は承認済み）をライブラリ詳細に導入。
+  ビューアを開くまで読み込まない。生成時のプレビューは静止画のまま。
 
 ## Phase 2 — Blender executor MVP
 

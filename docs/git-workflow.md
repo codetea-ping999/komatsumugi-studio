@@ -24,7 +24,7 @@ Creative AI Studio の変更履歴を安全に保ち、複数人・複数エー�
 
 ```bash
 # fork を clone した場合は最初に一度だけ追加
-git remote add upstream https://github.com/codetea-ping999/Creative_AI_Studio.git
+git remote add upstream https://github.com/codetea-ping999/komatsumugi-studio.git
 git fetch upstream
 git switch -c feature/short-description upstream/main
 ```
@@ -41,7 +41,7 @@ git switch -c feature/short-description upstream/main
   `git switch -c` の代替であり、同じブランチを先に作成してから実行しません。
 
 ```bash
-git worktree add ../Creative_AI_Studio-fix -b codex/fix/short-description upstream/main
+git worktree add ../komatsumugi-studio-fix -b codex/fix/short-description upstream/main
 ```
 
 ## 変更を commit する前
