@@ -14,6 +14,12 @@ from unittest.mock import patch
 
 from scripts import check_local_setup, dev_doctor
 
+import pytest
+
+needs_symlink = pytest.mark.skipif(
+    sys.platform == "win32", reason="needs symlink privilege (os.symlink)"
+)
+
 
 CANONICAL_PYTHON = check_local_setup.canonical_python_version()
 CANONICAL_NODE = check_local_setup.canonical_node_version()
@@ -175,6 +181,7 @@ class DevDoctorTests(unittest.TestCase):
         self.assertNotIn("EXAMPLE_TOKEN", details)
         self.assertNotIn("secret-value", details)
 
+    @needs_symlink
     def test_broken_model_symlink_is_a_failure(self) -> None:
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
