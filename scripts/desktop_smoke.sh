@@ -7,8 +7,10 @@
 #   - non-default port (default 8123) integration: the backend is started via
 #     `API_PORT=8123 ./scripts/run_api_dev.sh` plus a root `.env`, then a
 #     normally-launched packaged app connects to that port and must NOT touch
-#     8000 (proves DesktopRuntime precedence: STUDIO_BACKEND_URL > root .env
-#     API_PORT > API_PORT env > loopback default, matching run_api_dev.sh)
+#     8000 (proves DesktopRuntime precedence: STUDIO_BACKEND_URL > saved
+#     backend.json > root .env API_PORT > API_PORT env > loopback default,
+#     matching run_api_dev.sh; the run refuses to start while a backend.json
+#     saved from the app exists)
 #   - a running second instance just focuses the existing one (single process)
 #
 # Build the bundle first:
@@ -186,6 +188,16 @@ done
   printf 'Build it first: (cd apps/desktop/src-tauri && cargo tauri build)\n'
   exit 1
 }
+
+# A backend URL saved from the app's connection panel outranks the root .env
+# and would send the packaged app past the phase ports. The smoke never edits
+# the user's app settings, so it stops and says how to move the file aside.
+SAVED_BACKEND="${HOME}/Library/Application Support/com.creativeaistudio.desktop/backend.json"
+if [[ -f "$SAVED_BACKEND" ]]; then
+  fail "a saved backend URL would override the smoke ports: $SAVED_BACKEND"
+  printf 'Remove it in the app (準備 > API への接続 > 保存した接続先を消す) or move it aside, then rerun.\n'
+  exit 1
+fi
 
 # pgrep treats its operand as an extended regex; escape the bundle path so
 # "." in "Creative AI Studio.app" (or any other metacharacter) matches literally.
