@@ -147,9 +147,14 @@ The v0.1 integration is not accepted until a packaged WebView can perform both a
 The desktop shell resolves the backend endpoint with the following precedence, all resolved at runtime (never baked into the web bundle). The port order mirrors `scripts/run_api_dev.sh`, which sources the root `.env` with `set -a` *after* inheriting the environment, so the `.env` value is the port the backend actually binds:
 
 1. `STUDIO_BACKEND_URL` — explicit full-URL override for the desktop shell;
-2. `API_PORT` from the Studio root `.env` — the file the development scripts source. As with a shell `source`, the last `API_PORT=` line wins; an empty value means the backend default (8000);
-3. `API_PORT` from the launch environment — used when `.env` has no `API_PORT` assignment;
-4. loopback default `http://127.0.0.1:8000`.
+2. the URL saved from the Studio UI's connection panel (setup screen), stored as `{"backend_url": "..."}` in `<app_config_dir>/backend.json` (macOS: `~/Library/Application Support/com.creativeaistudio.desktop/backend.json`). It survives restarts and bundle replacement; a missing, malformed, or no-longer-valid file is ignored, so it never blocks the lower levels;
+3. `API_PORT` from the Studio root `.env` — the file the development scripts source. As with a shell `source`, the last `API_PORT=` line wins; an empty value means the backend default (8000);
+4. `API_PORT` from the launch environment — used when `.env` has no `API_PORT` assignment;
+5. loopback default `http://127.0.0.1:8000`.
+
+The saved URL sits above `.env` because it is the user's explicit choice in the app; `STUDIO_BACKEND_URL` stays on top so a launch-time override (smoke scripts, debugging) always wins, and the UI says when it shadows the saved value. The shell validates a saved URL before writing it: `http`/`https` only (`http` is assumed when no scheme is typed), a host, an optional port, and nothing after the origin (no credentials, path, query, or fragment), normalized to `scheme://host[:port]`. Non-loopback hosts are accepted for a Studio machine on a trusted network, but the UI warns that the remote API must accept outside connections and allow the desktop origin in its CORS allowlist, that plain `http` is unencrypted, and that device-token authentication (#483) is not supported by the desktop client yet.
+
+IPC commands: `get_backend_endpoint` (the endpoint string), `get_backend_connection` (endpoint, which source chose it, saved URL, loopback flag, settings path), and `save_backend_url(url | null)` (validate and save, or clear). None of them starts, probes, or supervises a backend; the connection test in the UI is a plain `GET /health` from the WebView.
 
 The `.env` file is located at runtime on the user's machine, never from a build-time path:
 
@@ -158,7 +163,7 @@ The `.env` file is located at runtime on the user's machine, never from a build-
 3. the per-user app config directory, `<app_config_dir>/.env` (macOS: `~/Library/Application Support/com.creativeaistudio.desktop/.env`) — the place to set `API_PORT` for an installed/moved bundle;
 4. debug builds only: the build-time checkout (`CARGO_MANIFEST_DIR/../../..`) so `cargo tauri dev` keeps following the developer's `.env`. Release builds never read the build machine's checkout.
 
-Precedence 1–3 produce an exact (non-probing) loopback endpoint. Enabling a non-default port never starts the backend; the shell only connects to an already-running instance.
+Precedence 3–5 produce an exact (non-probing) loopback endpoint; 1–2 use the configured URL as given. Enabling a non-default port never starts the backend; the shell only connects to an already-running instance.
 
 The global shortcut is registered after plugin initialization and a registration refusal is non-fatal: it is logged and the shell, tray, Studio window, and backend connection remain usable without the shortcut.
 
