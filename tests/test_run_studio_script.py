@@ -12,6 +12,14 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+import sys
+
+import pytest
+
+needs_bash = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="needs /bin/bash and shebang-executable shims to run scripts/run_studio.sh",
+)
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -66,6 +74,7 @@ class RunStudioScriptTests(unittest.TestCase):
         script_text = SCRIPT_PATH.read_text(encoding="utf-8")
         self.assertNotIn("--reload", script_text)
 
+    @needs_bash
     def test_invocation_runs_without_reload(self) -> None:
         result, invocation_log = self._run_launcher()
 
@@ -75,6 +84,7 @@ class RunStudioScriptTests(unittest.TestCase):
         self.assertNotIn("--reload", args)
         self.assertNotIn("--reload-dir", args)
 
+    @needs_bash
     def test_uses_api_host_and_api_port(self) -> None:
         result, invocation_log = self._run_launcher(API_HOST="127.0.0.2", API_PORT="8123")
 
@@ -83,6 +93,7 @@ class RunStudioScriptTests(unittest.TestCase):
         self.assertIn("--host 127.0.0.2", args)
         self.assertIn("--port 8123", args)
 
+    @needs_bash
     def test_non_loopback_bind_is_rejected_without_explicit_unsafe_opt_in(self) -> None:
         result, invocation_log = self._run_launcher(API_HOST="0.0.0.0")
 
@@ -90,6 +101,7 @@ class RunStudioScriptTests(unittest.TestCase):
         self.assertIn("Refusing non-loopback API_HOST", result.stderr)
         self.assertFalse(invocation_log.exists())
 
+    @needs_bash
     def test_non_loopback_bind_requires_exact_unsafe_opt_in(self) -> None:
         result, invocation_log = self._run_launcher(
             API_HOST="0.0.0.0",
@@ -100,6 +112,7 @@ class RunStudioScriptTests(unittest.TestCase):
         self.assertIn("WARNING", result.stderr)
         self.assertIn("--host 0.0.0.0", invocation_log.read_text(encoding="utf-8"))
 
+    @needs_bash
     def test_missing_web_dist_fails_clearly(self) -> None:
         temporary_directory = TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)

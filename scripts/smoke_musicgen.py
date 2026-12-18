@@ -8,7 +8,6 @@ import gc
 import hashlib
 import json
 import platform
-import resource
 import sys
 import time
 import wave
@@ -24,6 +23,11 @@ from bootstrap import create_default_model_service
 from core.models import evaluate_manifest_readiness
 from core.schemas import GenerationRequest
 from generators.audio import AudioGenerator
+
+try:
+    import resource  # Unix only; absent on Windows
+except ImportError:  # pragma: no cover - exercised only on Windows
+    resource = None
 
 DEFAULT_PROMPT = "Warm lo-fi piano, soft drums, clear intro and outro"
 DEFAULT_PARAMS: dict[str, Any] = {
@@ -99,7 +103,9 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _peak_rss_mb() -> float:
+def _peak_rss_mb() -> float | None:
+    if resource is None:
+        return None
     value = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
     if sys.platform != "darwin":
         value *= 1024
