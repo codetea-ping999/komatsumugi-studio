@@ -5,6 +5,17 @@
 
 set -euo pipefail
 
+# 対応 OS は Linux / macOS のみ。Windows（Git Bash / MSYS2 / Cygwin）では
+# python3 の解決や venv のレイアウトが異なるため、開始前に明示的に終了する。
+# 案内先: README の「すぐに起動」節（対応 OS）
+case "$(uname -s 2>/dev/null || true):${OSTYPE:-}" in
+    MINGW*|MSYS*|CYGWIN*|*:msys*|*:cygwin*|*:win32*)
+        printf '❌ Windows（Git Bash / MSYS2 / Cygwin）は setup.sh の対応外です。\n' >&2
+        printf '   対応 OS は Linux と macOS です。README の「すぐに起動」節の対応 OS を参照してください。\n' >&2
+        exit 1
+        ;;
+esac
+
 echo "🚀 Creative AI Studio セットアップを開始します..."
 echo ""
 

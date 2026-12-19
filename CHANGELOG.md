@@ -10,6 +10,12 @@
   同じ場所から手元の GLB ファイルも開けます。ファイルはブラウザー内で読むだけで、送信しません。
   Draco・meshopt で圧縮した GLB も読めます（デコーダはアプリに同梱し、外部から取得しません）。
 
+### Changed
+
+- 対応 OS（Linux / macOS）を README の「すぐに起動」に明記しました。`./setup.sh` は Windows
+  （Git Bash / MSYS2 / Cygwin）では開始前に未対応である旨を表示して終了します。
+  Python テストのうち `/bin/bash`・fcntl・symlink などの POSIX 機能に依存するものは Windows では skip されます。
+
 ### Fixed
 
 - 新しいプロジェクトを作って保存先にした直後に、前のプロジェクトの作品がライブラリに
