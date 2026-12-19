@@ -34,6 +34,7 @@ Creative AI Studio を勉強しながら読むためのコードベース案内�
 | `core/schemas/` | 共通スキーマ | `core/schemas/generation.py` |
 | `core/models/` | manifest、resolver、runtime cache | `core/models/service.py`, `core/models/registry.py`, `core/models/resolver.py` |
 | `core/model_readiness.py` | dependency-freeなweight・tokenizer・processor readiness判定 | `core/model_readiness.py` |
+| `core/auth/` | 端末ごとの API トークン（ハッシュ保存）と、全 route に効く認証 middleware | `core/auth/device_tokens.py`, `core/auth/middleware.py` |
 | `core/assets/` | 生成物の保存と再利用 | `core/assets/__init__.py` |
 | `core/projects/` | project 単位の grouping | `core/projects/__init__.py` |
 | `core/feedback/` | human feedback 保存 | `core/feedback/__init__.py` |
