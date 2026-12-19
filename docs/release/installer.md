@@ -210,5 +210,13 @@ Phase 1 の完了条件は「`cargo tauri build` で Windows インストーラ�
   （アプリ内ウィザードは Phase 2）。
 - アンインストールしても `%LOCALAPPDATA%\CreativeAIStudio` と
   `CREATIVE_AI_STUDIO_ROOT` は残る（意図的）。完全に消す場合は手動で削除する。
+- **`CREATIVE_AI_STUDIO_ROOT` は、設定より後に起動したプロセスにしか届かない。**
+  `[Environment]::SetEnvironmentVariable(..., 'User')` はレジストリに書き、
+  `WM_SETTINGCHANGE` をブロードキャストするので、Explorer（＝スタートメニュー）は
+  取り込み直す。一方、**セットアップ前から開いているシェルやアプリの子プロセスは
+  古い環境ブロックのまま**で、そこからアプリを起動してもバックエンドは自動起動しない。
+  セットアップ直後はスタートメニューから起動すること。検証でもこの差が再現した
+  （凍結された環境ブロックから起動 → spawn されず、環境変数を明示した子プロセスから
+  起動 → spawn された）。
 - モデルの重みは含まれない（[docs/model-download-guide.md](../model-download-guide.md)）。
 - API は未認証。ループバックのみに bind する既定を変えないこと。
