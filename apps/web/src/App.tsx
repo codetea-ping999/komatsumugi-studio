@@ -2,6 +2,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -197,6 +198,19 @@ function App() {
   const [projectTagsDraft, setProjectTagsDraft] = useState("");
   const [gallerySearch, setGallerySearch] = useState("");
   const [galleryBatchFilter, setGalleryBatchFilter] = useState<string | null>(null);
+  const galleryFiltersRef = useRef({
+    projectId: selectedProjectId,
+    search: gallerySearch,
+    batchId: galleryBatchFilter,
+  });
+  const refreshSeqRef = useRef(0);
+  useLayoutEffect(() => {
+    galleryFiltersRef.current = {
+      projectId: selectedProjectId,
+      search: gallerySearch,
+      batchId: galleryBatchFilter,
+    };
+  }, [selectedProjectId, gallerySearch, galleryBatchFilter]);
   const [galleryItems, setGalleryItems] = useState<GalleryItemResponse[]>([]);
   const [galleryStats, setGalleryStats] = useState<GalleryStatsResponse | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
@@ -555,19 +569,26 @@ function App() {
     targetMediaType: MediaType,
     options: RefreshStudioOptions = {},
   ): Promise<void> {
+    // Many callers hold a closure from an earlier render (job polling, the
+    // story and matrix panels, project creation right before its re-render),
+    // so read the gallery filters from the ref, never from this closure, and
+    // drop any response that a later refresh has already superseded: a slow
+    // reply for the previous project must not land on the one just selected.
+    const requestSeq = ++refreshSeqRef.current;
+    const filters = galleryFiltersRef.current;
     try {
       const galleryQuery = new URLSearchParams({
         media_type: targetMediaType,
         limit: "8",
       });
-      if (selectedProjectId) {
-        galleryQuery.set("project_id", selectedProjectId);
+      if (filters.projectId) {
+        galleryQuery.set("project_id", filters.projectId);
       }
-      if (gallerySearch.trim()) {
-        galleryQuery.set("q", gallerySearch.trim());
+      if (filters.search.trim()) {
+        galleryQuery.set("q", filters.search.trim());
       }
-      if (galleryBatchFilter) {
-        galleryQuery.set("batch_id", galleryBatchFilter);
+      if (filters.batchId) {
+        galleryQuery.set("batch_id", filters.batchId);
       }
       const [galleryPayload, metricsPayload, galleryStatsPayload] = await Promise.all([
         requestJson<GalleryItemResponse[]>(`/gallery?${galleryQuery.toString()}`),
@@ -610,6 +631,10 @@ function App() {
           ? [detailPayload, ...galleryPayload].slice(0, 8)
           : galleryPayload;
 
+      if (requestSeq !== refreshSeqRef.current) {
+        return;
+      }
+
       startTransition(() => {
         setGalleryItems(resolvedGalleryPayload);
         setMetrics(metricsPayload);
@@ -619,6 +644,9 @@ function App() {
         setSelectedAssetProjectId(detailPayload?.project_id ?? "");
       });
     } catch (error) {
+      if (requestSeq !== refreshSeqRef.current) {
+        return;
+      }
       setErrorMessage(error instanceof Error ? error.message : t("最新の状態を読み込めませんでした。"));
     }
   }
@@ -736,8 +764,9 @@ function App() {
         setNewProjectName("");
         setNewProjectDescription("");
       });
+      // Selecting the new project re-runs the gallery refresh effect with its
+      // id; refreshing from here would still query with the previous project.
       setAssetMessage(t("プロジェクト「{name}」を作成しました。", { name: project.name }));
-      await refreshStudio(mediaType);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : t("プロジェクトを作成できませんでした。"));
     } finally {
