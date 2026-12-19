@@ -277,7 +277,9 @@ The first desktop implementation must not include:
 
 - Live2D migration;
 - bundled Python;
-- automatic FastAPI startup;
+- automatic FastAPI startup (superseded for the external-backend case by
+  "Amendment: Backend supervisor (v1)" below — packaged-sidecar startup
+  remains out of scope);
 - CUDA/model initialization;
 - GPU worker process refactoring;
 - Pixi or Live2D library upgrades;
@@ -312,3 +314,84 @@ Revisit this ADR if any of the following becomes true:
 - measured desktop residency materially reduces generation performance despite power-management controls;
 - the existing web UI cannot be shared without creating a worse maintenance boundary than a dedicated desktop frontend;
 - Python packaging becomes operationally prohibitive and a different backend deployment model is required.
+
+## Amendment: Backend supervisor (v1)
+
+Status: Accepted
+Date: 2026-12-18
+
+### Context
+
+Desktop Shell v0.1 deliberately shipped with no backend startup: the user had to run
+`scripts/run_api_dev.sh` (or equivalent) before the desktop app was useful, so that the resident
+shell could never be blamed for GPU/CPU/VRAM use it did not itself own. In practice this is enough
+launch friction that it defeats part of the point of a resident desktop shell, so this amendment
+narrowly relaxes the hard invariant in §1 ("The desktop core must not directly load AI models or
+initialize CUDA") and the "automatic FastAPI startup" non-goal above, for external-backend startup
+only, implemented once, in one reviewed module.
+
+### Decision
+
+1. **The relaxed invariant is scoped to a single file.** All backend-launch code
+   (`std::process::Command`, `.spawn()`, and any mention of `python`/`uvicorn`/`fastapi`) must live
+   only in `apps/desktop/src-tauri/src/backend_supervisor.rs`. Every other Rust source file keeps
+   the original hard invariant unchanged. `apps/desktop/scripts/check_no_backend_spawn.py` enforces
+   this with a per-file, per-probe allowlist (`SPAWN_ALLOWLIST`) instead of a blanket exemption, so
+   an unrelated file that starts using `Command::new` or mentions `python` still fails the gate.
+   The cuda/torch/model-load probes are **not** in that allowlist for any file, including
+   `backend_supervisor.rs`: this amendment only ever lets the shell launch an *external* process
+   that happens to initialize CUDA/load models inside itself — the Rust core still never touches
+   CUDA or a model runtime directly.
+2. **v1 only supervises a loopback backend.** `BackendSupervisor::ensure_running` resolves the same
+   endpoint `get_backend_endpoint` already computes (§7a precedence) and only acts when it is a
+   loopback address (`127.0.0.1`/`localhost`/`::1`). A `STUDIO_BACKEND_URL` pointing elsewhere names
+   an externally managed (e.g. remote or already-running) backend and is left alone — matching
+   "external backend first" from the original future-work sketch in §"Initial implementation
+   sequence" item 5.
+3. **Reachability is a bare TCP-connect probe, not an HTTP `/health` call.** This avoids pulling an
+   HTTP client dependency into the desktop core purely to answer "is something already listening on
+   this port"; the Studio UI's own `/health` polling remains the authoritative readiness check once
+   the shell hands off to it. If the port is not accepting connections, the supervisor locates the
+   Studio checkout root (`CREATIVE_AI_STUDIO_ROOT`, then the nearest checkout ancestor of the
+   running executable, then — debug builds only — the build-time checkout; **never** the app config
+   directory, which only ever holds a `.env`, not an actual checkout) and its venv interpreter
+   (`venv/Scripts/python.exe` on Windows, `venv/bin/python` elsewhere), then spawns
+   `python -m uvicorn apps.api.main:app --host 127.0.0.1 --port <resolved port>` with
+   `PYTHONUTF8=1`, from that root. Any failure at any step (no checkout, no venv, spawn error, or a
+   spawned process that never becomes reachable within a bounded timeout) is logged to stderr and
+   left non-fatal: the shell, tray, and window stay usable, and the UI surfaces its own
+   backend-unreachable state exactly as it did before this amendment.
+4. **Shutdown is graceful-then-bounded-forced**, run once on true process exit
+   (`tauri::RunEvent::Exit`, not window close-to-tray) and only for a backend this supervisor itself
+   spawned: on Windows, `GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, ...)` against the child's own
+   process group (created via `CREATE_NEW_PROCESS_GROUP`, so the signal can never reach the shell
+   process itself), which uvicorn's Windows signal handling treats as a graceful stop; after a
+   5-second grace period, or on any non-Windows platform where no graceful signal is sent in v1, the
+   child is forcibly terminated (`Child::kill`) and waited on, so no orphaned Python/uvicorn process
+   is ever left behind. A spawn that is still in flight when shutdown is requested observes a
+   `Stopped` state and self-terminates immediately instead of racing shutdown and outliving the app.
+5. **Graceful (SIGTERM-equivalent) shutdown on non-Windows platforms is deferred past v1** and
+   tracked in `docs/next-tasks.md`; Windows 11 is this milestone's verified target platform per
+   `docs/desktop/desktop-shell-runbook.md`, and the bounded force-kill fallback still guarantees no
+   process leak on every platform, just without uvicorn's own graceful-shutdown path on non-Windows.
+
+### Consequences
+
+- Positive: the common case (no backend running yet, default loopback port) now needs no manual
+  step; the shell remains a thin wrapper whose only new runtime cost while idle is one background
+  thread doing a bounded TCP probe/poll and, if it had to spawn one, holding a `Child` handle.
+- Positive: the hard invariant remains statically checkable and enforced per-file, so a future
+  change that adds a second, unreviewed spawn path anywhere else in `src-tauri/src` still fails CI.
+- Cost: a packaged (sidecar) backend, dynamic endpoint publication back to the UI, and "busy,
+  deferred stop" semantics (do not kill a backend mid-generation) remain future work — item 5 in
+  "Initial implementation sequence" is only partially delivered by this amendment. Treat a
+  supervised backend as always safe to force-kill on app exit, the same way a manually started one
+  already was; this is not yet improved.
+- Cost: non-Windows graceful shutdown is weaker than Windows (force-kill only in v1).
+
+### Revisit conditions
+
+Revisit this amendment if: packaged/sidecar distribution is undertaken (needs dynamic endpoint
+publication, not just loopback-port supervision); generation jobs need to survive a requested app
+exit (needs busy/deferred-stop semantics); or non-Windows desktop usage becomes a verified target
+(needs a real graceful-shutdown signal there, not just force-kill).

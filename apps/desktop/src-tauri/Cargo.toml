@@ -8,8 +8,10 @@ rust-version = "1.88"
 
 # The UI is the existing apps/web React/Vite build. Keep the Rust core a
 # thin shell that owns only resident-desktop concerns (tray, single-instance,
-# global shortcut, autostart, window lifecycle). It never spawns Python,
-# FastAPI, CUDA, or model runtimes.
+# global shortcut, autostart, window lifecycle, backend supervision). It
+# never initializes CUDA or model runtimes, and the only place it may spawn
+# Python/FastAPI is the single reviewed module src/backend_supervisor.rs
+# (docs/desktop/architecture-decision.md, "Amendment: Backend supervisor").
 [lib]
 name = "creative_ai_studio_desktop"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -23,6 +25,11 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
+
+# Only for the backend supervisor's graceful-shutdown signal
+# (GenerateConsoleCtrlEvent); see src/backend_supervisor.rs.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 [profile.release]
 codegen-units = 1
