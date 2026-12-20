@@ -727,18 +727,10 @@ def rename_gallery_tag(
             replacement = new_tag if tag == old_tag else tag
             if replacement not in next_tags:
                 next_tags.append(replacement)
-        desired[asset.id] = next_tags
+        if asset.tags != next_tags:
+            desired[asset.id] = next_tags
     if req.dry_run:
-        affected = [asset.id for asset in services.asset_repository.list_all() if old_tag in asset.tags]
-        # Assets whose tags would not actually change (e.g. old==new) are
-        # excluded from the preview count as well.
-        affected = [
-            asset_id
-            for asset_id in affected
-            if services.asset_repository.get(asset_id) is not None
-            and services.asset_repository.get(asset_id).tags != desired.get(asset_id, [])
-        ]
-        return _tag_operation_response("rename", affected=affected, dry_run=True)
+        return _tag_operation_response("rename", affected=list(desired), dry_run=True)
     changed = _apply_tag_changes(services, desired)
     return _tag_operation_response("rename", affected=changed, dry_run=False)
 
