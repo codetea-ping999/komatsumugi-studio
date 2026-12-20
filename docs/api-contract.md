@@ -33,6 +33,11 @@ python scripts/device_tokens.py revoke <id>                   # 次のリクエ�
   loopback へ中継するもの（自作の中継など）は、ローカルの呼び出しと区別できず、トークンなしで通ります。
   そのような中継が同じマシンにありうる場合は `DEVICE_TOKEN_ALLOW_LOOPBACK=false` にしてください。
   loopback 直結にもトークンを要求するようになります（ローカルの Web UI や curl もトークンが要ります）。
+- DNS rebinding との関係: 攻撃者のページが自分の名前を `127.0.0.1` に向け直すと、そのリクエストは
+  loopback から転送ヘッダーなしで届くため、この例外に当たってトークンなしで通ります。これは Host ヘッダーの
+  検査（PR #526、`apps/api/host_check.py`）が防ぎます。**#526 が入るまでは、`REQUIRE_DEVICE_TOKEN=true` を使う場合は
+  `DEVICE_TOKEN_ALLOW_LOOPBACK=false` にしてください。** #526 が入った後は、`tailscale serve` 経由の接続に使う
+  名前（MagicDNS 名）を `API_ALLOWED_HOSTS` にも入れる必要があります（入れないと、トークンがあっても 400 になります）。
 - トークンファイルの更新（`create` / `revoke`）は、隣の `device_tokens.json.lock` で OS のロックを取って
   直列化します。CLI を同時に走らせても、失効が古い内容で上書きされることはありません。ロックの待ちは
   最長 10 秒で、ほかのプロセスが握り続けている場合や、ロックファイルを開けない・ロックできない場合は
