@@ -40,7 +40,7 @@ export function ImageTakeComparison({ detail, sourceId }: Props) {
     const src = createOutputUrl(asset.preview_path || asset.output_path);
     const seed = seedOf(asset);
     return (
-      <figure className="take-comparison__card">
+      <figure className="take-comparison__card" aria-label={heading}>
         <figcaption>{heading}</figcaption>
         {src
           ? <img alt={heading} src={src} loading="lazy" />
