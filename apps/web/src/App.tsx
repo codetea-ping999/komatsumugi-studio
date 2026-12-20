@@ -17,6 +17,7 @@ import {
 import { AssemblyTimelinePanel } from "./components/AssemblyTimelinePanel";
 import { CastOverlay, type CastCue } from "./components/CastOverlay";
 import { RankBadge } from "./components/RankBadge";
+import { GalleryImageToVideoPanel } from "./components/GalleryImageToVideoPanel";
 import { AssetDetailPanel, type FeedbackFormValues } from "./components/AssetDetailPanel";
 import { GalleryPanel } from "./components/GalleryPanel";
 import { LatestJobPanel } from "./components/LatestJobPanel";
@@ -493,7 +494,10 @@ function App() {
       const payload = await requestJson<ModelsResponse>(
         `/models?media_type=${encodeURIComponent(targetMediaType)}`,
       );
-      const nextModels = payload.models.map(normalizeModelOption);
+      // Asset-conditioned models must not enter the generic video form.
+      const nextModels = payload.models
+        .filter((model) => targetMediaType !== "video" || model.task_type !== "image-to-video")
+        .map(normalizeModelOption);
       setReadinessError(null);
       startTransition(() => {
         setModelOptionsByMedia((current) => ({
@@ -1489,6 +1493,24 @@ function App() {
                   </div>
                 </div>
               )}
+              {selectedAssetDetail?.media_type === "image" ? (
+                <GalleryImageToVideoPanel
+                  key={selectedAssetDetail.asset_id}
+                  assetId={selectedAssetDetail.asset_id}
+                  projectId={selectedAssetDetail.project_id}
+                  disabled={isSubmitting || isAssetBusy || isFeedbackBusy}
+                  onJobAccepted={(jobId) => {
+                    setSelectedProjectId(selectedAssetDetail.project_id ?? "");
+                    setMediaType("video");
+                    setView("create");
+                    setErrorMessage(null);
+                    setIsSubmitting(true);
+                    setActiveJobId(jobId);
+                    setStatusMessage(t("生成を受け付けました。順番に処理します。"));
+                    void loadJob(jobId);
+                  }}
+                />
+              ) : null}
             </section>
           </>
         ) : null}

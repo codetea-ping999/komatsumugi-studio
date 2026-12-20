@@ -48,6 +48,7 @@ export type JobResponse = {
 
 export type ModelSummary = {
   id: string;
+  task_type?: string;
   display_name: string;
   default_params: Record<string, unknown>;
   tags: string[];
