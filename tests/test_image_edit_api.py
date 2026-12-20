@@ -13,7 +13,7 @@ from PIL import Image
 from apps.api.main import create_app
 from bootstrap import create_application_services
 from core.assets import Asset
-from test_api_models import _DIFFUSERS_INDEX, _write_diffusers_pipeline, _write_manifest
+from tests.test_api_models import _DIFFUSERS_INDEX, _write_diffusers_pipeline, _write_manifest
 
 
 def image_bytes() -> bytes:
