@@ -15,6 +15,12 @@ from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 
+REJECTION_MESSAGE = (
+    "Invalid host header. To serve this name (for example a Tailscale name or a LAN "
+    "address), add it to API_ALLOWED_HOSTS."
+)
+
+
 def normalize_host(name: str) -> str:
     """Lower-case a host name and drop IPv6 brackets (``[::1]`` -> ``::1``)."""
 
@@ -71,7 +77,13 @@ class HostCheckMiddleware:
                 break
         host = host_from_header(raw)
         if host is None or host not in self.allowed_hosts:
-            await PlainTextResponse("Invalid host header", status_code=400)(scope, receive, send)
+            if scope["type"] == "websocket":
+                # An HTTP response is not a valid reply to a WebSocket handshake
+                # on every server; closing before accept refuses it (HTTP 403).
+                await receive()
+                await send({"type": "websocket.close", "code": 1008})
+                return
+            await PlainTextResponse(REJECTION_MESSAGE, status_code=400)(scope, receive, send)
             return
         await self.app(scope, receive, send)
 

@@ -70,3 +70,45 @@ class TrustedHostTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RejectionTests(unittest.TestCase):
+    def test_http_rejection_says_how_to_allow_the_name(self) -> None:
+        with TestClient(create_app(start_job_runner=False)) as client:
+            response = client.get("/health", headers={"host": "attacker.example"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("API_ALLOWED_HOSTS", response.text)
+
+    def test_websocket_with_a_foreign_host_is_closed_not_answered_with_http(self) -> None:
+        import asyncio
+
+        from apps.api.host_check import HostCheckMiddleware
+
+        async def app(scope, receive, send):  # pragma: no cover - must not run
+            raise AssertionError("the application must not see a rejected request")
+
+        sent: list[dict] = []
+
+        async def receive():
+            return {"type": "websocket.connect"}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "websocket", "headers": [(b"host", b"attacker.example")]}
+        asyncio.run(HostCheckMiddleware(app, ["127.0.0.1"])(scope, receive, send))
+        self.assertEqual(sent, [{"type": "websocket.close", "code": 1008}])
+
+    def test_websocket_with_an_allowed_host_reaches_the_app(self) -> None:
+        import asyncio
+
+        from apps.api.host_check import HostCheckMiddleware
+
+        reached: list[bool] = []
+
+        async def app(scope, receive, send):
+            reached.append(True)
+
+        scope = {"type": "websocket", "headers": [(b"host", b"localhost:8000")]}
+        asyncio.run(HostCheckMiddleware(app, ["localhost"])(scope, None, None))
+        self.assertEqual(reached, [True])
