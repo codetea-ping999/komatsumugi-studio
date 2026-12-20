@@ -147,6 +147,7 @@ class ModelsApiTests(unittest.TestCase):
                         "runtime_status": "ready",
                         "availability_message": "Diffusers model files are ready.",
                         "supports_negative_prompt": True,
+                        "supports_image_edit": False,
                     }
                 ]
             },

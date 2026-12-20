@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
+from apps.api.routes.image_edit import router as image_edit_router
 from apps.api.routes.jobs import CreateJobResponse
 from bootstrap import ApplicationServices
 from core.assets import Asset
@@ -22,6 +23,7 @@ from core.reference_capabilities import (
 from core.schemas import GenerationRequest, MediaType
 
 router = APIRouter(prefix="/generate", tags=["generate"])
+router.include_router(image_edit_router)
 
 
 def _get_project_repo(services: ApplicationServices) -> ProjectRepository:
