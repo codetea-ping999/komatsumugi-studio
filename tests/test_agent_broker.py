@@ -21,6 +21,16 @@ from unittest import mock
 
 from scripts import agent_broker
 
+import pytest
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason=(
+        "needs POSIX: fcntl advisory locks (WorkspaceLease), "
+        "shebang-executable fake CLIs, Claude permission-rule paths"
+    ),
+)
+
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BROKER = REPOSITORY_ROOT / "scripts" / "agent_broker.py"

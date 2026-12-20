@@ -242,6 +242,8 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     topP: 0,
     cameraMotion: "push-in",
     visualStyle: "storyboard",
+    meshShape: "auto",
+    meshDetail: "medium",
   },
   audio: {
     mediaType: "audio",
@@ -272,6 +274,8 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     topP: 0,
     cameraMotion: "push-in",
     visualStyle: "storyboard",
+    meshShape: "auto",
+    meshDetail: "medium",
   },
   video: {
     mediaType: "video",
@@ -302,6 +306,40 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     topP: 0,
     cameraMotion: "push-in",
     visualStyle: "storyboard",
+    meshShape: "auto",
+    meshDetail: "medium",
+  },
+  "3d": {
+    mediaType: "3d",
+    modelId: "procedural-mesh",
+    outputFormat: "glb",
+    prompt: "",
+    negativePrompt: "",
+    imageBriefPurpose: "SNS投稿",
+    imageBriefSubject: "",
+    imageBriefMood: "やわらかい光",
+    width: 576,
+    height: 320,
+    steps: 30,
+    guidanceScale: 7.5,
+    loraPath: "",
+    loraScale: 0.8,
+    seed: null,
+    variationCount: 1,
+    durationSeconds: 4,
+    extendStrideSeconds: null,
+    bpm: 96,
+    mood: "dreamy",
+    genre: "electronic",
+    instruments: "warm analog synth, soft percussion",
+    structure: "seamless loop",
+    temperature: 1,
+    topK: 250,
+    topP: 0,
+    cameraMotion: "push-in",
+    visualStyle: "storyboard",
+    meshShape: "auto",
+    meshDetail: "medium",
   },
 };
 
@@ -309,6 +347,7 @@ export const mediaTypeLabels: Record<MediaType, string> = {
   image: "画像",
   audio: "音声",
   video: "動画",
+  "3d": "3D",
 };
 
 export function normalizeModelOption(item: ModelSummary): ModelOption {
@@ -353,6 +392,11 @@ export function formatScore(value: number | null | undefined): string {
 
 export function formatPercent(value: number | null | undefined): string {
   return typeof value === "number" ? `${value.toFixed(1)}%` : "—";
+}
+
+/** A 3D model file; browsers cannot draw it as an image, so show its preview still instead. */
+export function isModel3DAsset(pathValue: string | null | undefined): boolean {
+  return Boolean(pathValue && /\.(glb|gltf)$/i.test(pathValue));
 }
 
 export function isAudioAsset(pathValue: string | null | undefined): boolean {
@@ -476,6 +520,19 @@ export function createDraftFromRequestSnapshot(
         asNumber(params.temperature) ?? defaultSubmitValues.audio.temperature,
       topK: asNumber(params.top_k) ?? defaultSubmitValues.audio.topK,
       topP: asNumber(params.top_p) ?? defaultSubmitValues.audio.topP,
+      seed: request.seed,
+    };
+  }
+
+  if (request.media_type === "3d") {
+    return {
+      mediaType: "3d",
+      modelId: request.model_id,
+      outputFormat: request.output_format ?? "glb",
+      prompt: request.prompt,
+      negativePrompt: request.negative_prompt ?? "",
+      meshShape: asString(params.shape) ?? defaultSubmitValues["3d"].meshShape,
+      meshDetail: asString(params.detail) ?? defaultSubmitValues["3d"].meshDetail,
       seed: request.seed,
     };
   }
