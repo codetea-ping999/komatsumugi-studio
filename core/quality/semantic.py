@@ -233,6 +233,24 @@ class _ClipImageBackend:
             padding=True,
         )
 
+        # This CLIP instance is an optional judge, not the generator. If it
+        # cannot score the entire prompt, keep the image and report no score
+        # instead of silently truncating the prompt or failing the job.
+        text_config = getattr(getattr(model, "config", None), "text_config", None)
+        token_limit = getattr(text_config, "max_position_embeddings", None)
+        token_count = inputs["input_ids"].shape[-1]
+        if isinstance(token_limit, int) and token_count > token_limit:
+            return {
+                "status": "unavailable",
+                "media_type": "image",
+                "mode": "local_transformers",
+                "backend": "clip",
+                "model_id": self._model_ref(),
+                "reason": "Prompt is too long for optional CLIP scoring.",
+                "reason_code": "prompt_too_long_for_semantic_scoring",
+                "details": {"token_count": token_count, "token_limit": token_limit},
+            }
+
         with torch.inference_mode():
             outputs = model(**inputs)
 
