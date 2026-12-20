@@ -8,6 +8,7 @@ const jobStatusLabels: Record<string, string> = {
   succeeded: "完了",
   partial: "一部完了",
   failed: "失敗",
+  cancel_requested: "中断処理中",
   cancelled: "中断",
 };
 

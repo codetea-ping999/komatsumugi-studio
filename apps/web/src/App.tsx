@@ -18,7 +18,7 @@ import { AssemblyTimelinePanel } from "./components/AssemblyTimelinePanel";
 import { CastOverlay, type CastCue } from "./components/CastOverlay";
 import { RankBadge } from "./components/RankBadge";
 import { AssetDetailPanel, type FeedbackFormValues } from "./components/AssetDetailPanel";
-import { GalleryPanel } from "./components/GalleryPanel";
+import { GalleryBrowser } from "./components/GalleryBrowser";
 import { LatestJobPanel } from "./components/LatestJobPanel";
 import { MatrixPanel } from "./components/MatrixPanel";
 import { SetupPanel } from "./components/SetupPanel";
@@ -197,21 +197,19 @@ function App() {
   const [newProjectDescription, setNewProjectDescription] = useState("");
   const [projectStatusDraft, setProjectStatusDraft] = useState("active");
   const [projectTagsDraft, setProjectTagsDraft] = useState("");
-  const [gallerySearch, setGallerySearch] = useState("");
-  const [galleryBatchFilter, setGalleryBatchFilter] = useState<string | null>(null);
   const galleryFiltersRef = useRef({
     projectId: selectedProjectId,
-    search: gallerySearch,
-    batchId: galleryBatchFilter,
+    search: "",
+    batchId: null as string | null,
   });
   const refreshSeqRef = useRef(0);
   useLayoutEffect(() => {
     galleryFiltersRef.current = {
       projectId: selectedProjectId,
-      search: gallerySearch,
-      batchId: galleryBatchFilter,
+      search: "",
+      batchId: null as string | null,
     };
-  }, [selectedProjectId, gallerySearch, galleryBatchFilter]);
+  }, [selectedProjectId]);
   const [galleryItems, setGalleryItems] = useState<GalleryItemResponse[]>([]);
   const [galleryStats, setGalleryStats] = useState<GalleryStatsResponse | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
@@ -238,17 +236,26 @@ function App() {
         setStatusMessage(
           payload.status === "succeeded"
             ? t("生成が終わりました。")
-            : payload.error_message || t("ジョブは{status}になりました。", { status: t(jobStatusLabel(payload.status)) }),
+            : payload.status === "cancelled"
+              ? t("ジョブを中断しました。")
+              : payload.error_message || t("ジョブは{status}になりました。", { status: t(jobStatusLabel(payload.status)) }),
         );
         if (refreshAfterFinish) {
-          await refreshStudio(payload.media_type, { preferredJobId: payload.id });
+          await refreshStudio(
+            payload.media_type,
+            payload.status === "succeeded" ? { preferredJobId: payload.id } : {},
+          );
           await loadProjects();
         }
       } else {
         setStatusMessage(t("{status}…", { status: t(jobStatusLabel(payload.status)) }));
       }
     },
-    onJobError: (error) => {
+    onJobError: (error, retryable) => {
+      if (retryable) {
+        setStatusMessage(t("ジョブの進捗を再確認できるまで、追跡を保持します。"));
+        return;
+      }
       setIsSubmitting(false);
       setErrorMessage(error instanceof Error ? error.message : t("ジョブの状態を読み込めませんでした。"));
     },
@@ -444,9 +451,6 @@ function App() {
     if (!apiReachable) {
       return;
     }
-    // A batch belongs to one media type; carrying its filter across a media
-    // type switch would just leave the gallery looking empty.
-    setGalleryBatchFilter(null);
     void loadModels(mediaType);
     void refreshStudio(mediaType);
   }, [apiReachable, mediaType]);
@@ -456,7 +460,7 @@ function App() {
       return;
     }
     void refreshStudio(mediaType);
-  }, [apiReachable, selectedProjectId, gallerySearch, galleryBatchFilter]);
+  }, [apiReachable, selectedProjectId]);
 
   useEffect(() => {
     setProjectStatusDraft(selectedProject?.status ?? "active");
@@ -674,7 +678,7 @@ function App() {
   }
 
   async function handleCancelLatestJob(): Promise<void> {
-    if (!latestJob || terminalStatuses.has(latestJob.status)) {
+    if (!latestJob || latestJob.status === "cancel_requested" || terminalStatuses.has(latestJob.status)) {
       return;
     }
 
@@ -688,9 +692,22 @@ function App() {
       startTransition(() => {
         setLatestJob(payload);
       });
+      if (!terminalStatuses.has(payload.status)) {
+        // Running jobs stop cooperatively; keep tracking until the worker
+        // actually reaches a terminal state and releases its resources.
+        setActiveJobId(payload.id);
+        setStatusMessage(t("{status}…", { status: t(jobStatusLabel(payload.status)) }));
+        return;
+      }
       setActiveJobId(null);
       setIsSubmitting(false);
-      setStatusMessage(t("ジョブを中断しました。"));
+      setStatusMessage(
+        payload.status === "cancelled"
+          ? t("ジョブを中断しました。")
+          : payload.status === "succeeded"
+            ? t("生成が終わりました。")
+            : payload.error_message || t("ジョブは{status}になりました。", { status: t(jobStatusLabel(payload.status)) }),
+      );
       await refreshStudio(payload.media_type);
       await loadProjects();
     } catch (error) {
@@ -1430,12 +1447,16 @@ function App() {
               </div>
             </div>
 
-            <GalleryPanel
+            <GalleryBrowser
               mediaLabel={mediaTypeLabels[mediaType]}
-              items={galleryItems}
+              key={JSON.stringify([mediaType, selectedProjectId])}
+              media={mediaType}
+              projectId={selectedProjectId}
+              recent={galleryItems}
+              onSaved={item => setSelectedAssetDetail(detail =>
+                detail?.asset_id === item.asset_id ? { ...detail, tags: item.tags ?? [] } : detail
+              )}
               projectName={selectedProject?.name ?? null}
-              search={gallerySearch}
-              onSearchChange={setGallerySearch}
               selectedAssetId={selectedAssetId}
               onSelect={(assetId) => {
                 void loadAssetDetail(assetId).then(() => {
@@ -1443,8 +1464,6 @@ function App() {
                 });
               }}
               disabled={isAssetBusy || isFeedbackBusy}
-              activeBatchId={galleryBatchFilter}
-              onFilterByBatch={setGalleryBatchFilter}
             />
 
             <section className="section-card" id="selected-asset">

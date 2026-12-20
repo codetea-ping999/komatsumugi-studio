@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { LOCALE_STORAGE_KEY } from "./i18n";
 import { LocaleProvider } from "./i18n/LocaleProvider";
-import type { GalleryAssetDetailResponse } from "./studio";
+import type { GalleryAssetDetailResponse, JobStatus } from "./studio";
 
 const SOURCE_PROMPT = "時を巻き戻せる少女が雨の駅に立つ";
 
@@ -66,7 +66,9 @@ type RecordedRequest = { method: string; path: string; body: unknown };
 function stubStudioApi(
   asset: GalleryAssetDetailResponse,
   learnedVideoReady?: () => boolean,
+  cancelStatus?: () => JobStatus,
 ): RecordedRequest[] {
+  let cancelRequested = false;
   const requests: RecordedRequest[] = [];
   const json = (value: unknown) =>
     new Response(JSON.stringify(value), {
@@ -189,12 +191,18 @@ function stubStudioApi(
           project_id: asset.project_id,
         });
       }
-      if (url.pathname === "/jobs/job_rerun") {
+      if (
+        url.pathname === "/jobs/job_rerun" ||
+        (cancelStatus && url.pathname === "/jobs/job_rerun/cancel" && method === "POST")
+      ) {
+        if (url.pathname.endsWith("/cancel")) {
+          cancelRequested = true;
+        }
         return json({
           id: "job_rerun",
           media_type: asset.media_type,
           project_id: asset.project_id,
-          status: "queued",
+          status: cancelRequested && cancelStatus ? cancelStatus() : "queued",
           progress: 0,
           error_message: null,
           request: asset.request_snapshot,
@@ -227,6 +235,28 @@ describe("Gallery Reuse and rerun", () => {
     cleanup();
     vi.unstubAllGlobals();
     window.localStorage.clear();
+  });
+
+  it("keeps following an accepted cancellation until the worker actually stops", async () => {
+    let cancelStatus: JobStatus = "cancel_requested";
+    const requests = stubStudioApi(makeVideoAsset(), undefined, () => cancelStatus);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "動画" }));
+    await user.click(await screen.findByRole("button", { name: "別テイクを作る" }));
+    await user.click(await screen.findByRole("button", { name: "中断する" }));
+
+    const pending = await screen.findByRole("button", { name: "中断しています..." });
+    expect((pending as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText("ジョブを中断しました。")).toBeNull();
+    expect(requests.filter(request => request.path.endsWith("/cancel"))).toHaveLength(1);
+
+    cancelStatus = "cancelled";
+    await waitFor(() => {
+      expect(screen.getByText("ジョブを中断しました。")).toBeDefined();
+      expect(screen.queryByRole("button", { name: "中断しています..." })).toBeNull();
+    }, { timeout: 4000 });
   });
 
   it("re-runs the selected asset's own request, not the composer's empty draft", async () => {
