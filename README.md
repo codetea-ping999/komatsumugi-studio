@@ -33,10 +33,14 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 
 ## すぐに起動
 
+対応 OS は Linux と macOS です（Ubuntu は CI 検証済み、macOS Apple Silicon は手動検証）。
+Windows は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
+Windows で試す場合は WSL2 上の Linux を使ってください。
+
 推奨（canonical）バージョンは [`.python-version`](.python-version)（Python 3.12）と
 [`.nvmrc`](.nvmrc)（Node.js 24 LTS）が唯一の定義元です。Python 3.10 / 3.11 と
 Node.js 20.19+ / 22.12+ は移行用に引き続き動作しますが WARN になり、Python 3.10 未満と
-Node.js 20.19 未満（および 21.x / 22.12 未満の 22.x）は未対応です。
+Python 3.15 以降（`torch~=2.10.0` の配布物がない）、Node.js 20.19 未満（および 21.x / 22.12 未満の 22.x）は未対応です。
 `./setup.sh`、`scripts/check_local_setup.py`、`make doctor` は同じ判定を使い、
 未対応バージョンを開始前に検出します（バージョンだけ確認する場合は
 `python3 scripts/check_local_setup.py --toolchain-only`）。

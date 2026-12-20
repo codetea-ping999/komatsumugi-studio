@@ -30,12 +30,39 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Creative AI Studio contributors",
+    "copyright": "Creative AI Studio contributors",
+    "category": "Graphics and Design",
+    "shortDescription": "Creative AI Studio desktop shell",
+    "longDescription": "Desktop shell for Creative AI Studio, a locally-run generative AI studio. The installer ships the UI shell only; the Python generation backend is provisioned separately on first run (see docs/release/installer.md).",
+    "licenseFile": "../../../LICENSE",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "resources": {
+      "../installer/windows/bootstrap.ps1": "bootstrap/bootstrap.ps1",
+      "../installer/README.md": "bootstrap/README.md"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Japanese", "English"],
+        "displayLanguageSelector": true,
+        "installerHooks": "../installer/windows/hooks.nsh"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]
+      }
+    }
   }
 }

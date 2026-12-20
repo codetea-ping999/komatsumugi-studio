@@ -395,7 +395,9 @@ def test_post_generation_failure_does_not_kill_consumer(tmp_path, caplog):
     with ThreadPoolExecutor(max_workers=1) as executor:
         future = executor.submit(runner.run_forever, stop_event=stopped)
         try:
-            assert stopped.wait(5), "second job was never processed"
+            # Generous bound: each job performs several fsync-backed SQLite
+            # transitions, which can take >1s apiece on slow Windows volumes.
+            assert stopped.wait(30), "second job was never processed"
         finally:
             stopped.set()
         future.result(timeout=5)

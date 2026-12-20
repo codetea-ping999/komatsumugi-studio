@@ -24,12 +24,13 @@ RC（`v1.0.0-rc.N`）を切ってから RC 判定までの検証期間に、手�
 ```bash
 mkdir -p ~/rc-validation && cd ~/rc-validation
 # ここに tarball と SHA256SUMS を置く
-python3 --version          # 3.10 以上であること（下の注意を参照）
+python3 --version          # 3.10〜3.14 であること（下の注意を参照）
 ```
 
 > **macOS の注意**: Xcode Command Line Tools の `/usr/bin/python3` は 3.9 系です。
-> 3.10 未満しかない場合は Homebrew などで 3.10 以上を入れ、そのパスで venv を
-> 作ってください。3.9 で進めて失敗した場合も、その事実を所見に記録します
+> 3.10 未満しかない場合は Homebrew などで 3.10〜3.14 を入れ、そのパスで venv を
+> 作ってください。Homebrew の `python3` が 3.15 以降を指す場合も、`torch~=2.10.0` の
+> 配布物がないため `python3.12` のように版を明示して venv を作ります。3.9 で進めて失敗した場合も、その事実を所見に記録します
 > （インストール手順の前提が守れるかどうか自体が検証対象です）。
 
 ## Track 1. Clean Install

@@ -11,6 +11,12 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+import pytest
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="needs /bin/bash and shebang-executable shims to run setup.sh"
+)
+
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 SETUP_SCRIPT_PATH = REPOSITORY_ROOT / "setup.sh"
