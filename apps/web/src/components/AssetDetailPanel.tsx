@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
+import { ImageTakeComparison } from "./ImageTakeComparison";
 import { Model3DFactsPanel } from "./Model3DFacts";
 import {
   getQuickReviewIssueOptions,
@@ -152,6 +153,9 @@ export function AssetDetailPanel({
           title={detail.prompt}
           subtitle={detail.project_name || t("プロジェクトなし")}
         />
+        {detail.media_type === "image" && detail.parent_asset_id && (
+          <ImageTakeComparison detail={detail} sourceId={detail.parent_asset_id} />
+        )}
         <div className="asset-actions">
           <button
             type="button"
