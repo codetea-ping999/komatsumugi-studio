@@ -5,7 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from core.assets import AssetRepository
+from core.i2v_source import (
+    image_to_video_profile,
+    load_first_frame,
+    validate_image_to_video_source,
+)
 from core.jobs.context import GenerationCancelled
+from core.model_readiness import evaluate_manifest_readiness
 from core.models import ModelService
 from core.models.service import RuntimeHandle
 from core.quality import (
@@ -80,6 +87,8 @@ class VideoGenerator(BaseGenerator):
         context: "GenerationContext | None" = None,
     ) -> GenerationResult:
         requested_model_id = request.model_id.strip() or None
+
+        source_inputs = self._source_inputs(request, context)
 
         # PR4b / FP-001 + FP-002: render is the runtime-use interval.  Keep
         # the leased execution boundary through runtime routing, mutable
@@ -171,6 +180,12 @@ class VideoGenerator(BaseGenerator):
             manifest = handle.manifest
             runtime_obj = handle.runtime
             effective_params = {**manifest.default_params, **request.params}
+            if self.task_type == "image-to-video" and runtime_obj.get(
+                "runtime_adapter"
+            ) != "learned_image_to_video":
+                raise RuntimeError(
+                    "Image-to-video requires an image-conditioned runtime; no fallback was run."
+                )
             runtime = self.runtime_router.resolve(runtime_obj)
             if isinstance(runtime, ProceduralStoryboardRuntime):
                 try:
@@ -191,6 +206,7 @@ class VideoGenerator(BaseGenerator):
                         output_dir=self.output_dir,
                         effective_params=effective_params,
                         context=context,
+                        **source_inputs,
                     )
                     if isinstance(render_result, dict) and render_result.get(
                         "cancelled_before_invocation"
@@ -328,6 +344,8 @@ class VideoGenerator(BaseGenerator):
         enrich_quality_report(quality_report, semantic_report)
 
         lineage_metadata = _extract_lineage_metadata(request.params)
+        if source_inputs:
+            lineage_metadata["source_asset_id"] = request.source_asset_id
         runtime_metadata = (
             dict(render_result.get("runtime_metadata", {}))
             if isinstance(render_result.get("runtime_metadata"), dict)
@@ -338,6 +356,11 @@ class VideoGenerator(BaseGenerator):
             if isinstance(render_result.get("params"), dict)
             else dict(effective_params)
         )
+
+        if source_inputs:
+            # A Gallery snapshot must be replayable. Deployment-only manifest
+            # values (such as pipeline_path) are not valid request parameters.
+            params_payload = image_to_video_profile()
 
         return GenerationResult(
             job_id=str(render_result["output_id"]),
@@ -372,6 +395,11 @@ class VideoGenerator(BaseGenerator):
             error_message=None,
         )
 
+    def _source_inputs(
+        self, request: GenerationRequest, context: "GenerationContext | None",
+    ) -> dict[str, Any]:
+        return {}
+
     def _acquire_runtime(
         self, model_id: str | None, context: "GenerationContext | None"
     ) -> RuntimeHandle:
@@ -392,6 +420,35 @@ class VideoGenerator(BaseGenerator):
 
     def cleanup(self, request: GenerationRequest) -> None:
         return None
+
+
+class ImageToVideoGenerator(VideoGenerator):
+    """Resolve first-frame input before entering the shared video runtime lease."""
+
+    def __init__(
+        self,
+        model_service: ModelService,
+        asset_repository: AssetRepository,
+        output_dir: str | Path = "outputs/videos",
+    ) -> None:
+        super().__init__(model_service, output_dir=output_dir, task_type="image-to-video")
+        self.asset_repository = asset_repository
+
+    def _source_inputs(
+        self, request: GenerationRequest, context: "GenerationContext | None",
+    ) -> dict[str, Any]:
+        if context is not None:
+            context.raise_if_cancelled()
+        source_path = validate_image_to_video_source(
+            request, self.asset_repository, context.project_id if context else None,
+        )
+        manifest = self.model_service.get_manifest(
+            request.model_id or None, media_type="video", task_type="image-to-video"
+        )
+        readiness = evaluate_manifest_readiness(manifest)
+        if not readiness.is_ready:
+            raise RuntimeError(readiness.message)
+        return {"source_image": load_first_frame(source_path)}
 
 
 def _discard_render_artifacts(render_result: "dict[str, Any] | None") -> None:
@@ -439,4 +496,4 @@ def _extract_lineage_metadata(params: dict[str, Any]) -> dict[str, Any]:
     return lineage_payload
 
 
-__all__ = ["VideoGenerator"]
+__all__ = ["VideoGenerator", "ImageToVideoGenerator"]

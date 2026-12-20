@@ -401,6 +401,8 @@ def _learned_runtime_readiness(
         )
 
     pipeline_path = resolve_repo_path(pipeline_value, repo_root=repo_root)
+    if params.get("pipeline_class") == "CogVideoXImageToVideoPipeline":
+        return cogvideox_i2v_readiness(pipeline_path)
     missing = missing_diffusers_files(pipeline_path)
     if missing:
         return ModelReadiness(
@@ -413,6 +415,74 @@ def _learned_runtime_readiness(
         STATUS_READY,
         "Learned runtime adapter and local model files are ready.",
     )
+
+
+_COGVIDEOX_I2V_COMPONENTS = {
+    "scheduler": ["diffusers", "CogVideoXDDIMScheduler"],
+    "text_encoder": ["transformers", "T5EncoderModel"],
+    "tokenizer": ["transformers", "T5Tokenizer"],
+    "transformer": ["diffusers", "CogVideoXTransformer3DModel"],
+    "vae": ["diffusers", "AutoencoderKLCogVideoX"],
+}
+
+
+def cogvideox_i2v_readiness(pipeline_path: Path) -> ModelReadiness:
+    """Accept only the official I2V component layout and a usable CUDA runtime."""
+
+    index = _read_model_index(pipeline_path)
+    if index is None:
+        return ModelReadiness(
+            STATUS_MISSING_FILES,
+            "Place the official CogVideoX-5B-I2V Diffusers weights in the model folder.",
+            ("model_index.json",),
+        )
+    components = {key: value for key, value in index.items() if not key.startswith("_")}
+    if (
+        index.get("_class_name") != "CogVideoXImageToVideoPipeline"
+        or components != _COGVIDEOX_I2V_COMPONENTS
+    ):
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            "Image-to-video requires the official CogVideoX-5B-I2V pipeline; "
+            "text-to-video weights cannot be used.",
+        )
+    missing = missing_diffusers_files(pipeline_path)
+    for component in ("text_encoder", "transformer", "vae"):
+        missing.extend(
+            f"{component}/{name}"
+            for name in _missing_weight_files(pipeline_path / component, safetensors_only=True)
+        )
+    if missing:
+        return ModelReadiness(
+            STATUS_MISSING_FILES,
+            "CogVideoX-5B-I2V model files are incomplete.",
+            tuple(sorted(set(missing))),
+        )
+    try:
+        config = json.loads((pipeline_path / "transformer/config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        config = None
+    if not isinstance(config, dict) or config.get("in_channels") != 32:
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            "The video transformer does not accept first-frame conditioning "
+            "(32 input channels required).",
+        )
+    try:
+        import torch
+        diffusers = importlib.import_module("diffusers")
+        importlib.import_module("accelerate")
+        importlib.import_module("imageio_ffmpeg")
+        if not callable(getattr(diffusers, "CogVideoXImageToVideoPipeline", None)):
+            raise RuntimeError("Diffusers lacks CogVideoXImageToVideoPipeline")
+        if not torch.cuda.is_available():
+            raise RuntimeError("a CUDA-enabled NVIDIA GPU is required")
+    except (ImportError, RuntimeError, OSError) as exc:
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            f"CogVideoX-5B-I2V runtime unavailable: {exc}",
+        )
+    return ModelReadiness(STATUS_READY, "CogVideoX-5B-I2V local files and CUDA runtime are ready.")
 
 
 def _read_model_index(pipeline_path: Path) -> dict[str, Any] | None:
@@ -454,13 +524,13 @@ def _component_needs_weights(component: str) -> bool:
     return True
 
 
-def _missing_weight_files(component_root: Path) -> list[str]:
+def _missing_weight_files(component_root: Path, *, safetensors_only: bool = False) -> list[str]:
     """Return missing files unless one complete local weight set is present."""
 
     index_missing: list[str] = []
     for index_path in sorted(
         path
-        for pattern in _WEIGHT_INDEX_PATTERNS
+        for pattern in (_WEIGHT_INDEX_PATTERNS[:1] if safetensors_only else _WEIGHT_INDEX_PATTERNS)
         for path in component_root.glob(pattern)
     ):
         try:
@@ -478,7 +548,10 @@ def _missing_weight_files(component_root: Path) -> list[str]:
                 if isinstance(filename, str) and filename
             }
         )
-        if not referenced_files:
+        if not referenced_files or (safetensors_only and any(
+            Path(name).name != name or not name.endswith(".safetensors")
+            for name in referenced_files
+        )):
             index_missing.append(index_path.name)
             continue
         missing = [
@@ -490,7 +563,7 @@ def _missing_weight_files(component_root: Path) -> list[str]:
 
     weight_files = sorted(
         path
-        for pattern in WEIGHT_PATTERNS
+        for pattern in (WEIGHT_PATTERNS[:1] if safetensors_only else WEIGHT_PATTERNS)
         for path in component_root.glob(pattern)
         if path.is_file() and _is_candidate_weight_file(path)
     )
@@ -564,6 +637,7 @@ def _missing_tokenizer_assets(
 
 
 __all__ = [
+    "cogvideox_i2v_readiness",
     "STATUS_MISSING_FILES",
     "STATUS_READY",
     "STATUS_SCAFFOLD",

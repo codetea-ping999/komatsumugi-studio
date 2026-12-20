@@ -117,7 +117,7 @@ class AssetRepository:
                 if isinstance(job.request.params, dict)
                 else {}
             )
-            parent_asset_id = request_params.get("source_asset_id")
+            parent_asset_id = job.request.source_asset_id or request_params.get("source_asset_id")
             if isinstance(parent_asset_id, str) and parent_asset_id:
                 if parent_asset_id not in lineage:
                     lineage.append(parent_asset_id)
@@ -468,7 +468,9 @@ def _effective_request_snapshot(
             "params": effective_params,
         }
     )
-    return snapshot.model_dump(mode="json")
+    # Keep old snapshots byte-stable during completion recovery.
+    excluded = {"source_asset_id"} if snapshot.source_asset_id is None else None
+    return snapshot.model_dump(mode="json", exclude=excluded)
 
 
 def _summarize_prompt(prompt: str, *, fallback: str) -> str:

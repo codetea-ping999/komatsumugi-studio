@@ -1,0 +1,27 @@
+{
+  "id": "cogvideox-i2v-local",
+  "public_id": "cogvideox-i2v",
+  "display_name": "CogVideoX-5B Image to Video (CUDA Pilot)",
+  "media_type": "video",
+  "task_type": "image-to-video",
+  "provider": "local",
+  "runtime": "learned",
+  "local_path": "./models/video/image-to-video-runtime",
+  "loader": "learned_video_loader",
+  "default_params": {
+    "entrypoint": "runtime.py",
+    "runtime_status": "pilot",
+    "pipeline_path": "./models/video/cogvideox-5b-i2v",
+    "pipeline_id": "zai-org/CogVideoX-5b-I2V",
+    "pipeline_class": "CogVideoXImageToVideoPipeline",
+    "width": 720,
+    "height": 480,
+    "num_frames": 49,
+    "num_inference_steps": 20,
+    "guidance_scale": 6.0,
+    "fps": 8,
+    "output_format": "mp4"
+  },
+  "tags": ["video", "image-to-video", "experimental", "cuda"],
+  "enabled": true
+}
