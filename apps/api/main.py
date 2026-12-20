@@ -7,11 +7,11 @@ from threading import Event, Thread
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from bootstrap import ApplicationServices, create_application_services
 from core.jobs.startup_recovery import run_startup_recovery
+from apps.api.host_check import HostCheckMiddleware
 from apps.api.routes.agent import router as agent_router
 from apps.api.routes.batches import router as batches_router
 from apps.api.routes.bible import router as bible_router
@@ -101,7 +101,7 @@ def _tauri_webview_origins() -> list[str]:
 # same-origin, so the CORS allowlist alone does not stop it from reading
 # outputs or starting jobs. "testserver" is the Host that the in-process
 # FastAPI/Starlette TestClient sends; it is not a routable name.
-_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]", "testserver")
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "testserver")
 
 
 def _allowed_hosts() -> list[str]:
@@ -277,7 +277,7 @@ def create_app(
         app.state.services = resolved_services
     app.state.agent_protocol = AgentProtocol()
 
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_allowed_hosts())
+    app.add_middleware(HostCheckMiddleware, allowed_hosts=_allowed_hosts())
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[*_local_web_origins(), *_tauri_webview_origins()],

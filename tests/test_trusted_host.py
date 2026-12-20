@@ -12,7 +12,28 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
+from apps.api.host_check import host_from_header
 from apps.api.main import _allowed_hosts, create_app
+
+
+class HostHeaderParsingTests(unittest.TestCase):
+    def test_host_and_port_forms(self) -> None:
+        cases = {
+            "127.0.0.1:8000": "127.0.0.1",
+            "127.0.0.1": "127.0.0.1",
+            "Localhost:8000": "localhost",
+            "[::1]:8000": "::1",
+            "[::1]": "::1",
+            "studio.tailnet.ts.net": "studio.tailnet.ts.net",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(host_from_header(raw), expected)
+
+    def test_malformed_values_are_rejected(self) -> None:
+        for raw in (None, "", "   ", "::1", "[::1", "[::1]x", "[::1]:abc", "host:port", "a:b:c"):
+            with self.subTest(raw=raw):
+                self.assertIsNone(host_from_header(raw))
 
 
 class TrustedHostTests(unittest.TestCase):
@@ -21,15 +42,17 @@ class TrustedHostTests(unittest.TestCase):
 
     def test_loopback_hosts_are_served(self) -> None:
         with self._client() as client:
-            for host in ("127.0.0.1:8000", "localhost:8000", "[::1]:8000"):
+            for host in ("127.0.0.1:8000", "localhost:8000", "LOCALHOST", "[::1]:8000", "[::1]"):
                 with self.subTest(host=host):
                     response = client.get("/health", headers={"host": host})
                     self.assertEqual(response.status_code, 200)
 
     def test_rebound_host_name_is_rejected(self) -> None:
         with self._client() as client:
-            response = client.get("/health", headers={"host": "attacker.example:8000"})
-        self.assertEqual(response.status_code, 400)
+            for host in ("attacker.example:8000", "[::2]:8000", "127.0.0.1.attacker.example"):
+                with self.subTest(host=host):
+                    response = client.get("/health", headers={"host": host})
+                    self.assertEqual(response.status_code, 400)
 
     def test_extra_hosts_come_from_the_environment(self) -> None:
         env = {"API_HOST": "192.168.1.25", "API_ALLOWED_HOSTS": "studio.tailnet.ts.net, , other"}
