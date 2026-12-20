@@ -95,6 +95,7 @@ export type PromptFormProps = {
   disabled?: boolean;
   canSubmit?: boolean;
   statusMessage?: string | null;
+  onOpenSetup?: () => void;
   onSubmit?: (values: PromptFormSubmitValues) => void;
   onDraftChange?: (values: Partial<PromptFormSubmitValues>) => void;
 };

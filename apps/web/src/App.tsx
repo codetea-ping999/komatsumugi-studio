@@ -1308,6 +1308,7 @@ function App() {
                     disabled={isSubmitting}
                     canSubmit={!isSubmitting && generationGateMessage === null}
                     statusMessage={generationGateMessage ?? statusMessage}
+                    onOpenSetup={() => setView("setup")}
                     onDraftChange={handleDraftChange}
                     onSubmit={(values) => {
                       void handleSubmit(values);

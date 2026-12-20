@@ -532,6 +532,61 @@ describe("PromptForm", () => {
     );
   });
 
+  it("offers model setup without mistaking storyboard for local AI video", async () => {
+    const user = userEvent.setup();
+    const onOpenSetup = vi.fn();
+    render(
+      <PromptForm
+        mediaType="video"
+        modelOptions={[storyboardModel]}
+        initialValues={{ modelId: storyboardModel.id }}
+        onOpenSetup={onOpenSetup}
+      />,
+    );
+
+    expect(screen.getByText(/ローカルAI動画は未準備/)).toBeTruthy();
+    expect(screen.getByText(/Storyboard Video（AI動画ではありません）/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "風景サンプルを入力" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "モデルの準備を確認" }));
+    expect(onOpenSetup).toHaveBeenCalledOnce();
+  });
+
+  it("loads one landscape sample for a ready local AI model without starting a job", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const learned: ModelOption = {
+      ...storyboardModel,
+      id: "learned-video",
+      displayName: "CogVideoX-2B Local",
+      defaultParams: { output_format: "mp4", width: 720, height: 480 },
+      tags: ["video", "learned"],
+      isDefault: false,
+    };
+    render(
+      <PromptForm
+        mediaType="video"
+        modelOptions={[storyboardModel, learned]}
+        initialValues={{ modelId: storyboardModel.id }}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "ローカルAI動画を選ぶ" }));
+    expect(screen.getByText(/選択中：ローカルAI動画（CogVideoX-2B Local）/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "風景サンプルを入力" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modelId: "learned-video",
+        outputFormat: "mp4",
+        width: 720,
+        height: 480,
+        prompt: expect.stringContaining("Fixed camera beside a quiet river"),
+      }),
+    );
+  });
+
   it("names an unavailable runtime and points to the setup screen", () => {
     render(
       <PromptForm

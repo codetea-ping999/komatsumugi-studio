@@ -178,6 +178,7 @@ export function PromptForm({
   disabled = false,
   canSubmit = true,
   statusMessage = null,
+  onOpenSetup,
   onSubmit,
   onDraftChange,
 }: PromptFormProps) {
@@ -213,6 +214,12 @@ export function PromptForm({
   const selectedModel = modelOptions.find(
     (option) => option.id === formValues.modelId,
   );
+  const learnedVideoModel =
+    mediaType === "video"
+      ? modelOptions.find((option) => option.isAvailable && option.tags.includes("learned"))
+      : undefined;
+  const isLearnedVideoSelected =
+    mediaType === "video" && Boolean(selectedModel?.isAvailable && selectedModel.tags.includes("learned"));
   const isLongFormAudio =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
   const imageFormatValue = resolveImageFormatPreset(
@@ -1281,7 +1288,7 @@ export function PromptForm({
                 ? t("雰囲気、テンポ、長さを先に決めて、すぐに再生できるローカルループを作ります。")
                 : mediaType === "3d"
                   ? t("プロンプトから GLB の立体を作り、プレビュー画像で形と色を確かめます。")
-                  : t("プロンプトを絵コンテ動画にして、構図とカメラの動きをすばやく確かめます。")}
+                  : t("短いカットから始めて、生成した素材をギャラリーで確認します。")}
           </p>
         </div>
 
@@ -1402,6 +1409,56 @@ export function PromptForm({
       ) : null}
 
       <div className="form-grid">
+        {mediaType === "video" && modelOptions.length > 0 ? (
+          <section className="form-section">
+            <div className="form-section__header">
+              <div>
+                <h3>{t("ローカル動画の試作")}</h3>
+                <p>
+                  {learnedVideoModel
+                    ? t("ローカルAI動画を選べます。絵コンテは構図確認用の別方式です。")
+                    : t("ローカルAI動画は未準備です。今使える絵コンテは、構図確認用の別方式です。")}
+                </p>
+                {selectedModel?.isAvailable ? (
+                  <p className="field-help">
+                    {isLearnedVideoSelected
+                      ? t("選択中：ローカルAI動画（{model}）", { model: selectedModel.displayName })
+                      : t("選択中：{model}（AI動画ではありません）", { model: selectedModel.displayName })}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className="preset-row">
+              {learnedVideoModel && !isLearnedVideoSelected ? (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => handleModelChange(learnedVideoModel.id)}
+                  disabled={disabled}
+                >
+                  {t("ローカルAI動画を選ぶ")}
+                </button>
+              ) : null}
+              {!learnedVideoModel && onOpenSetup ? (
+                <button type="button" className="secondary-button" onClick={onOpenSetup} disabled={disabled}>
+                  {t("モデルの準備を確認")}
+                </button>
+              ) : null}
+              {isLearnedVideoSelected && !formValues.prompt.trim() ? (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() =>
+                    setFieldValue("prompt", "Fixed camera beside a quiet river at dawn. Grass sways gently, and small ripples move across the water.")
+                  }
+                  disabled={disabled}
+                >
+                  {t("風景サンプルを入力")}
+                </button>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
         {renderSimpleImageBrief()}
         {renderPromptSection()}
         {controlMode === "quick" ? renderQuickControls() : renderAdvancedControls()}

@@ -1,5 +1,14 @@
 // English UI copy. Keys are the Japanese source strings passed to t().
 export const en: Record<string, string> = {
+  "短いカットから始めて、生成した素材をギャラリーで確認します。": "Start with a short clip, then review it in the gallery.",
+  "ローカル動画の試作": "Local video preview",
+  "ローカルAI動画を選べます。絵コンテは構図確認用の別方式です。": "Local AI video is available. Storyboard is a separate mode for checking composition.",
+  "ローカルAI動画は未準備です。今使える絵コンテは、構図確認用の別方式です。": "Local AI video is not ready. Storyboard is a separate mode for checking composition.",
+  "選択中：ローカルAI動画（{model}）": "Selected: Local AI video ({model})",
+  "選択中：{model}（AI動画ではありません）": "Selected: {model} (not AI video)",
+  "ローカルAI動画を選ぶ": "Select local AI video",
+  "モデルの準備を確認": "Check model setup",
+  "風景サンプルを入力": "Use sample landscape prompt",
   " — 不足素材 {count} 件": " — {count} missing asset(s)",
   " — 素材はすべて揃っています": " — all assets are in place",
   "1 つのまとまりだけ表示中": "Showing one batch",
