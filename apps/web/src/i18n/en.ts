@@ -653,4 +653,11 @@ export const en: Record<string, string> = {
   "縮小": "Zoom out",
   "視点を戻す": "Reset view",
   "ドラッグで回転、ホイールやピンチで拡大・縮小できます。": "Drag to rotate; use the wheel or pinch to zoom.",
+  "投稿の準備": "Prepare for publication",
+  "表示中の画像から、生成設定を含まないPNGと投稿文を端末に保存します。自動で投稿・送信はしません。": "Save a local PNG without generation settings and a caption for the image shown. Nothing is sent or posted.",
+  "投稿文（任意）": "Caption (optional)",
+  "画像を見直し、全年齢向けとして公開できることを確認しました。": "I reviewed this image and confirmed it is suitable for general audiences.",
+  "素材・モデルの利用条件と、公開に必要な権利・許可を確認しました。": "I checked the material and model terms and have the necessary rights and permissions.",
+  "PNGと投稿文を端末に保存": "Save PNG and caption on this device",
+  "投稿用ファイルを保存できませんでした。画像の公開区分や保存先を確認してください。": "Could not save this publication package. Check the image’s classification and local destination.",
 };
