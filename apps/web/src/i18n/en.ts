@@ -377,6 +377,11 @@ export const en: Record<string, string> = {
   "導入 / 盛り上げ / ドロップ": "Intro / build / drop",
   "小説": "Novel",
   "少し直す": "Revise",
+  "元の作品と見比べる": "Compare with the original",
+  "比較用の画像を読み込んでいます。": "Loading the comparison image…",
+  "元の作品": "Original",
+  "今回の別テイク": "New take",
+  "元の作品を開けませんでした。": "Could not open the original.",
   "設定とモデルを見直す": "Review settings and model",
   "指摘を保存しました。モデルと設定を確認してから生成できます。":
     "Feedback saved. Review the model and settings before generating.",
