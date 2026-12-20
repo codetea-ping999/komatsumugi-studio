@@ -1,6 +1,6 @@
 PYTHON ?= ./venv/bin/python
 
-.PHONY: verify verify-lite setup-check doctor doctor-json web-build test web-test npm-audit lint typecheck test-coverage web-test-coverage api-smoke calibration-report cogvideox-smoke musicgen-smoke download-models release-artifact release-smoke third-party-notices desktop-smoke
+.PHONY: verify verify-lite setup-check doctor doctor-json web-build test web-test npm-audit lint format-check typecheck test-coverage web-test-coverage api-smoke calibration-report cogvideox-smoke musicgen-smoke download-models release-artifact release-smoke third-party-notices desktop-smoke
 
 verify:
 	$(PYTHON) scripts/verify_local_stack.py --start-api
@@ -31,6 +31,12 @@ npm-audit:
 lint:
 	npm --prefix apps/web run lint
 	$(PYTHON) -m ruff check core generators
+
+# Check only the explicitly supplied Python files; do not rewrite the tree.
+# Example: make format-check FILES='core/models/cache.py'
+format-check:
+	$(if $(strip $(FILES)),,$(error Pass FILES='path/to/changed_file.py'))
+	$(PYTHON) -m ruff format --check -- $(FILES)
 
 typecheck:
 	$(PYTHON) -m mypy core generators
