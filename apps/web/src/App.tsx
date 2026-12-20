@@ -27,6 +27,7 @@ import { GalleryPanel } from "./components/GalleryPanel";
 import { LatestJobPanel } from "./components/LatestJobPanel";
 import { MatrixPanel } from "./components/MatrixPanel";
 import { SetupPanel } from "./components/SetupPanel";
+import { BackendConnectionPanel } from "./components/BackendConnectionPanel";
 import { StoryPanel } from "./components/StoryPanel";
 import {
   getMediaReadiness,
@@ -68,7 +69,14 @@ import {
   type InstallModelResponse,
   type PickFolderResponse,
 } from "./studio";
-import { ApiError, requestJson } from "./studioClient";
+import {
+  ApiError,
+  activeRuntimeName,
+  describeBackendConnection,
+  requestJson,
+} from "./studioClient";
+import type { BackendConnectionInfo } from "./runtime";
+import { formatCheckedAt } from "./lib/backendConnection";
 import { useJobPolling } from "./hooks/useJobPolling";
 import {
   studioViewDescriptions,
@@ -234,6 +242,9 @@ function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [readinessError, setReadinessError] = useState<string | null>(null);
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
+  const [lastHealthCheckAt, setLastHealthCheckAt] = useState<Date | null>(null);
+  const [backendInfo, setBackendInfo] = useState<BackendConnectionInfo | null>(null);
+  const isDesktopRuntime = activeRuntimeName() === "desktop";
   const { latestJob, setLatestJob, setActiveJobId, loadJob } = useJobPolling({
     onJobUpdate: async (payload, refreshAfterFinish) => {
       if (terminalStatuses.has(payload.status)) {
@@ -329,7 +340,9 @@ function App() {
           : readinessState === "models-error"
             ? t("{media}モデルの一覧を読み込めません。再試行してください。", { media: t(mediaKindLabels[mediaType]) })
             : readinessState === "offline"
-              ? t("API に接続できません。./scripts/start_studio.sh の起動状態を確認してください。")
+              ? isDesktopRuntime
+                ? t("API に接続できません。API が起動しているか、接続先の設定を確認してから「再試行」を押してください。このアプリは API を自動では起動しません。")
+                : t("API に接続できません。./scripts/start_studio.sh の起動状態を確認してください。")
               : t("API とローカルモデルを確認しています。");
   const generationGateMessage =
     readinessState !== "ready"
@@ -429,8 +442,23 @@ function App() {
     } catch {
       setApiReachable(false);
       return false;
+    } finally {
+      setLastHealthCheckAt(new Date());
     }
   }
+
+  /** Re-read where requests go (on desktop: the shell's current config). */
+  async function refreshBackendInfo(): Promise<void> {
+    try {
+      setBackendInfo(await describeBackendConnection());
+    } catch {
+      // Keep the last known endpoint; the health check reports the outage.
+    }
+  }
+
+  useEffect(() => {
+    void refreshBackendInfo();
+  }, []);
 
   useEffect(() => {
     if (!apiReachable) {
@@ -553,6 +581,8 @@ function App() {
 
   async function handleReadinessRetry(): Promise<void> {
     setReadinessError(null);
+    // A manual retry also picks up an edited `.env` or saved URL on desktop.
+    await refreshBackendInfo();
     const isReachable = await loadReadiness();
     if (isReachable) {
       await Promise.all(startingMediaOrder.map((media) => loadModels(media)));
@@ -624,6 +654,15 @@ function App() {
         message: error instanceof Error ? error.message : String(error),
       };
     }
+  }
+
+  /** A new endpoint was saved: reload everything from the new backend. */
+  async function handleBackendSaved(info: BackendConnectionInfo): Promise<void> {
+    setBackendInfo(info);
+    // Passing through `null` makes the reachable effects run again even when
+    // the old and new backends are both up, so lists come from the new one.
+    setApiReachable(null);
+    await handleReadinessRetry();
   }
 
   async function loadAssetDetail(assetId: string): Promise<void> {
@@ -1350,17 +1389,38 @@ function App() {
                             : t("準備状況を確認中")}
                       </strong>
                       <span>{readinessCopy}</span>
+                      {readinessState === "offline" && backendInfo ? (
+                        <span className="readiness-banner__endpoint">
+                          {lastHealthCheckAt
+                            ? t("接続先 {url} ・ 最終確認 {time}", {
+                                url: backendInfo.endpoint,
+                                time: formatCheckedAt(lastHealthCheckAt, locale),
+                              })
+                            : t("接続先 {url}", { url: backendInfo.endpoint })}
+                        </span>
+                      ) : null}
                     </span>
-                    <button
-                      type="button"
-                      className="secondary-button readiness-banner__retry"
-                      onClick={() => {
-                        void handleReadinessRetry();
-                      }}
-                      disabled={activeModelLoadState === "loading"}
-                    >
-                      {t("再試行")}
-                    </button>
+                    <span className="readiness-banner__actions">
+                      <button
+                        type="button"
+                        className="secondary-button readiness-banner__retry"
+                        onClick={() => {
+                          void handleReadinessRetry();
+                        }}
+                        disabled={activeModelLoadState === "loading"}
+                      >
+                        {t("再試行")}
+                      </button>
+                      {readinessState === "offline" ? (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => setView("setup")}
+                        >
+                          {isDesktopRuntime ? t("接続先を設定") : t("接続先を見る")}
+                        </button>
+                      ) : null}
+                    </span>
                   </p>
                 ) : null}
 
@@ -1626,6 +1686,18 @@ function App() {
 
         {view === "setup" ? (
           <>
+            <BackendConnectionPanel
+              info={backendInfo}
+              apiReachable={apiReachable}
+              lastCheckedAt={lastHealthCheckAt}
+              isRetrying={Object.values(modelLoadState).includes("loading")}
+              onRetry={() => {
+                void handleReadinessRetry();
+              }}
+              onSaved={(info) => {
+                void handleBackendSaved(info);
+              }}
+            />
             <SetupPanel
               modelsByMedia={modelOptionsByMedia}
               readinessByMedia={readinessByMedia}
