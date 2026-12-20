@@ -7,6 +7,7 @@ from threading import Event, Thread
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from bootstrap import ApplicationServices, create_application_services
@@ -92,6 +93,35 @@ def _tauri_webview_origins() -> list[str]:
         "tauri://localhost",
         "http://tauri.localhost",
     ]
+
+
+# Host names the unauthenticated API answers to. Checking the Host header
+# blocks DNS rebinding: a web page on attacker.example can make its own name
+# resolve to 127.0.0.1, and the browser then treats requests to this API as
+# same-origin, so the CORS allowlist alone does not stop it from reading
+# outputs or starting jobs. "testserver" is the Host that the in-process
+# FastAPI/Starlette TestClient sends; it is not a routable name.
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]", "testserver")
+
+
+def _allowed_hosts() -> list[str]:
+    """Return the Host header values the API accepts.
+
+    Loopback names are always allowed. A non-loopback ``API_HOST`` (which the
+    launch scripts only accept with ``ALLOW_UNSAFE_API_BIND=1``) is added so an
+    explicit LAN bind keeps working, and ``API_ALLOWED_HOSTS`` (comma-separated)
+    adds more names, such as a Tailscale MagicDNS name for a remote client.
+    """
+
+    hosts: list[str] = list(_LOOPBACK_HOSTS)
+    api_host = os.getenv("API_HOST", "").strip()
+    if api_host and api_host not in {"0.0.0.0", "::"} and api_host not in hosts:
+        hosts.append(api_host)
+    for raw in os.getenv("API_ALLOWED_HOSTS", "").split(","):
+        name = raw.strip()
+        if name and name not in hosts:
+            hosts.append(name)
+    return hosts
 
 
 def _default_web_dist_dir() -> Path:
@@ -247,6 +277,7 @@ def create_app(
         app.state.services = resolved_services
     app.state.agent_protocol = AgentProtocol()
 
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_allowed_hosts())
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[*_local_web_origins(), *_tauri_webview_origins()],
