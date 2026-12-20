@@ -317,6 +317,8 @@ export const en: Record<string, string> = {
   "判定を保存できませんでした。": "Could not save the review.",
   "判定を反映した別案を作ります。": "Making a variation that applies your review.",
   "判定・再利用・書き出し": "Review, reuse and export",
+  "生成情報": "Generation details",
+  "記録なし": "Not recorded",
   "別の表示条件を選ぶと、生成済みの結果を確認できます。": "Choose another filter to see generated results.",
   "別案 {number}": "Variation {number}",
   "別案の生成を受け付けました。": "Variation queued.",
