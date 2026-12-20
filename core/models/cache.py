@@ -449,6 +449,13 @@ class ModelRuntimeCache:
         if first_exception is not None:
             raise first_exception
 
+    @staticmethod
+    def _idle_retirement_since(entry: RuntimeEntry) -> float | None:
+        """Return the idle start for an eligible entry, under the metadata lock."""
+        if not entry.idle_managed or entry.is_pinned() or entry.state not in _EVICTABLE_STATES:
+            return None
+        return entry.idle_since
+
     def retire_one_expired_lease_runtime(self, min_idle_seconds: float) -> bool:
         """Retire one expired lease-managed entry; caller holds exclusive G.
 
@@ -461,13 +468,8 @@ class ModelRuntimeCache:
         with self._metadata_lock:
             now = self._clock()
             for canonical_id, entry in self._entries.items():
-                if (
-                    entry.idle_managed
-                    and entry.idle_since is not None
-                    and now - entry.idle_since >= min_idle_seconds
-                    and not entry.is_pinned()
-                    and entry.state in _EVICTABLE_STATES
-                ):
+                idle_since = self._idle_retirement_since(entry)
+                if idle_since is not None and now - idle_since >= min_idle_seconds:
                     entry.state = RuntimeState.RETIRING
                     break
             else:
@@ -486,11 +488,15 @@ class ModelRuntimeCache:
             return {
                 "resident": sum(entry.runtime is not None for entry in self._entries.values()),
                 "leased": sum(entry.is_pinned() for entry in self._entries.values()),
-                "loading": sum(entry.state is RuntimeState.LOADING for entry in self._entries.values()),
-                "retiring": sum(entry.state is RuntimeState.RETIRING for entry in self._entries.values()),
+                "loading": sum(
+                    entry.state is RuntimeState.LOADING for entry in self._entries.values()
+                ),
+                "retiring": sum(
+                    entry.state is RuntimeState.RETIRING for entry in self._entries.values()
+                ),
                 "idle_eligible": sum(
-                    entry.idle_managed and entry.idle_since is not None
-                    and entry.state in _EVICTABLE_STATES and not entry.is_pinned()
+                    self._idle_retirement_since(entry) is not None
+                    for entry in self._entries.values()
                     for entry in self._entries.values()
                 ),
                 "idle_retirements": self._idle_retirements,
