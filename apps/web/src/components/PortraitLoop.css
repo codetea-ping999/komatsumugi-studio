@@ -1,0 +1,8 @@
+.study-loop {min-width:0;overflow-wrap:anywhere}
+.study-loop summary {cursor:pointer;padding:10px 0;font-weight:600}
+.study-roster,.study-works {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));max-height:320px;overflow:auto;gap:8px;padding:4px}
+.study-roster label {display:flex;align-items:center;gap:6px;font-size:13px;min-height:36px}
+.study-roster input {width:16px;height:16px;flex:none}
+.study-works a {color:inherit;display:grid;align-content:start;gap:5px;font-size:13px;text-decoration:none}
+.study-works img {width:100%;max-height:210px;object-fit:contain;border-radius:8px}
+.study-loop :focus-visible {outline:2px solid currentColor;outline-offset:2px}
