@@ -172,16 +172,6 @@ export function AssetDetailPanel({
           >
             {t("少し直す")}
           </button>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              void runQuickReview("rerun", []);
-            }}
-            disabled={isFeedbackBusy || isAssetBusy}
-          >
-            {t("作り直す")}
-          </button>
         </div>
         {isQuickReviewOpen ? (
           <fieldset className="quick-review-panel">
@@ -207,6 +197,16 @@ export function AssetDetailPanel({
               })}
             </div>
             <div className="asset-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  void runQuickReview("rerun", []);
+                }}
+                disabled={isFeedbackBusy || isAssetBusy}
+              >
+                {t("判定を保存して作り直す")}
+              </button>
               <button
                 type="button"
                 className="secondary-button"

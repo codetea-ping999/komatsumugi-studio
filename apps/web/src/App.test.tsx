@@ -247,6 +247,7 @@ describe("Gallery Reuse and rerun", () => {
     });
     // No generation fields travel: the API fills prompt, params, model and
     // format and exact seed from the asset's saved request.
+    expect(requests.some((request) => request.path === "/feedback" && request.method === "POST")).toBe(false);
     expect(findReuseRequest(requests, asset)?.body).toEqual({
       action: "rerun",
       project_id: asset.project_id,
@@ -275,6 +276,21 @@ describe("Gallery Reuse and rerun", () => {
       action: "rerun",
       project_id: asset.project_id,
     }));
+  });
+
+  it("records the review before making an alternate take from the original request", async () => {
+    const asset = makeVideoAsset();
+    const requests = stubStudioApi(asset);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "動画" }));
+    await user.click(await screen.findByRole("button", { name: "少し直す" }));
+    await user.click(screen.getByRole("button", { name: "判定を保存して作り直す" }));
+    await waitFor(() => expect(findReuseRequest(requests, asset)).toBeDefined());
+    const posts = requests.filter((request) => request.method === "POST");
+    expect(posts.map((request) => request.path)).toEqual(["/feedback", `/gallery/${asset.asset_id}/reuse`]);
+    expect(posts[0].body).toMatchObject({ asset_id: asset.asset_id, metadata: { decision: "rerun" } });
+    expect(posts[1].body).toMatchObject({ action: "rerun", prompt: SOURCE_PROMPT, seed: null });
   });
 
   it("sends composer edits as a variation once the asset was loaded into the composer", async () => {
@@ -676,6 +692,6 @@ describe("Project scope of the gallery", () => {
 
     window.location.hash = "#/library";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
-    expect(await screen.findByRole("button", { name: "同じ条件で作り直す" })).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('video[src*="scene_1.mp4"]')).not.toBeNull());
   });
 });

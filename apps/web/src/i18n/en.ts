@@ -349,7 +349,7 @@ export const en: Record<string, string> = {
   "台詞を書くシーンがありません。先にシーンを生成してください。": "No scene to write dialogue for. Generate scenes first.",
   "合計尺": "Total length",
   "同じ条件での作り直しを受け付けました。": "Rerun with the same settings queued.",
-  "同じ条件で作り直す": "Rerun with same settings",
+  "判定を保存して作り直す": "Save review and make a new take",
   "品質": "Quality",
   "商品イメージ": "Product shot",
   "回り込む": "Orbit",
