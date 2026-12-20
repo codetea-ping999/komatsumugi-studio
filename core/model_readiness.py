@@ -68,7 +68,8 @@ class ManifestLike(Protocol):
     runtime: str
     local_path: str | None
     remote_ref: str | None
-    default_params: Mapping[str, Any]
+    @property
+    def default_params(self) -> Mapping[str, Any]: ...
 
 
 @dataclass(frozen=True)
