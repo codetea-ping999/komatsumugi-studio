@@ -46,7 +46,16 @@ export function GalleryViewer({ items, initial, close, inspect, renderTag, disab
       </div>
       <aside>
         <h2 id="viewer-title">{title}</h2>
-        <span>{item.project_name || item.model_id}</span>
+        {item.project_name && <span>{item.project_name}</span>}
+        <details>
+          <summary>{t("生成情報")}</summary>
+          <dl>
+            <dt>{t("モデル")}</dt>
+            <dd>{item.model_id && item.model_id !== "default" ? item.model_id : t("記録なし")}</dd>
+            <dt>{t("プロンプト")}</dt>
+            <dd style={{ whiteSpace: "pre-wrap" }}>{item.prompt || t("記録なし")}</dd>
+          </dl>
+        </details>
         <div className="gallery-chips">{item.tags?.map(renderTag)}</div>
         {items.length > 1 && <>
           <strong>{t("前後の作品")}</strong>
