@@ -947,8 +947,7 @@ function App() {
       }
 
       if (kind === "prepare") {
-        loadAssetIntoComposer(reviewedAsset, applicableIssueTags);
-        setView("create");
+        loadAssetIntoComposer(reviewedAsset, applicableIssueTags, { openCreate: true });
         return true;
       }
 
@@ -975,31 +974,34 @@ function App() {
   function loadAssetIntoComposer(
     asset: GalleryAssetDetailResponse,
     issueTags: QuickReviewIssueTag[] = [],
+    options: { openCreate?: boolean } = {},
   ): void {
     const nextDraft = createDraftFromRequestSnapshot(asset.request_snapshot);
     const composerMediaType = toComposerMediaType(asset.media_type);
     if (nextDraft.prompt !== undefined) {
       nextDraft.prompt = buildQuickReviewPrompt(nextDraft.prompt, issueTags);
     }
-    startTransition(() => {
-      setDrafts((current) => ({
-        ...current,
-        [composerMediaType]: {
-          ...defaultSubmitValues[composerMediaType],
-          ...nextDraft,
-        },
-      }));
-      setComposerAssetIds((current) => ({
-        ...current,
-        [composerMediaType]: asset.asset_id,
-      }));
-      setSelectedProjectId(asset.project_id ?? "");
-      setMediaType(composerMediaType);
-      setComposerRevision((current) => current + 1);
-      setAssetMessage(issueTags.length > 0
-        ? t("指摘を保存しました。モデルと設定を確認してから生成できます。")
-        : t("入力欄に読み込みました。直してから生成すると別案として作ります。"));
-    });
+    // Keep view navigation and draft initialization in one React event batch.
+    if (options.openCreate) {
+      setView("create");
+    }
+    setDrafts((current) => ({
+      ...current,
+      [composerMediaType]: {
+        ...defaultSubmitValues[composerMediaType],
+        ...nextDraft,
+      },
+    }));
+    setComposerAssetIds((current) => ({
+      ...current,
+      [composerMediaType]: asset.asset_id,
+    }));
+    setSelectedProjectId(asset.project_id ?? "");
+    setMediaType(composerMediaType);
+    setComposerRevision((current) => current + 1);
+    setAssetMessage(issueTags.length > 0
+      ? t("指摘を保存しました。モデルと設定を確認してから生成できます。")
+      : t("入力欄に読み込みました。直してから生成すると別案として作ります。"));
   }
 
   async function handleAssetReuse(options: AssetReuseOptions = {}): Promise<boolean> {
