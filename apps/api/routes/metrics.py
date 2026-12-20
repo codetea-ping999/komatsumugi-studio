@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
@@ -123,6 +123,29 @@ class CalibrationReportResponse(CalibrationSegmentResponse):
     by_media: dict[str, CalibrationSegmentResponse] = Field(default_factory=dict)
     by_model: dict[str, CalibrationSegmentResponse] = Field(default_factory=dict)
     automatic_updates_applied: bool = False
+
+
+class RuntimeMetricsResponse(BaseModel):
+    """Runtime ownership counts, not GPU allocator bytes."""
+
+    idle_timeout_seconds: int
+    resident: int
+    leased: int
+    loading: int
+    retiring: int
+    idle_eligible: int
+    idle_retirements: int
+
+
+@router.get("/runtime", response_model=RuntimeMetricsResponse)
+def get_runtime_metrics(
+    request: Request,
+    services: ApplicationServices = Depends(get_services),
+) -> RuntimeMetricsResponse:
+    return RuntimeMetricsResponse(
+        idle_timeout_seconds=getattr(request.app.state, "model_runtime_idle_seconds", 0),
+        **services.model_service.runtime_cache.runtime_metrics(),
+    )
 
 
 @router.get("/summary", response_model=MetricsSummaryResponse)

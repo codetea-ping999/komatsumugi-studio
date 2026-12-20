@@ -127,6 +127,7 @@ class ModelRuntimeCache:
         *,
         media_limits: Mapping[str, int] | None = None,
         on_evict: OnEvictCallback | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if max_entries < 1:
             raise ValueError("max_entries must be at least 1.")
@@ -141,6 +142,8 @@ class ModelRuntimeCache:
         self.max_entries = max_entries
         self.media_limits = resolved_media_limits
         self._on_evict = on_evict
+        self._clock = clock
+        self._idle_retirements = 0
         # canonical_id -> RuntimeEntry, in LRU order (oldest first) exactly
         # like the pre-PR4a `OrderedDict[str, Any]` it replaces: a hit
         # (legacy `get()`, or a new-API pin) moves its id to the end.
@@ -217,6 +220,8 @@ class ModelRuntimeCache:
             entry = self._entries.get(model_id)
             if entry is None or entry.state is not RuntimeState.READY:
                 return None
+            entry.idle_managed = False
+            entry.idle_since = None
             self._entries.move_to_end(model_id)
             return entry.runtime
 
@@ -301,6 +306,8 @@ class ModelRuntimeCache:
                     # evicting it here would strip pipeline/model/processor
                     # from the very object being kept.
                     existing.media_bucket = bucket
+                    existing.idle_managed = False
+                    existing.idle_since = None
                     self._entries.move_to_end(model_id)
                     same_object_reinsertion = True
             if not same_object_reinsertion:
@@ -442,6 +449,53 @@ class ModelRuntimeCache:
         if first_exception is not None:
             raise first_exception
 
+    def retire_one_expired_lease_runtime(self, min_idle_seconds: float) -> bool:
+        """Retire one expired lease-managed entry; caller holds exclusive G.
+
+        Reservation, pins and state are checked atomically before calling the
+        existing cleanup outside M. Capacity-one G prevents a simultaneous
+        production acquisition from failing on a janitor's RETIRING window.
+        """
+        if not 0 < min_idle_seconds < float("inf"):
+            raise ValueError("Idle minimum must be positive and finite.")
+        with self._metadata_lock:
+            now = self._clock()
+            for canonical_id, entry in self._entries.items():
+                if (
+                    entry.idle_managed
+                    and entry.idle_since is not None
+                    and now - entry.idle_since >= min_idle_seconds
+                    and not entry.is_pinned()
+                    and entry.state in _EVICTABLE_STATES
+                ):
+                    entry.state = RuntimeState.RETIRING
+                    break
+            else:
+                return False
+        try:
+            self._finish_retirement(canonical_id, entry)
+        finally:
+            with self._metadata_lock:
+                self._idle_retirements += 1
+        logger.info("Retired one lease-managed runtime after the idle timeout.")
+        return True
+
+    def runtime_metrics(self) -> dict[str, int]:
+        """Return counts only (not model IDs or allocator byte estimates)."""
+        with self._metadata_lock:
+            return {
+                "resident": sum(entry.runtime is not None for entry in self._entries.values()),
+                "leased": sum(entry.is_pinned() for entry in self._entries.values()),
+                "loading": sum(entry.state is RuntimeState.LOADING for entry in self._entries.values()),
+                "retiring": sum(entry.state is RuntimeState.RETIRING for entry in self._entries.values()),
+                "idle_eligible": sum(
+                    entry.idle_managed and entry.idle_since is not None
+                    and entry.state in _EVICTABLE_STATES and not entry.is_pinned()
+                    for entry in self._entries.values()
+                ),
+                "idle_retirements": self._idle_retirements,
+            }
+
     def loaded_ids(self) -> list[str]:
         with self._metadata_lock:
             return [
@@ -528,6 +582,7 @@ class ModelRuntimeCache:
             if existing is not None:
                 if existing.state is RuntimeState.READY:
                     existing.lease_count += 1
+                    existing.idle_since = None
                     self._entries.move_to_end(canonical_id)
                     return existing
                 if existing.state in _BUSY_FOR_UNLOAD_STATES:
@@ -643,6 +698,7 @@ class ModelRuntimeCache:
             reserved_entry.runtime = runtime_obj
             reserved_entry.state = RuntimeState.READY
             reserved_entry.lease_count = 1
+            reserved_entry.idle_managed = True
             self._entries.move_to_end(canonical_id)
         return reserved_entry
 
@@ -699,7 +755,10 @@ class ModelRuntimeCache:
             current = self._entries.get(canonical_id)
             if current is not entry:
                 return
+            was_pinned = entry.is_pinned()
             entry.lease_count = max(0, entry.lease_count - 1)
+            if was_pinned and not entry.is_pinned() and entry.idle_managed:
+                entry.idle_since = self._clock()
             # Multi-waiter INVALID-entry drain (approved contract, PR
             # #420): this decrement is the only state change
             # `wait_for_stale_entry_drain()` ever waits for, so every

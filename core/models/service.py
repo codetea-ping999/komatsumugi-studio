@@ -1565,6 +1565,27 @@ class ModelService:
         canonical_id = self.resolver.resolve_manifest_id(model_id)
         self.runtime_cache.unload(canonical_id)
 
+    @property
+    def supports_idle_retirement(self) -> bool:
+        return self._admission.capacity == 1
+
+    def retire_expired_idle_runtime(self, min_idle_seconds: float) -> bool:
+        """Best-effort automatic retirement without disrupting live jobs.
+
+        Automatic retirement is disabled for experimental multi-admission
+        configurations: taking one slot would not exclude all new loads.
+        Never wait behind active generation just to run optional cleanup.
+        """
+        if not self.supports_idle_retirement:
+            return False
+        owner = current_thread()
+        if not self._admission.acquire(time.monotonic()):
+            return False
+        try:
+            return self.runtime_cache.retire_one_expired_lease_runtime(min_idle_seconds)
+        finally:
+            self._admission.release(owner)
+
     def unload_all(self) -> None:
         """Unload every cached runtime, atomically -- see `ModelRuntimeCache.unload_all()`."""
 

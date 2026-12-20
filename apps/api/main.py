@@ -61,6 +61,31 @@ def _release_after_workers_stop(
     ownership.release()
 
 
+def _configured_runtime_idle_seconds() -> int:
+    value = os.getenv("MODEL_RUNTIME_IDLE_SECONDS", "0").strip()
+    try:
+        seconds = int(value)
+    except ValueError:
+        seconds = -1
+    if seconds == 0 or 30 <= seconds <= 3600:
+        return seconds
+    logger.warning("Ignoring MODEL_RUNTIME_IDLE_SECONDS outside 0 or 30..3600.")
+    return 0
+
+
+def _run_runtime_idle_reaper(
+    services: ApplicationServices, *, stop_event: Event, idle_seconds: int
+) -> None:
+    # Wait on a stop event instead of sleeping so service exit interrupts
+    # promptly when no cleanup is in flight.
+    interval = min(15, max(1, idle_seconds // 4))
+    while not stop_event.wait(interval):
+        try:
+            services.model_service.retire_expired_idle_runtime(idle_seconds)
+        except Exception:
+            logger.warning("Idle runtime reaper failed; will retry.", exc_info=True)
+
+
 def _local_web_origins() -> list[str]:
     """Return the loopback dev origins configured for the local Vite server."""
 
@@ -134,6 +159,8 @@ def create_app(
         worker: Thread | None = None
         retry_stop_event: Event | None = None
         retry_thread: Thread | None = None
+        idle_thread: Thread | None = None
+        idle_stop_event: Event | None = None
         # Even with the runner disabled, startup sync and API writes require
         # exclusive authority. Classification does not activate any recovery.
         ownership.acquire()
@@ -141,6 +168,7 @@ def create_app(
             if resolved_services is None:
                 resolved_services = create_application_services()
             app.state.services = resolved_services
+            app.state.model_runtime_idle_seconds = 0
 
             # PR3: startup recovery -- poison-row isolation, interrupted/
             # cancel_requested convergence, completion convergence, an
@@ -200,12 +228,27 @@ def create_app(
                 )
                 retry_thread.start()
 
+                idle_seconds = _configured_runtime_idle_seconds()
+                if idle_seconds and resolved_services.model_service.supports_idle_retirement:
+                    idle_stop_event = Event()
+                    idle_thread = Thread(
+                        target=_run_runtime_idle_reaper,
+                        args=(resolved_services,),
+                        kwargs={"stop_event": idle_stop_event, "idle_seconds": idle_seconds},
+                        daemon=True,
+                        name="creative-ai-runtime-idle-reaper",
+                    )
+                    idle_thread.start()
+                    app.state.model_runtime_idle_seconds = idle_seconds
+
             app.state.job_runner_stop_event = stop_event
             app.state.job_runner_thread = worker
             app.state.completion_retry_stop_event = retry_stop_event
             app.state.completion_retry_thread = retry_thread
             yield
         finally:
+            if idle_stop_event is not None:
+                idle_stop_event.set()
             if retry_stop_event is not None:
                 retry_stop_event.set()
             if stop_event is not None:
@@ -214,9 +257,10 @@ def create_app(
                 retry_thread.join(timeout=2.0)
             if worker is not None and worker.ident is not None:
                 worker.join(timeout=2.0)
-            still_running = (worker is not None and worker.is_alive()) or (
-                retry_thread is not None and retry_thread.is_alive()
-            )
+            if idle_thread is not None and idle_thread.ident is not None:
+                idle_thread.join(timeout=2.0)
+            owned_threads = [t for t in (worker, retry_thread, idle_thread) if t is not None and t.ident is not None]
+            still_running = any(t.is_alive() for t in owned_threads)
             if still_running:
                 # Lifespan exit is not proof either background thread
                 # stopped. A successor must not classify this live work as
@@ -228,7 +272,7 @@ def create_app(
                 )
                 Thread(
                     target=_release_after_workers_stop,
-                    args=([t for t in (worker, retry_thread) if t is not None], ownership),
+                    args=(owned_threads, ownership),
                     daemon=True,
                     name="creative-ai-ownership-release",
                 ).start()
