@@ -33,6 +33,25 @@ PROBES = [
     ("model-load", re.compile(r"\bmodel(?:_|::|\.)?load", re.IGNORECASE)),
 ]
 
+# Files explicitly reviewed and permitted to contain a backend-launch code
+# path (docs/desktop/architecture-decision.md, "Amendment: Backend
+# supervisor"). The allowlist is per-file and per-probe-name: nothing outside
+# this file may use these probes at all, and the cuda/torch/model-load probes
+# are deliberately *not* in any file's allowlist, because this amendment
+# relaxes only "may this process launch an external backend", never "may this
+# process touch CUDA or a model runtime itself" — that stays banned
+# everywhere, including in the supervisor.
+SPAWN_ALLOWLIST: dict[str, set[str]] = {
+    "src-tauri/src/backend_supervisor.rs": {
+        "process-command",
+        "std::process",
+        "spawn",
+        "python",
+        "uvicorn",
+        "fastapi",
+    },
+}
+
 # Regex that approximates "code, not a comment/string", by replacing comment
 # and string literals with spaces before probing. This keeps the check safe
 # even though the Rust source legitimately *describes* the invariant in doc
@@ -59,17 +78,31 @@ def main() -> int:
         print(f"error: no Rust sources under {SRC}", file=sys.stderr)
         return 2
 
+    known_relpaths = {file.relative_to(ROOT).as_posix() for file in files}
+    stale_allowlist_entries = sorted(set(SPAWN_ALLOWLIST) - known_relpaths)
+    if stale_allowlist_entries:
+        print(
+            "error: SPAWN_ALLOWLIST names file(s) that no longer exist: "
+            + ", ".join(stale_allowlist_entries),
+            file=sys.stderr,
+        )
+        return 2
+
     hits: list[str] = []
     for file in files:
+        rel = file.relative_to(ROOT).as_posix()
+        allowed_probes = SPAWN_ALLOWLIST.get(rel, set())
         raw_lines = file.read_text(encoding="utf-8").splitlines()
         text = "\n".join(raw_lines)
         code = strip_comments_and_strings(text)
         code_lines = code.splitlines()
         # Keep original line numbers for reporting.
         for name, pattern in PROBES:
+            if name in allowed_probes:
+                continue
             for line_no, line in enumerate(code_lines, start=1):
                 if pattern.search(line):
-                    hits.append(f"{file.relative_to(ROOT)}:{line_no} [{name}] {raw_lines[line_no - 1].strip()}")
+                    hits.append(f"{rel}:{line_no} [{name}] {raw_lines[line_no - 1].strip()}")
 
     if hits:
         print("Desktop Shell hard-invariant violation(s) found:", file=sys.stderr)
