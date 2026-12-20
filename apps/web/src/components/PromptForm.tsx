@@ -1,3 +1,4 @@
+import { PortraitLoop } from "./PortraitLoop";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   audioGenreOptions,
@@ -1402,6 +1403,7 @@ export function PromptForm({
       ) : null}
 
       <div className="form-grid">
+        {mediaType === "image" && controlMode === "quick" && <PortraitLoop />}
         {renderSimpleImageBrief()}
         {renderPromptSection()}
         {controlMode === "quick" ? renderQuickControls() : renderAdvancedControls()}

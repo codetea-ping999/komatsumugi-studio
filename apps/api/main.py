@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from bootstrap import ApplicationServices, create_application_services
 from core.jobs.startup_recovery import run_startup_recovery
+from apps.api.routes.portrait_loop import PortraitLoop, router as portrait_router
 from apps.api.routes.agent import router as agent_router
 from apps.api.routes.batches import router as batches_router
 from apps.api.routes.bible import router as bible_router
@@ -134,6 +135,7 @@ def create_app(
         worker: Thread | None = None
         retry_stop_event: Event | None = None
         retry_thread: Thread | None = None
+        portrait_loop: PortraitLoop | None = None
         # Even with the runner disabled, startup sync and API writes require
         # exclusive authority. Classification does not activate any recovery.
         ownership.acquire()
@@ -199,6 +201,11 @@ def create_app(
                     name="creative-ai-completion-retry",
                 )
                 retry_thread.start()
+                portrait_catalog = os.environ.get("STUDIO_PORTRAIT_CATALOG")
+                if portrait_catalog:
+                    portrait_loop = PortraitLoop(resolved_services, Path(portrait_catalog))
+                    app.state.portrait_loop = portrait_loop
+                    portrait_loop.thread.start()
 
             app.state.job_runner_stop_event = stop_event
             app.state.job_runner_thread = worker
@@ -206,6 +213,10 @@ def create_app(
             app.state.completion_retry_thread = retry_thread
             yield
         finally:
+            if portrait_loop is not None:
+                portrait_loop.stop.set()
+                if portrait_loop.thread.ident is not None:
+                    portrait_loop.thread.join(timeout=2.0)
             if retry_stop_event is not None:
                 retry_stop_event.set()
             if stop_event is not None:
@@ -214,21 +225,20 @@ def create_app(
                 retry_thread.join(timeout=2.0)
             if worker is not None and worker.ident is not None:
                 worker.join(timeout=2.0)
-            still_running = (worker is not None and worker.is_alive()) or (
-                retry_thread is not None and retry_thread.is_alive()
-            )
+            owned_threads = [t for t in (worker, retry_thread) if t is not None]
+            if portrait_loop is not None and portrait_loop.thread.ident is not None:
+                owned_threads.append(portrait_loop.thread)
+            still_running = any(t.is_alive() for t in owned_threads)
             if still_running:
-                # Lifespan exit is not proof either background thread
-                # stopped. A successor must not classify this live work as
-                # abandoned, so ownership is only released once both are
-                # confirmed joined.
+                # A successor must not classify live work as abandoned.
+                # Retain directory ownership until all writers have stopped.
                 logger.warning(
-                    "Job worker and/or completion retry loop still stopping; "
+                    "Studio background threads still stopping; "
                     "retaining data-directory ownership."
                 )
                 Thread(
                     target=_release_after_workers_stop,
-                    args=([t for t in (worker, retry_thread) if t is not None], ownership),
+                    args=(owned_threads, ownership),
                     daemon=True,
                     name="creative-ai-ownership-release",
                 ).start()
@@ -261,6 +271,7 @@ def create_app(
 
     app.include_router(health_router)
     app.include_router(agent_router)
+    app.include_router(portrait_router)
     app.include_router(jobs_router)
     app.include_router(projects_router)
     app.include_router(models_router)
