@@ -1,4 +1,7 @@
-# Creative AI Studio
+# KomaTsumugi Studio
+
+物語から絵コンテ、映像まで、一コマずつ紡ぐための制作環境です。
+アプリ内の表示名は引き続き「Creative AI Studio」です。
 
 ローカルで動作する Creative AI Studio。Story / Image / Video / Music を同じ Studio UI と
 ジョブ基盤で扱います。機能ごとに v1.0 で約束する範囲が異なるため、まず
@@ -23,17 +26,21 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 ## Repository Basics
 
 - Git 管理前提の作業ルートは、この `README.md` があるディレクトリです
-- 新規作業は `git clone https://github.com/codetea-ping999/Creative_AI_Studio.git` で取得したリポジトリ直下で行ってください
+- 新規作業は `git clone https://github.com/codetea-ping999/komatsumugi-studio.git` で取得したリポジトリ直下で行ってください
 - `.env`、`venv/`、`data/*.db`、`outputs/`、`apps/web/node_modules/` はローカル専用で Git には含めません
 - 実モデル本体は Git 管理対象外です。`models/manifests/` と軽量な補助ファイルだけをリポジトリに含め、重い checkpoint や weight は各開発環境で配置します
 - ブランチ、commit、PR、worktree、並列エージェント作業のルールは [docs/git-workflow.md](docs/git-workflow.md) を参照してください
 
 ## すぐに起動
 
+対応 OS は Linux と macOS です（Ubuntu は CI 検証済み、macOS Apple Silicon は手動検証）。
+Windows は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
+Windows で試す場合は WSL2 上の Linux を使ってください。
+
 推奨（canonical）バージョンは [`.python-version`](.python-version)（Python 3.12）と
 [`.nvmrc`](.nvmrc)（Node.js 24 LTS）が唯一の定義元です。Python 3.10 / 3.11 と
 Node.js 20.19+ / 22.12+ は移行用に引き続き動作しますが WARN になり、Python 3.10 未満と
-Node.js 20.19 未満（および 21.x / 22.12 未満の 22.x）は未対応です。
+Python 3.15 以降（`torch~=2.10.0` の配布物がない）、Node.js 20.19 未満（および 21.x / 22.12 未満の 22.x）は未対応です。
 `./setup.sh`、`scripts/check_local_setup.py`、`make doctor` は同じ判定を使い、
 未対応バージョンを開始前に検出します（バージョンだけ確認する場合は
 `python3 scripts/check_local_setup.py --toolchain-only`）。
@@ -148,14 +155,14 @@ curl -s http://127.0.0.1:8000/version
 
 | 参照 | 内容 |
 |---|---|
-| [#390](https://github.com/codetea-ping999/Creative_AI_Studio/issues/390) | Matrix パネルが batch の stage-advance エラーを表示しない（Preview 機能） |
-| [#421](https://github.com/codetea-ping999/Creative_AI_Studio/issues/421) | CogVideoX-2B と MusicGen の実 weight が未取得（Experimental 機能。Stable ジャーニーには影響しません） |
-| [#422](https://github.com/codetea-ping999/Creative_AI_Studio/issues/422) | runtime-surface AST guard の alias / dataflow 迂回の余地 |
-| [#405](https://github.com/codetea-ping999/Creative_AI_Studio/issues/405) | `JOB_LANES` / WorkerPool は production 未配線 |
-| [#7](https://github.com/codetea-ping999/Creative_AI_Studio/issues/7) / [#10](https://github.com/codetea-ping999/Creative_AI_Studio/issues/10) | SDXL の実 weight を使った通し検証とドッグフードが未完了（SDXL は Preview） |
+| [#390](https://github.com/codetea-ping999/komatsumugi-studio/issues/390) | Matrix パネルが batch の stage-advance エラーを表示しない（Preview 機能） |
+| [#421](https://github.com/codetea-ping999/komatsumugi-studio/issues/421) | CogVideoX-2B と MusicGen の実 weight が未取得（Experimental 機能。Stable ジャーニーには影響しません） |
+| [#422](https://github.com/codetea-ping999/komatsumugi-studio/issues/422) | runtime-surface AST guard の alias / dataflow 迂回の余地 |
+| [#405](https://github.com/codetea-ping999/komatsumugi-studio/issues/405) | `JOB_LANES` / WorkerPool は production 未配線 |
+| [#7](https://github.com/codetea-ping999/komatsumugi-studio/issues/7) / [#10](https://github.com/codetea-ping999/komatsumugi-studio/issues/10) | SDXL の実 weight を使った通し検証とドッグフードが未完了（SDXL は Preview） |
 
 リリース範囲の管理点は
-[Issue #425](https://github.com/codetea-ping999/Creative_AI_Studio/issues/425) です。
+[Issue #425](https://github.com/codetea-ping999/komatsumugi-studio/issues/425) です。
 
 ## 企画メモ
 
@@ -362,7 +369,7 @@ loopback port を使います。既存の `data/`、`outputs/`、起動中の 80
 
 ```bash
 # リポジトリのルートディレクトリに移動
-cd Creative_AI_Studio
+cd komatsumugi-studio
 
 # 仮想環境を作成（推奨）
 python3 -m venv venv
@@ -529,7 +536,7 @@ curl http://localhost:8000/jobs/{job_id}
 ### ディレクトリ構造
 
 ```
-Creative_AI_Studio/
+komatsumugi-studio/
 ├── venv/                 # Python 仮想環境（自動作成）
 ├── data/                 # データファイル（自動作成）
 │   └── jobs.db          # ジョブデータベース

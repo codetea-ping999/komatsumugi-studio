@@ -51,12 +51,21 @@ class PythonClassificationTests(unittest.TestCase):
             policy.classify_python_version((3, 13, 0), canonical=PYTHON_PIN).level, "WARN"
         )
 
+    def test_at_or_above_ceiling_fails(self) -> None:
+        # torch~=2.10.0 ships no wheel past cp314, so pip install cannot work.
+        for version in ((3, 15, 0), (3, 15, 3), (3, 16, 0), (4, 0, 0)):
+            with self.subTest(version=version):
+                classification = policy.classify_python_version(version, canonical=PYTHON_PIN)
+                self.assertEqual(classification.status, policy.UNSUPPORTED)
+                self.assertTrue(classification.is_blocking)
+                self.assertIn("requires Python 3.10-3.14", classification.summary)
+
     def test_below_floor_fails(self) -> None:
         classification = policy.classify_python_version((3, 9, 18), canonical=PYTHON_PIN)
         self.assertEqual(classification.status, policy.UNSUPPORTED)
         self.assertEqual(classification.level, "FAIL")
         self.assertTrue(classification.is_blocking)
-        self.assertIn("requires Python 3.10+", classification.summary)
+        self.assertIn("requires Python 3.10-3.14", classification.summary)
 
 
 class NodeClassificationTests(unittest.TestCase):

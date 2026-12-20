@@ -19,10 +19,10 @@ Creative AI Studio のローカル開発環境セットアップ手順です。
 
 | ツール | PASS | WARN（セットアップは継続） | FAIL |
 | --- | --- | --- | --- |
-| Python | 推奨 minor（3.12） | 3.10 / 3.11（移行用にサポート、推奨外）、3.13 以降（未検証） | 3.10 未満 |
+| Python | 推奨 minor（3.12） | 3.10 / 3.11（移行用にサポート、推奨外）、3.13 / 3.14（未検証） | 3.10 未満、3.15 以降 |
 | Node.js | 推奨 major（24.x） | 20.19+ / 22.12+（推奨外）、25 以降（未検証） | 20.19 未満、21.x、22.12 未満の 22.x |
 
-`torch~=2.10.0` は Python 3.10 以上、Web のロック済み Vite は
+`torch~=2.10.0` は Python 3.10〜3.14 にしか配布物がなく、Web のロック済み Vite は
 Node.js 20.19 以上または 22.12 以上を必要とするため、これが最低ラインです。
 `nvm use` / `pyenv install` などのバージョンマネージャーは `.nvmrc` / `.python-version`
 をそのまま読めます。バージョンだけを確認するには次を実行します。
@@ -41,8 +41,8 @@ python3 scripts/check_local_setup.py --toolchain-only
 ## 最短セットアップ
 
 ```bash
-git clone https://github.com/codetea-ping999/Creative_AI_Studio.git
-cd Creative_AI_Studio
+git clone https://github.com/codetea-ping999/komatsumugi-studio.git
+cd komatsumugi-studio
 ./setup.sh
 ```
 
@@ -81,7 +81,7 @@ cp .env.example .env
 cp apps/web/.env.example apps/web/.env
 ```
 
-ランタイム設定と manifest の考え方は [model-system.md](/Users/toyoharukohyama/Documents/Creative_AI_Studio/docs/model-system.md) を参照してください。
+ランタイム設定と manifest の考え方は [model-system.md](./model-system.md) を参照してください。
 
 ## 起動
 
@@ -231,6 +231,6 @@ Galleryへ公開しません。
 
 ## 関連ドキュメント
 
-- [model-system.md](/Users/toyoharukohyama/Documents/Creative_AI_Studio/docs/model-system.md)
-- [model-download-guide.md](/Users/toyoharukohyama/Documents/Creative_AI_Studio/docs/model-download-guide.md)
-- [api-contract.md](/Users/toyoharukohyama/Documents/Creative_AI_Studio/docs/api-contract.md)
+- [model-system.md](./model-system.md)
+- [model-download-guide.md](./model-download-guide.md)
+- [api-contract.md](./api-contract.md)

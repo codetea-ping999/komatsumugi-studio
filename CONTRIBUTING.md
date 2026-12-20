@@ -32,13 +32,13 @@ Check only the toolchain with
 1. Fork the repository
 2. Clone your fork:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/Creative_AI_Studio.git
-   cd Creative_AI_Studio
+   git clone https://github.com/YOUR_USERNAME/komatsumugi-studio.git
+   cd komatsumugi-studio
    ```
 
 3. Add the canonical repository and create a branch from its latest `main`:
    ```bash
-   git remote add upstream https://github.com/codetea-ping999/Creative_AI_Studio.git
+   git remote add upstream https://github.com/codetea-ping999/komatsumugi-studio.git
    git fetch upstream
    # Choose one branch type:
    git checkout -b feature/your-feature-name upstream/main

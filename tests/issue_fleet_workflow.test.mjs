@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const testDirectory = path.dirname(fileURLToPath(import.meta.url))
 const workflowPath = path.resolve(testDirectory, '../.claude/workflows/issue-fleet.js')
 const workflowSource = await readFile(workflowPath, 'utf8')
-const workflowBody = workflowSource.replace(/^export const meta = \{[\s\S]*?\n\}\n\n/, '')
+const workflowBody = workflowSource.replace(/^export const meta = \{[\s\S]*?\r?\n\}\r?\n\r?\n/, '')
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 const runWorkflow = new AsyncFunction('args', 'phase', 'agent', 'pipeline', 'log', workflowBody)
 

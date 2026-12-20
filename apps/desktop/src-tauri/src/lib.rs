@@ -2,19 +2,25 @@
 //!
 //! This Rust process is a thin resident shell. It owns only desktop concerns:
 //! system tray, global shortcut, single-instance focus, autostart
-//! configuration, and Studio window lifecycle.
+//! configuration, Studio window lifecycle, and backend process supervision.
 //!
-//! Hard invariant: this process must never spawn Python/FastAPI workers,
-//! initialize CUDA, or load AI model runtimes. See
-//! `docs/desktop/architecture-decision.md`.
+//! Hard invariant: this process must never initialize CUDA or load AI model
+//! runtimes, and may spawn a Python/FastAPI backend process only from the
+//! single, explicitly reviewed `backend_supervisor` module — nowhere else.
+//! See `docs/desktop/architecture-decision.md` ("Amendment: Backend
+//! supervisor") and `apps/desktop/scripts/check_no_backend_spawn.py`, which
+//! enforces both halves of this statically.
 
+pub mod backend_supervisor;
 pub mod shortcuts;
 pub mod tray;
 pub mod windows;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use tauri::{Manager, WindowEvent};
+use backend_supervisor::BackendSupervisor;
+use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -77,6 +83,39 @@ fn locate_dotenv(
     .into_iter()
     .flatten()
     .find(|candidate| candidate.is_file())
+}
+
+/// Locate the Studio checkout root itself (not just its `.env`), for the
+/// backend supervisor to spawn `python -m uvicorn ...` from. Unlike
+/// [`locate_dotenv`], the app config directory is never a candidate here: it
+/// only ever holds a `.env` file for an installed app, never the actual
+/// checkout (`apps/api`, `venv`) the supervisor needs to run against.
+///
+/// Precedence mirrors `locate_dotenv`: an explicit `CREATIVE_AI_STUDIO_ROOT`
+/// (if it really looks like a checkout), then the nearest ancestor of the
+/// running executable that is a checkout, then — debug builds only — the
+/// build-time checkout.
+fn locate_studio_root(
+    studio_root_env: Option<String>,
+    current_exe: Option<PathBuf>,
+    debug_build_root: Option<PathBuf>,
+) -> Option<PathBuf> {
+    if let Some(root) = studio_root_env {
+        let trimmed = root.trim();
+        if !trimmed.is_empty() {
+            let path = PathBuf::from(trimmed);
+            if is_studio_root(&path) {
+                return Some(path);
+            }
+        }
+    }
+    let exe_root = current_exe.and_then(|exe| {
+        exe.ancestors()
+            .skip(1)
+            .find(|dir| is_studio_root(dir))
+            .map(Path::to_path_buf)
+    });
+    exe_root.or_else(|| debug_build_root.filter(|root| is_studio_root(root)))
 }
 
 /// Build-time checkout root, offered as a candidate only in debug builds so a
@@ -258,25 +297,48 @@ fn build_app() -> tauri::Builder<tauri::Wry> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    build_app()
-        .setup(|app| {
-            tray::create_tray(app.handle())?;
-            // Register the global shortcut after plugin initialization. A
-            // refusal (for example another application holding the platform
-            // key combination) is logged but never fatal: shell, tray, Studio
-            // window, and backend connection stay usable without it. Only a
-            // malformed accelerator is rejected here and tested up front.
-            if let Err(err) = app.global_shortcut().on_shortcut(
-                shortcuts::DEFAULT_SHORTCUT,
-                |app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
-                        let _ = windows::focus_main_window(app);
-                    }
-                },
-            ) {
-                eprintln!("desktop: global shortcut registration failed (non-fatal): {err}");
+    // Owned by this function and the `setup`/final `run` closures below, so
+    // the same supervisor instance both spawns the backend in the background
+    // and tears it down on true app exit (never on close-to-tray, which only
+    // hides the window and never reaches `RunEvent::Exit`).
+    let supervisor = Arc::new(BackendSupervisor::default());
+
+    let app = build_app()
+        .setup({
+            let supervisor = Arc::clone(&supervisor);
+            move |app| {
+                tray::create_tray(app.handle())?;
+                // Register the global shortcut after plugin initialization. A
+                // refusal (for example another application holding the platform
+                // key combination) is logged but never fatal: shell, tray, Studio
+                // window, and backend connection stay usable without it. Only a
+                // malformed accelerator is rejected here and tested up front.
+                if let Err(err) = app.global_shortcut().on_shortcut(
+                    shortcuts::DEFAULT_SHORTCUT,
+                    |app, _shortcut, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            let _ = windows::focus_main_window(app);
+                        }
+                    },
+                ) {
+                    eprintln!("desktop: global shortcut registration failed (non-fatal): {err}");
+                }
+
+                // Backend supervisor: never block window/tray creation on the
+                // network probe or the spawn+ready-poll, so it runs on a
+                // background thread (see `backend_supervisor` for the hard
+                // invariant this intentionally, narrowly relaxes).
+                let endpoint = get_backend_endpoint(app.handle().clone());
+                let studio_root = locate_studio_root(
+                    std::env::var(STUDIO_ROOT_ENV).ok(),
+                    std::env::current_exe().ok(),
+                    debug_build_root(),
+                );
+                let supervisor = Arc::clone(&supervisor);
+                std::thread::spawn(move || supervisor.ensure_running(&endpoint, studio_root));
+
+                Ok(())
             }
-            Ok(())
         })
         // Close-to-tray for the Studio window only: closing hides the WebView
         // to the tray instead of terminating the application. This is scoped
@@ -295,15 +357,24 @@ pub fn run() {
             is_autostart_enabled,
             get_backend_endpoint
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Creative AI Studio desktop shell");
+        .build(tauri::generate_context!())
+        .expect("error while building Creative AI Studio desktop shell");
+
+    app.run(move |_app_handle, event| {
+        // Fires once, on true process exit (e.g. the tray "Quit" item calling
+        // `app.exit(0)`) — never on close-to-tray. Terminates the supervised
+        // backend, if one was spawned, so it never outlives this process.
+        if let RunEvent::Exit = event {
+            supervisor.shutdown();
+        }
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        debug_build_root, dotenv_api_port, is_studio_root, locate_dotenv, port_loopback_endpoint,
-        resolve_backend_endpoint, DotenvPort, FALLBACK_BACKEND_ENDPOINT,
+        debug_build_root, dotenv_api_port, is_studio_root, locate_dotenv, locate_studio_root,
+        port_loopback_endpoint, resolve_backend_endpoint, DotenvPort, FALLBACK_BACKEND_ENDPOINT,
     };
     use std::fs;
     use std::path::PathBuf;
@@ -542,5 +613,61 @@ mod tests {
         } else {
             assert_eq!(debug_build_root(), None);
         }
+    }
+
+    #[test]
+    fn studio_root_explicit_env_must_actually_look_like_a_checkout() {
+        let real = scratch("studio-root-explicit-real");
+        make_checkout(&real);
+        assert_eq!(
+            locate_studio_root(Some(real.to_string_lossy().into_owned()), None, None),
+            Some(real)
+        );
+
+        // An env var pointing at a directory that isn't a checkout must not
+        // be trusted (unlike `.env` lookup, there is nothing safe to spawn
+        // against here).
+        let not_a_checkout = scratch("studio-root-explicit-fake");
+        assert_eq!(
+            locate_studio_root(
+                Some(not_a_checkout.to_string_lossy().into_owned()),
+                None,
+                None
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn studio_root_falls_back_to_executable_ancestor_then_debug_root() {
+        let exe_root = scratch("studio-root-exe");
+        make_checkout(&exe_root);
+        let exe = exe_root.join("apps/desktop/src-tauri/target/release/bundle/X/bin");
+        assert_eq!(
+            locate_studio_root(None, Some(exe), None),
+            Some(exe_root.clone())
+        );
+
+        let debug_root = scratch("studio-root-debug");
+        make_checkout(&debug_root);
+        assert_eq!(
+            locate_studio_root(None, None, Some(debug_root.clone())),
+            Some(debug_root)
+        );
+
+        // Neither an executable ancestor nor a debug root that's a real
+        // checkout: nothing to spawn against.
+        assert_eq!(locate_studio_root(None, None, None), None);
+    }
+
+    #[test]
+    fn studio_root_app_config_dir_is_never_a_candidate() {
+        // `locate_dotenv` treats the app config dir as a valid `.env`
+        // location for an installed app, but it is never an actual checkout
+        // (no `apps/api`, no `venv`) — the supervisor must not try to spawn
+        // from it.
+        let config = scratch("studio-root-app-config-is-not-a-checkout");
+        fs::write(config.join(".env"), "API_PORT=8123\n").unwrap();
+        assert!(!is_studio_root(&config));
     }
 }
