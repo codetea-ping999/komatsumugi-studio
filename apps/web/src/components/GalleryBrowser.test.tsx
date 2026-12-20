@@ -101,13 +101,22 @@ it("allows retry and disables editing during asset operations", async () => {
 it("opens a viewer, navigates by keyboard and follows tags to related works", async () => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
-  request.mockResolvedValueOnce({ ...page, items: [item, { ...item, asset_id: "second", prompt: "夜の海" }] })
+  request.mockResolvedValueOnce({ ...page, items: [item, {
+    ...item, asset_id: "second", batch_label: "夜景案", project_name: "作品集",
+    model_id: "local-sdxl", prompt: "夜の海\n遠くの灯台",
+  }] })
     .mockResolvedValue({ ...page, related_counts: { "category:風景": 3 } });
   setup();
   fireEvent.click(await screen.findByText(item.prompt));
   const dialog = screen.getByRole("dialog");
   fireEvent.keyDown(dialog, { key: "ArrowRight" });
-  expect(within(dialog).getByRole("heading", { name: "夜の海" })).toBeTruthy();
+  expect(within(dialog).getByRole("heading", { name: "夜景案" })).toBeTruthy();
+  expect(within(dialog).getByText("作品集")).toBeTruthy();
+  const provenance = within(dialog).getByText("生成情報").closest("details");
+  expect(provenance).toBeTruthy();
+  provenance!.open = true;
+  expect(within(dialog).getByText("local-sdxl")).toBeTruthy();
+  expect(within(dialog).getByText("夜の海 遠くの灯台")).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "キャラクター · アオ" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(await screen.findByText("関連タグ")).toBeTruthy();
