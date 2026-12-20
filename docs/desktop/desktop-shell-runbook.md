@@ -27,7 +27,7 @@ Linux でビルド・`cargo check` する場合は WebKitGTK 等の system packa
 
 - `beforeBuildCommand` が `web/dist` を再ビルドする（`tauri.conf.json` の `frontendDist = ../../web/dist`）
 - `bundle.targets = all` → `.app` と `.dmg`（`target/release/bundle/` 以下、両方 gitignore）
-- 単体テストのみなら `cargo test --all-targets`（現在 23 passed）
+- 単体テストのみなら `cargo test --all-targets`（現在 30 passed）
 
 ## 検証ゲート（変更を「完了」と呼ぶ前に必ず回す）
 
@@ -38,7 +38,7 @@ Linux でビルド・`cargo check` する場合は WebKitGTK 等の system packa
 | Web lint | `npm --prefix apps/web run lint` | 0 errors（react-hooks の警告群は変更前から存在） |
 | Web build | `npm --prefix apps/web run build` | tauri build 内でも実行される |
 | Rust check | `cd apps/desktop/src-tauri && cargo check --all-targets` | warning 0 |
-| Rust test | `cd apps/desktop/src-tauri && cargo test --all-targets` | 23 passed |
+| Rust test | `cd apps/desktop/src-tauri && cargo test --all-targets` | 30 passed |
 | 境界ガード | `python3 apps/desktop/scripts/check_no_backend_spawn.py` | Rust に backend/spawn 系の実経路がないこと |
 | diff 衛生 | `git diff --check` | 空白エラー禁止 |
 
@@ -82,7 +82,8 @@ env -u API_PORT -u STUDIO_BACKEND_URL \
 3. `env -u API_PORT -u STUDIO_BACKEND_URL <binary> &` で「通常起動」を再現
 4. 8123 の backend ログに UI の読み出しが現れ、8000 のログ行数が増えないことを確認
 
-エンドポイント解決の precedence（ADR §7a）: `STUDIO_BACKEND_URL` > root `.env` の `API_PORT`
+エンドポイント解決の precedence（ADR §7a）: `STUDIO_BACKEND_URL` > 画面で保存した接続先
+（アプリ設定ディレクトリの `backend.json`）> root `.env` の `API_PORT`
 （最後の行が有効）> `API_PORT`（環境）> `http://127.0.0.1:8000`。`run_api_dev.sh` が `.env` を
 環境より後に `source` するのと同じ順序。exact loopback（probing なし）。backend は起動しない（接続のみ）。
 
@@ -91,6 +92,21 @@ env -u API_PORT -u STUDIO_BACKEND_URL \
 （macOS: `~/Library/Application Support/com.creativeaistudio.desktop/.env`）> debug ビルドのみ build 時の
 checkout。`/Applications` に置いた配布版で非既定 port を使うときは、アプリ設定ディレクトリの `.env` に
 `API_PORT=8123` を書くか、`CREATIVE_AI_STUDIO_ROOT` で checkout を指す。
+
+### 画面からの接続先設定と未接続時の表示（#501 / #502 / #503）
+
+- 「準備」画面の先頭「API への接続」で、いまの接続先・決まり方（どの設定が効いているか）・最終確認時刻を表示する。
+  デスクトップ版はここで URL を入力して「接続テスト」（`GET /health`、5 秒で打ち切り）→「保存して接続」できる。
+  保存先は `~/Library/Application Support/com.creativeaistudio.desktop/backend.json`。再起動・`.app` の置き換え後も残る。
+  保存すると再起動なしで以降の通信が新しい接続先へ行き、一覧を読み直す。「保存した接続先を消す」で `.env` 以下の解決に戻る。
+- `STUDIO_BACKEND_URL` が設定されていると保存した接続先は使われない（画面に注意が出る）。**smoke は従来どおり
+  `env -u STUDIO_BACKEND_URL` で起動するが、`backend.json` が残っていると 8000/8123 の断言が崩れる**ので、
+  smoke の前にアプリ設定ディレクトリに `backend.json` が無いことを確認する。
+- 未接続時の案内はランタイムで分ける。デスクトップ版は `start_studio.sh` を出さず「API が起動しているか・接続先設定を確認して再試行。
+  このアプリは API を自動では起動しません」と表示し、接続先と最終確認時刻、「再試行」「接続先を設定」ボタンを出す。
+  ブラウザ版は従来の `./scripts/start_studio.sh` の案内のまま。10 秒ごとの `/health` 確認も続くので、API が後から起動すれば自動で復帰する。
+- 「再試行」はデスクトップでは接続先も読み直す（`.env` を直した直後でも再起動不要）。
+
 
 ### global shortcut 失敗系（非 fatal の実証方法）
 
