@@ -307,6 +307,27 @@ describe("Gallery Reuse and rerun", () => {
     }));
   });
 
+  it("saves revision feedback in an editable draft without queuing a job", async () => {
+    const asset = makeVideoAsset();
+    const requests = stubStudioApi(asset);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "動画" }));
+    await user.click(await screen.findByRole("button", { name: "少し直す" }));
+    await user.click(screen.getByRole("checkbox", { name: "色・光" }));
+    await user.click(screen.getByRole("button", { name: "設定とモデルを見直す" }));
+    await waitFor(() => {
+      expect(requests.find(request => request.path === "/feedback" && request.method === "POST")?.body)
+        .toMatchObject({ asset_id: asset.asset_id, issue_tags: ["color_lighting"] });
+    });
+    const prompt = await screen.findByRole("textbox", { name: "プロンプト" });
+    expect((prompt as HTMLTextAreaElement).value).toContain("Improve the color and lighting.");
+    expect(findReuseRequest(requests, asset)).toBeUndefined();
+    expect(requests.some(request => request.method === "POST" && request.path.startsWith("/generate")))
+      .toBe(false);
+  });
+
   it("sends composer edits as a variation once the asset was loaded into the composer", async () => {
     const asset = makeVideoAsset();
     const requests = stubStudioApi(asset);
