@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
+import { PublicationPrep } from "./PublicationPrep";
 import { Model3DFactsPanel } from "./Model3DFacts";
 import {
   getQuickReviewIssueOptions,
@@ -249,6 +250,7 @@ export function AssetDetailPanel({
             {t("書き出す")}
           </button>
         </div>
+        {detail.media_type === "image" && <PublicationPrep key={detail.asset_id} assetId={detail.asset_id} />}
         {detail.media_type === "audio" ? (
           <div className="melody-conditioning-action">
             <button

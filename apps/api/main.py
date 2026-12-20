@@ -23,6 +23,7 @@ from apps.api.routes.jobs import router as jobs_router
 from apps.api.routes.metrics import router as metrics_router
 from apps.api.routes.models import router as models_router
 from apps.api.routes.projects import router as projects_router
+from apps.api.routes.publication import router as publication_router
 from apps.api.routes.stories import router as stories_router
 from core.remote import AgentProtocol
 from core.storage.ownership import DataDirectoryOwnership
@@ -267,6 +268,7 @@ def create_app(
     app.include_router(metrics_router)
     app.include_router(catalog_router)
     app.include_router(gallery_router)
+    app.include_router(publication_router)
     app.include_router(feedback_router)
     app.include_router(generate_router)
     app.include_router(bible_router)
