@@ -88,6 +88,7 @@ class ReuseAssetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["variation", "rerun", "melody"] = "rerun"
+    seed_mode: Literal["same"] | None = None
     prompt: str | None = None
     negative_prompt: str | None = None
     model_id: str | None = None
@@ -297,6 +298,28 @@ def _build_reuse_request(
             model_id=selected_model_id,
         )
 
+    if req.seed_mode == "same":
+        if req.action != "rerun" or req.seed is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="seed_mode=same requires rerun without an explicit seed.",
+            )
+        if source_request.seed is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "code": "source_seed_unavailable",
+                    "message": "No saved seed is available for this asset.",
+                },
+            )
+        seed = source_request.seed
+    elif req.seed is not None:
+        seed = req.seed
+    elif req.action == "rerun":
+        seed = secrets.randbits(63)
+    else:
+        seed = source_request.seed
+
     next_params = {
         **dict(source_request.params),
         **dict(req.params),
@@ -320,13 +343,7 @@ def _build_reuse_request(
                 else source_request.negative_prompt
             ),
             "model_id": selected_model_id,
-            "seed": (
-                req.seed
-                if req.seed is not None
-                else secrets.randbits(63)
-                if req.action == "rerun"
-                else source_request.seed
-            ),
+            "seed": seed,
             "output_format": (
                 req.output_format
                 if req.output_format is not None

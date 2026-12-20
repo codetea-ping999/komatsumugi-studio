@@ -31,7 +31,7 @@ import {
   type MediaReadiness,
   type ModelLoadState,
 } from "./lib/mediaReadiness";
-import { getInstallGuide } from "./lib/modelInstallGuide";
+import { getInstallGuide, learnedVideoSetup } from "./lib/modelInstallGuide";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import {
   buildQuickReviewPrompt,
@@ -124,6 +124,7 @@ function toComposerMediaType(mediaType: GalleryMediaType): MediaType {
 
 type AssetReuseOptions = {
   action?: "rerun" | "variation" | "melody";
+  sameSeed?: boolean;
   issueTags?: QuickReviewIssueTag[];
   sourceAsset?: GalleryAssetDetailResponse;
   /**
@@ -984,12 +985,13 @@ function App() {
 
     const sourceMediaType = toComposerMediaType(sourceAsset.media_type);
     const useSourceSnapshot = basis === "source-snapshot";
-    const projectId = useSourceSnapshot
+    const sameSeed = options.sameSeed === true;
+    const projectId = useSourceSnapshot || sameSeed
       ? sourceAsset.project_id
       : selectedProjectId || sourceAsset.project_id || null;
     let requestBody: Record<string, unknown>;
     if (basis === "source-request") {
-      requestBody = { action, project_id: projectId };
+      requestBody = { action, project_id: projectId, ...(sameSeed ? { seed_mode: "same" } : {}) };
     } else {
       const snapshotValues = mergeDraftWithDefaults(
         sourceMediaType,
@@ -1034,14 +1036,14 @@ function App() {
       setActiveJobId(payload.job_id);
       setStatusMessage(
         action === "rerun"
-          ? t("同じ条件での作り直しを受け付けました。")
+          ? sameSeed ? t("同じ設定での再試行を受け付けました。") : t("別テイクの生成を受け付けました。")
           : action === "melody"
             ? t("メロディ参照での生成を受け付けました。")
             : t("別案の生成を受け付けました。"),
       );
       setAssetMessage(
         action === "rerun"
-          ? t("選んだ成果物と同じ条件で作り直します。")
+          ? sameSeed ? t("保存されたシードと設定で再試行します。") : t("新しいシードで別テイクを作ります。")
           : action === "melody"
             ? t("選んだ成果物をメロディの参照に使います。")
           : t("判定を反映した別案を作ります。"),
@@ -1297,6 +1299,15 @@ function App() {
                       <h2>{t("{media}を作る", { media: t(mediaKindLabels[mediaType]) })}</h2>
                     </div>
                   </div>
+                  {mediaType === "video" && activeModels.some(
+                    (model) => model.id === learnedVideoSetup.id && !model.isAvailable,
+                  ) ? (
+                    <div className="preset-row">
+                      <button type="button" className="secondary-button" onClick={() => setView("setup")}>
+                        {t("ローカルAI動画を準備")}
+                      </button>
+                    </div>
+                  ) : null}
                   <PromptForm
                     key={`${mediaType}:${composerRevision}`}
                     formId="studio-prompt-form"
@@ -1351,17 +1362,17 @@ function App() {
                   onOpenQuickReview={() => setErrorMessage(null)}
                   onQuickReview={handleQuickReview}
                   onReuse={() => {
-                    // Edits made after "Load into composer" go out as a variation;
-                    // otherwise the asset's own saved request reruns with a new seed.
-                    const loadedIntoComposer =
-                      composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
-                      selectedAssetDetail.asset_id;
-                    void handleAssetReuse(
-                      loadedIntoComposer
-                        ? { basis: "composer" }
-                        : { action: "rerun", basis: "source-request" },
-                    );
+                    void handleAssetReuse({ action: "rerun", basis: "source-request", sameSeed: true });
                   }}
+                  onNewTake={() => {
+                    void handleAssetReuse({ action: "rerun", basis: "source-request" });
+                  }}
+                  onEditedTake={
+                    composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
+                    selectedAssetDetail.asset_id
+                      ? () => { void handleAssetReuse({ basis: "composer" }); }
+                      : undefined
+                  }
                   canConditionMelody={canConditionMelody}
                   melodyConditioningMessage={melodyConditioningMessage}
                   onConditionMelody={() => {
@@ -1456,17 +1467,17 @@ function App() {
                   onOpenQuickReview={() => setErrorMessage(null)}
                   onQuickReview={handleQuickReview}
                   onReuse={() => {
-                    // Edits made after "Load into composer" go out as a variation;
-                    // otherwise the asset's own saved request reruns with a new seed.
-                    const loadedIntoComposer =
-                      composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
-                      selectedAssetDetail.asset_id;
-                    void handleAssetReuse(
-                      loadedIntoComposer
-                        ? { basis: "composer" }
-                        : { action: "rerun", basis: "source-request" },
-                    );
+                    void handleAssetReuse({ action: "rerun", basis: "source-request", sameSeed: true });
                   }}
+                  onNewTake={() => {
+                    void handleAssetReuse({ action: "rerun", basis: "source-request" });
+                  }}
+                  onEditedTake={
+                    composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
+                    selectedAssetDetail.asset_id
+                      ? () => { void handleAssetReuse({ basis: "composer" }); }
+                      : undefined
+                  }
                   canConditionMelody={canConditionMelody}
                   melodyConditioningMessage={melodyConditioningMessage}
                   onConditionMelody={() => {
@@ -1559,6 +1570,23 @@ function App() {
               galleryStats={galleryStats}
               onRetry={() => {
                 void handleReadinessRetry();
+              }}
+              apiReachable={apiReachable}
+              onUseVideoModel={() => {
+                const model = modelOptionsByMedia.video.find(
+                  (option) => option.id === learnedVideoSetup.id && option.isAvailable,
+                );
+                if (!model || readinessByMedia.video !== "ready" || !apiReachable) {
+                  return;
+                }
+                const params = model.defaultParams;
+                loadDraftIntoComposer("video", {
+                  modelId: model.id,
+                  outputFormat: typeof params.output_format === "string" ? params.output_format : "mp4",
+                  width: typeof params.width === "number" ? params.width : 720,
+                  height: typeof params.height === "number" ? params.height : 480,
+                });
+                setView("create");
               }}
               isRetrying={Object.values(modelLoadState).includes("loading")}
             />
