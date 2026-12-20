@@ -322,7 +322,9 @@ describe("Gallery Reuse and rerun", () => {
         .toMatchObject({ asset_id: asset.asset_id, issue_tags: ["color_lighting"] });
     });
     const prompt = await screen.findByRole("textbox", { name: "プロンプト" });
-    expect((prompt as HTMLTextAreaElement).value).toContain("Improve the color and lighting.");
+    await waitFor(() => {
+      expect((prompt as HTMLTextAreaElement).value).toContain("Improve the color and lighting.");
+    });
     expect(findReuseRequest(requests, asset)).toBeUndefined();
     expect(requests.some(request => request.method === "POST" && request.path.startsWith("/generate")))
       .toBe(false);
