@@ -598,4 +598,84 @@ describe("Project scope of the gallery", () => {
     expect(await screen.findByRole("heading", { name: "判定・再利用・書き出し" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "同じ設定でもう一度" })).toBeNull();
   });
+
+  it("shows an exported story MP4 in the library without a manual reload", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.location.hash = "#/story";
+    const asset = makeVideoAsset();
+    stubStudioApi(asset);
+    const studioFetch = globalThis.fetch as unknown as (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => Promise<Response>;
+    const json = (value: unknown) =>
+      new Response(JSON.stringify(value), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    const summary = { id: "story_1", title: "雪の港", project_id: null, format: "short-video" };
+    const detail = {
+      story: {
+        ...summary,
+        logline: "小舟が星を拾う。",
+        premise: "雪の港の小舟。",
+        language: "ja",
+        structure: "three-act",
+        characters: [],
+        beats: [],
+        scenes: [
+          {
+            id: "scene_01",
+            order: 0,
+            heading: "雪の港",
+            summary: "",
+            narration: "",
+            dialogue: [],
+            image_prompt: "",
+            image_negative: "",
+            bgm_mood: "",
+            duration_seconds: 4,
+            camera: "static",
+            bible_refs: [],
+            asset_ids: { visual: "asset_visual" },
+            job_ids: [],
+          },
+        ],
+        chapters: [],
+        metadata: {},
+        source_job_ids: [],
+      },
+      missing_assets: [],
+    };
+    let exported = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const { pathname } = new URL(String(input), "http://studio.test");
+        if (pathname === "/stories") return json({ items: [summary], formats: ["short-video"] });
+        if (pathname === "/stories/story_1") return json(detail);
+        if (pathname === "/stories/story_1/assemble") return json({ job_id: "job_export", status: "queued" });
+        if (pathname === "/jobs/job_export") {
+          exported = true;
+          return json({ id: "job_export", status: "succeeded", media_type: "video" });
+        }
+        // The library is empty until the export has finished.
+        if (pathname === "/gallery" && !exported) return json([]);
+        return studioFetch(input, init);
+      }),
+    );
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.selectOptions(await screen.findByRole("combobox", { name: "編集中のストーリー" }), "story_1");
+    const exportButton = await screen.findByRole("button", { name: "動画を書き出す" });
+    await waitFor(() => expect((exportButton as HTMLButtonElement).disabled).toBe(false));
+    await user.click(exportButton);
+    await screen.findByText("動画を書き出しました。ギャラリーで確認できます。");
+
+    window.location.hash = "#/library";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("button", { name: "同じ条件で作り直す" })).toBeTruthy();
+  });
 });
