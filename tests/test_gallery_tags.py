@@ -4,7 +4,7 @@ from apps.api.main import create_app
 from bootstrap import create_application_services
 
 
-def test_gallery_tags_are_persistent_and_filtered_before_paging(tmp_path):
+def test_gallery_tags_are_persistent_and_filtered_before_paging(tmp_path, monkeypatch):
     services = create_application_services(
         db_path=tmp_path / "jobs.db", output_dir=tmp_path / "outputs"
     )
@@ -55,10 +55,26 @@ def test_gallery_tags_are_persistent_and_filtered_before_paging(tmp_path):
     })
     assert bulk.status_code == 200
     assert bulk.json()["updated_count"] == 2
-    preview = client.post("/gallery/tags/rename", json={
-        "old_tag": "旅行", "new_tag": "旅", "dry_run": True,
-    })
+    list_calls = 0
+    original_list_all = services.asset_repository.list_all
+
+    def counted_list_all(**kwargs):
+        nonlocal list_calls
+        list_calls += 1
+        return original_list_all(**kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(services.asset_repository, "list_all", counted_list_all)
+        preview = client.post("/gallery/tags/rename", json={
+            "old_tag": "旅行", "new_tag": "旅", "dry_run": True,
+        })
+    assert list_calls == 1
     assert preview.json()["affected_count"] == 2
+    assert preview.json()["updated_count"] == 0
+    unchanged = client.post("/gallery/tags/rename", json={
+        "old_tag": "旅行", "new_tag": "旅行", "dry_run": True,
+    })
+    assert unchanged.json()["affected_count"] == 0
     assert client.get(url).json()["tags"] == ["旅行"]
     actual = client.post("/gallery/tags/rename", json={"old_tag": "旅行", "new_tag": "旅"})
     assert actual.json()["updated_count"] == 2
