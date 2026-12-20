@@ -28,7 +28,8 @@
     Where to provision the runtime. Default: %LOCALAPPDATA%\CreativeAIStudio\runtime
 
 .PARAMETER Version
-    Release version to download when -Source is omitted. Default: the latest release.
+    Release version to download when -Source is omitted. Defaults to the bundled
+    VERSION when present, or the latest release for the standalone script.
 
 .PARAMETER SkipDependencies
     Create the venv but skip `pip install -r requirements.txt` (useful for a quick
@@ -327,6 +328,17 @@ $Target = (Resolve-Path $Target).Path
 # -Version asks for a specific release, so it must re-provision even over an
 # existing runtime; otherwise an upgrade or rollback would silently no-op.
 if ((Test-StudioRoot $Target) -and (-not $Source) -and (-not $Version)) {
+    if ($BundledVersion) {
+        $installedVersionFile = Join-Path $Target 'VERSION'
+        $installedVersion = try {
+            ([string](Get-Content -Raw -LiteralPath $installedVersionFile -ErrorAction Stop)).Trim()
+        } catch { '' }
+        if ($installedVersion -cne $BundledVersion) {
+            $found = if ($installedVersion) { $installedVersion } else { '不明' }
+            Stop-WithGuidance "既存ランタイムの版 ($found) が同梱版 ($BundledVersion) と一致しません。" `
+                "既存のランタイムは変更していません。作品と設定のバックアップを取り、-Source または -Version を明示してセットアップしてください。"
+        }
+    }
     Write-Step "既存のランタイムを再利用します (再取得するには -Source か -Version を指定)"
 } else {
     if ($Source) {
