@@ -211,6 +211,10 @@ function App() {
     batchId: galleryBatchFilter,
   });
   const refreshSeqRef = useRef(0);
+  // Bumped when the story panel saves an asset. Refreshing from an effect rather
+  // than from the panel's callback keeps the reload on the media type that is
+  // selected when the job finishes, not the one selected when it was started.
+  const [savedAssetRevision, setSavedAssetRevision] = useState(0);
   useLayoutEffect(() => {
     galleryFiltersRef.current = {
       projectId: selectedProjectId,
@@ -482,7 +486,7 @@ function App() {
       return;
     }
     void refreshStudio(mediaType);
-  }, [apiReachable, selectedProjectId, gallerySearch, galleryBatchFilter]);
+  }, [apiReachable, selectedProjectId, gallerySearch, galleryBatchFilter, savedAssetRevision]);
 
   useEffect(() => {
     setProjectStatusDraft(selectedProject?.status ?? "active");
@@ -1562,6 +1566,10 @@ function App() {
               modelId=""
               projectId={selectedProjectId}
               awaitJob={awaitJobCompletion}
+              onAssetSaved={() => {
+                setSavedAssetRevision((revision) => revision + 1);
+                void loadProjects();
+              }}
               // Empty ids let the API pick each media type's default model, so a
               // scene can be filled without first choosing models by hand.
               sceneModelIds={{ visual: "", narration: "", music: "" }}

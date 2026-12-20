@@ -39,6 +39,8 @@ export type StoryPanelProps = {
   projectId?: string;
   /** Poll a job until it is terminal; returns the final status. */
   awaitJob: (jobId: string) => Promise<string>;
+  /** A scene clip or the exported MP4 was saved, so the library list is stale. */
+  onAssetSaved?: () => void;
   /** Load one scene's visual brief into the image composer. */
   onGenerateSceneImage?: (scene: StoryScene) => void;
   /** Load one scene's narration into the audio composer. */
@@ -347,6 +349,7 @@ export function StoryPanel({
   modelId,
   projectId,
   awaitJob,
+  onAssetSaved,
   onGenerateSceneImage,
   onGenerateSceneNarration,
   sceneModelIds,
@@ -498,6 +501,9 @@ export function StoryPanel({
         ...(mediaType ? { media_type: mediaType } : {}),
       });
       const status = await awaitJob(jobId);
+      if (status === "succeeded") {
+        onAssetSaved?.();
+      }
       // The server binds the finished asset to the scene, so the panel only has
       // to re-read the story to see it.
       setDetail(await getStory(story.id));
@@ -524,6 +530,9 @@ export function StoryPanel({
     try {
       const { job_id: jobId } = await assembleStory(story.id);
       const status = await awaitJob(jobId);
+      if (status === "succeeded") {
+        onAssetSaved?.();
+      }
       setNotice(
         status === "succeeded"
           ? t("動画を書き出しました。ギャラリーで確認できます。")
