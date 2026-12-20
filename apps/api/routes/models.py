@@ -32,6 +32,7 @@ class ModelSummary(BaseModel):
     runtime_status: str = Field(min_length=1)
     availability_message: str = ""
     supports_negative_prompt: bool = True
+    supports_image_edit: bool = False
 
 
 class ModelsResponse(BaseModel):
@@ -40,6 +41,26 @@ class ModelsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     models: list[ModelSummary] = Field(default_factory=list)
+
+
+def supports_image_edit(manifest: ModelManifest) -> bool:
+    """Only advertise the local, actually implemented img2img route."""
+    capability = manifest.reference_capability
+    return (
+        manifest.enabled
+        and manifest.media_type == "image"
+        and manifest.task_type == "text-to-image"
+        and manifest.provider == "local"
+        and manifest.runtime == "diffusers"
+        and manifest.loader == "diffusers_image_loader"
+        and resolve_image_pipeline_family(manifest.pipeline_class).img2img_pipeline_class is not None
+        and capability is not None
+        and "img2img" in capability.supported_modes
+        and bool(capability.supported_roles)
+        and "none" in capability.supported_preprocessing
+        and capability.max_strength > 0
+        and capability.max_references_per_role >= 1
+    )
 
 
 def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
@@ -56,6 +77,7 @@ def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
         is_default=manifest.is_default,
         is_available=readiness.is_ready,
         runtime_status=readiness.status,
+        supports_image_edit=supports_image_edit(manifest),
         availability_message=readiness.message,
         supports_negative_prompt=(
             resolve_image_pipeline_family(manifest.pipeline_class).supports_negative_prompt

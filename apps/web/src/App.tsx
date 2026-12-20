@@ -18,6 +18,7 @@ import { AssemblyTimelinePanel } from "./components/AssemblyTimelinePanel";
 import { CastOverlay, type CastCue } from "./components/CastOverlay";
 import { RankBadge } from "./components/RankBadge";
 import { AssetDetailPanel, type FeedbackFormValues } from "./components/AssetDetailPanel";
+import { ImageEditPanel } from "./components/ImageEditPanel";
 import { GalleryPanel } from "./components/GalleryPanel";
 import { LatestJobPanel } from "./components/LatestJobPanel";
 import { MatrixPanel } from "./components/MatrixPanel";
@@ -1444,6 +1445,17 @@ function App() {
                 </div>
                 {assetMessage ? <p className="section-footnote">{assetMessage}</p> : null}
               </div>
+              {mediaType === "image" ? (
+                <ImageEditPanel
+                  source={selectedAssetDetail?.media_type === "image" ? selectedAssetDetail : null}
+                  projectId={selectedProjectId || null}
+                  models={modelOptionsByMedia.image}
+                  disabled={isSubmitting || isAssetBusy}
+                  onCompleted={(jobId) => {
+                    void refreshStudio("image", { preferredJobId: jobId });
+                  }}
+                />
+              ) : null}
               {selectedAssetDetail ? (
                 <AssetDetailPanel
                   key={selectedAssetDetail.asset_id}

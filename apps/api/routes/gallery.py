@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
 from apps.api.export_paths import resolve_export_dir, sanitize_export_name
+from apps.api.routes.image_edit import IMAGE_EDIT_SOURCE_KIND
 from bootstrap import ApplicationServices
 from core.assets import Asset
 from core.audio_conditioning import inspect_wav_reference
@@ -429,6 +430,7 @@ def list_gallery(
                 media_type=media_type,
                 project_id=project_id,
                 query_text=q,
+                exclude_kind=IMAGE_EDIT_SOURCE_KIND,
             )
             if item.job_id in batch_job_ids
         ][:limit]
@@ -438,6 +440,7 @@ def list_gallery(
             project_id=project_id,
             query_text=q,
             limit=limit,
+            exclude_kind=IMAGE_EDIT_SOURCE_KIND,
         )
     return [
         _serialize_gallery_item(item, services, batch_lookup=batch_lookup) for item in items
@@ -467,7 +470,7 @@ def get_gallery_item_by_job(
 def get_gallery_stats(
     services: ApplicationServices = Depends(get_services),
 ) -> GalleryStatsResponse:
-    items = services.asset_repository.list_all()
+    items = services.asset_repository.list_all(exclude_kind=IMAGE_EDIT_SOURCE_KIND)
 
     total_by_media_type: dict[str, int] = {}
     total_by_project: dict[str, int] = {}

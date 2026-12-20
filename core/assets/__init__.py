@@ -195,12 +195,15 @@ class AssetRepository:
         project_id: str | None = None,
         query_text: str | None = None,
         limit: int | None = None,
+        exclude_kind: str | None = None,
     ) -> list[Asset]:
         normalized_query = query_text.strip().lower() if query_text else None
         assets: list[Asset] = []
         for asset_path in sorted(self.asset_dir.glob("*.json")):
             asset = self._try_load_asset(asset_path)
             if asset is None:
+                continue
+            if exclude_kind is not None and asset.kind == exclude_kind:
                 continue
             if media_type and asset.media_type != media_type:
                 continue

@@ -11,6 +11,7 @@ export type ModelOption = {
   availabilityMessage: string;
   /** False when the model's pipeline (e.g. FLUX) cannot apply a negative prompt. */
   supportsNegativePrompt?: boolean;
+  supportsImageEdit?: boolean;
 };
 
 export type LoraOption = {

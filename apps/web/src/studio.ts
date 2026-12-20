@@ -56,6 +56,7 @@ export type ModelSummary = {
   runtime_status?: string;
   availability_message?: string;
   supports_negative_prompt?: boolean;
+  supports_image_edit?: boolean;
 };
 
 export type ModelsResponse = {
@@ -343,6 +344,7 @@ export function normalizeModelOption(item: ModelSummary): ModelOption {
     runtimeStatus: item.runtime_status ?? (item.is_available ? "ready" : "missing_files"),
     availabilityMessage: item.availability_message ?? "",
     supportsNegativePrompt: item.supports_negative_prompt ?? true,
+    supportsImageEdit: item.supports_image_edit ?? false,
   };
 }
 
