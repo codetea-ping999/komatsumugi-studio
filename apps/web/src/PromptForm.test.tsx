@@ -547,13 +547,22 @@ describe("PromptForm", () => {
             runtimeStatus: "missing_files",
             availabilityMessage: "CogVideoX model_index.json is missing.",
           },
+          {
+            ...storyboardModel,
+            id: "bad-config-video",
+            displayName: "Invalid sample model",
+            isAvailable: false,
+            isDefault: false,
+            runtimeStatus: "invalid_configuration",
+          },
         ]}
         initialValues={{ modelId: "storyboard-video", outputFormat: "gif" }}
       />,
     );
 
     const note = screen.getByRole("status").textContent ?? "";
-    expect(note).toContain("未配置: CogVideoX-2B");
+    expect(note).toContain("CogVideoX-2B: 必要なファイルを確認できません");
+    expect(note).toContain("Invalid sample model: 設定を確認してください");
     expect(note).toContain("「準備」画面");
     expect(
       (screen.getByRole("option", { name: /CogVideoX-2B/ }) as HTMLOptionElement)
