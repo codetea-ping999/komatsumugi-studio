@@ -11,8 +11,8 @@ v1.1.0 は Studio の画面を用途ごとに分け直したリリースです�
 
 この節は `VERSION` の `1.1.0-rc.3`（tag `v1.1.0-rc.3`）までの変更です。`v1.1.0-rc.1`（Draft の
 pre-release）の後に入った変更（テーマ、創作レベル、画像プリセット、FLUX.1-dev、3D、
-CogVideoX の MPS 対応など）と、`v1.1.0-rc.2` の実機確認を受けた修正・3D ビューアも
-この節にまとめました。v1.1.0 はまだ公開していません。
+CogVideoX の MPS 対応など）と、`v1.1.0-rc.2` の実機確認を受けた修正・3D ビューア・Desktop Shell の
+バックエンド自動起動と Windows インストーラーもこの節にまとめました。v1.1.0 はまだ公開していません。
 rc.3 より後の変更は [Unreleased] に書きます。
 
 ### Added
@@ -41,6 +41,14 @@ rc.3 より後の変更は [Unreleased] に書きます。
 - ライブラリの 3D 成果物を、画面上で回して拡大・縮小できるようにしました（「回して見る」）。
   同じ場所から手元の GLB ファイルも開けます。ファイルはブラウザー内で読むだけで、送信しません。
   Draco・meshopt で圧縮した GLB も読めます（デコーダはアプリに同梱し、外部から取得しません）。
+- Desktop Shell（`apps/desktop`）が、起動時にバックエンドが動いていなければ自動で起動し、
+  アプリの終了時に止めるようになりました。対象は loopback のアドレスだけで、Python を起動してよいのは
+  `backend_supervisor.rs` の 1 か所に限ります（`check_no_backend_spawn.py` で検査）（#507）。
+- Windows 向けにデスクトップアプリのインストーラー（NSIS、ユーザー単位、日本語・英語）と、
+  初回にバックエンド（venv と依存）を `%LOCALAPPDATA%\CreativeAIStudio\runtime` に用意する
+  `bootstrap.ps1` を追加しました。設計は `docs/release/installer.md` にあります（#512）。
+  Desktop Shell とインストーラーはこれまでどおりリリース成果物（tar.gz）には含めず、
+  Release ワークフローでも作りません。macOS・Linux の導入手順は未対応です。
 
 ### Changed
 
