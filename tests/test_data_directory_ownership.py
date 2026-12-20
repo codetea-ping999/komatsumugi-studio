@@ -10,6 +10,10 @@ from threading import Event
 
 import pytest
 
+needs_symlink = pytest.mark.skipif(
+    sys.platform == "win32", reason="needs symlink privilege (os.symlink)"
+)
+
 
 LOCK_SCRIPT = """
 import sys
@@ -275,6 +279,7 @@ def test_shutdown_timeout_retains_ownership_until_worker_exits(tmp_path, monkeyp
     contender.release()
 
 
+@needs_symlink
 def test_directory_alias_cannot_bypass_ownership(tmp_path):
     from core.storage.ownership import DataDirectoryInUseError, DataDirectoryOwnership
 

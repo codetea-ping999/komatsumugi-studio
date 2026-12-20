@@ -24,8 +24,8 @@ function renderPanel(
 ) {
   return render(
     <SetupPanel
-      modelsByMedia={{ image: [model], audio: [], video: [] }}
-      readinessByMedia={{ image: "missing", audio: "missing", video: "missing" }}
+      modelsByMedia={{ image: [model], audio: [], video: [], "3d": [] }}
+      readinessByMedia={{ image: "missing", audio: "missing", video: "missing", "3d": "missing" }}
       metrics={null}
       galleryStats={null}
       onRetry={() => {}}

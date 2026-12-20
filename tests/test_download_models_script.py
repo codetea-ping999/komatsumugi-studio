@@ -12,6 +12,12 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+import pytest
+
+needs_posix_venv = pytest.mark.skipif(
+    sys.platform == "win32", reason="needs POSIX venv layout (venv/bin) and shebang-executable CLI"
+)
+
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "download_models.py"
 SPEC = importlib.util.spec_from_file_location("download_models", SCRIPT_PATH)
@@ -321,6 +327,7 @@ class VerifyTests(unittest.TestCase):
 
 
 class CliDiscoveryTests(unittest.TestCase):
+    @needs_posix_venv
     def test_the_venv_cli_wins_over_path(self) -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -337,6 +344,7 @@ class CliDiscoveryTests(unittest.TestCase):
         self.assertEqual(Path(found.path), venv_cli)
         self.assertFalse(found.legacy)
 
+    @needs_posix_venv
     def test_a_legacy_venv_cli_is_recognised(self) -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory)

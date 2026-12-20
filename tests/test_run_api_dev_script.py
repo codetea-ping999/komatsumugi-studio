@@ -7,6 +7,14 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+import sys
+
+import pytest
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="needs /bin/bash and shebang-executable shims to run scripts/run_api_dev.sh",
+)
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]

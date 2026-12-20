@@ -8,6 +8,14 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 import unittest
+import sys
+
+import pytest
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="needs /bin/bash and shebang-executable shims to run scripts/start_studio.sh",
+)
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]

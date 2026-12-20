@@ -1,4 +1,4 @@
-export type MediaType = "image" | "audio" | "video";
+export type MediaType = "image" | "audio" | "video" | "3d";
 
 export type ModelOption = {
   id: string;
@@ -50,6 +50,8 @@ export type PromptFormState = {
   topP: string;
   cameraMotion: string;
   visualStyle: string;
+  meshShape: string;
+  meshDetail: string;
 };
 
 export type PromptFormSubmitValues = {
@@ -81,6 +83,8 @@ export type PromptFormSubmitValues = {
   topP: number;
   cameraMotion: string;
   visualStyle: string;
+  meshShape: string;
+  meshDetail: string;
 };
 
 export type LocalModelInstallOptions = {

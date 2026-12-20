@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -83,8 +83,8 @@ function stubStudioApi(asset: GalleryAssetDetailResponse): RecordedRequest[] {
         return json({ status: "ok" });
       }
       if (url.pathname === "/models") {
-        // Only the weight-free storyboard runtime is installed, as on a fresh
-        // checkout: image and audio have nothing usable.
+        // Only the weight-free storyboard and procedural mesh runtimes are
+        // installed, as on a fresh checkout: image and audio have nothing usable.
         const mediaType = url.searchParams.get("media_type");
         return json({
           models:
@@ -116,7 +116,21 @@ function stubStudioApi(asset: GalleryAssetDetailResponse): RecordedRequest[] {
                       availability_message: "Diffusers model files are missing",
                     },
                   ]
-                : [],
+                : mediaType === "3d"
+                  ? [
+                      {
+                        id: "procedural-mesh",
+                        display_name: "Procedural Mesh (no weights)",
+                        media_type: "3d",
+                        default_params: { shape: "auto", detail: "medium", output_format: "glb" },
+                        tags: ["3d", "procedural"],
+                        is_default: true,
+                        is_available: true,
+                        runtime_status: "ready",
+                        availability_message: "",
+                      },
+                    ]
+                  : [],
         });
       }
       if (url.pathname === "/catalog/loras") {
@@ -396,6 +410,7 @@ describe("Model readiness", () => {
     await waitFor(() => {
       expect(within(section).getByText("Storyboard Video")).toBeTruthy();
     });
+    expect(within(section).getByText("Procedural Mesh (no weights)")).toBeTruthy();
     expect(within(section).getAllByText(/準備が必要/).length).toBe(2);
     expect(within(section).getByText("未配置のモデル 1 件と配置先")).toBeTruthy();
   });
@@ -418,5 +433,111 @@ describe("Library screen", () => {
     expect(await screen.findByRole("heading", { name: "判定・再利用・書き出し" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "同じ条件で作り直す" })).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "プロンプト" })).toBeNull();
+  });
+});
+
+describe("Project scope of the gallery", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    window.location.hash = "";
+    window.localStorage.clear();
+  });
+
+  it("does not show the previous project's assets in a project created while they load", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.location.hash = "#/setup";
+    const asset = makeVideoAsset();
+    const projectA = {
+      id: "project_a",
+      name: "実機確認A",
+      description: "",
+      status: "active",
+      tags: [],
+      pinned_asset_ids: [],
+      asset_count: 1,
+      job_count: 1,
+      cover_asset_path: null,
+    };
+    const projectC = { ...projectA, id: "project_c", name: "実機確認C空", asset_count: 0, job_count: 0 };
+    const requests = stubStudioApi({ ...asset, project_id: projectA.id });
+    const studioFetch = globalThis.fetch as unknown as (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => Promise<Response>;
+
+    // Project A's gallery answers only when the test lets it, after project C
+    // already exists: the order the Mac check (v1.1.0-rc.2) ran into.
+    let projectAServed = false;
+    let releaseProjectA: () => void = () => undefined;
+    const projectAGate = new Promise<void>((resolve) => {
+      releaseProjectA = resolve;
+    });
+    const json = (value: unknown) =>
+      new Response(JSON.stringify(value), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://studio.test");
+        const method = init?.method ?? "GET";
+        if (url.pathname === "/projects") {
+          if (method === "POST") {
+            requests.push({ method, path: url.pathname, body: null });
+            return json(projectC);
+          }
+          return json([projectA]);
+        }
+        if (url.pathname === "/gallery") {
+          const projectId = url.searchParams.get("project_id");
+          requests.push({ method, path: `/gallery?project_id=${projectId ?? ""}`, body: null });
+          if (projectId === projectA.id) {
+            await projectAGate;
+            const response = await studioFetch(input, init);
+            projectAServed = true;
+            return response;
+          }
+          return json([]);
+        }
+        return studioFetch(input, init);
+      }),
+    );
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    const projectSelect = await screen.findByRole("combobox", { name: "保存先" });
+    await screen.findByRole("option", { name: "実機確認A（1 件）" });
+    await user.selectOptions(projectSelect, projectA.id);
+    await waitFor(() =>
+      expect(requests.some((request) => request.path === "/gallery?project_id=project_a")).toBe(true),
+    );
+
+    await user.click(screen.getByText("新しいプロジェクト"));
+    await user.type(screen.getByRole("textbox", { name: "プロジェクト名" }), projectC.name);
+    await user.click(screen.getByRole("button", { name: "作成して保存先にする" }));
+    await waitFor(() =>
+      expect(requests.some((request) => request.path === "/gallery?project_id=project_c")).toBe(true),
+    );
+    // The project is selected inside a transition, so the select catches up
+    // after the request for its gallery has already gone out.
+    await waitFor(() => expect((projectSelect as HTMLSelectElement).value).toBe(projectC.id));
+
+    // Project A's gallery now arrives late; it must not land on project C.
+    // The gate above fixes the order (C answered, then A); waiting for the
+    // late reply to be served and the event loop to drain only lets A's
+    // result reach the app before the assertion.
+    releaseProjectA();
+    await waitFor(() => expect(projectAServed).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+
+    window.location.hash = "#/library";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { name: "判定・再利用・書き出し" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "同じ条件で作り直す" })).toBeNull();
   });
 });

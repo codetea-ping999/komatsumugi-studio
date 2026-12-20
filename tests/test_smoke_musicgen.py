@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 import wave
 
+import pytest
+
 from core.model_readiness import ModelReadiness, STATUS_MISSING_FILES, STATUS_READY
 from core.schemas import GenerationResult
 from scripts import smoke_musicgen
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="needs resource.getrusage (Unix-only peak RSS)"
+)
 
 
 class _FakeModelService:
