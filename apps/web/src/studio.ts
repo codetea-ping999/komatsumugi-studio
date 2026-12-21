@@ -10,6 +10,7 @@ export type JobStatus =
   | "preparing"
   | "running"
   | "postprocessing"
+  | "cancel_requested"
   | "succeeded"
   | "failed"
   | "cancelled";
@@ -78,6 +79,7 @@ export type LoraCatalogResponse = {
 export type GalleryMediaType = MediaType | "text";
 
 export type GalleryItemResponse = {
+  tags?: string[];
   asset_id: string;
   job_id: string;
   project_id: string | null;

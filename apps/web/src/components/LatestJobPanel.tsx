@@ -63,6 +63,8 @@ export function LatestJobPanel({
     }
   }
 
+  const cancellationPending = isCancelling || latestJob?.status === "cancel_requested";
+
   return (
     <section className="section-card section-card--monitor">
       <div className="section-card__header">
@@ -75,7 +77,7 @@ export function LatestJobPanel({
         <div className="monitor-stack">
           <div className="gallery-item__topline">
             <span className={`status-chip status-chip--${latestJob.status}`} role="status">
-              {jobStatusLabel(latestJob.status)}
+              {t(jobStatusLabel(latestJob.status))}
             </span>
             <span className="history-score">{formatPercent(latestJob.progress * 100)}</span>
           </div>
@@ -118,10 +120,10 @@ export function LatestJobPanel({
               onClick={() => {
                 void handleCancel();
               }}
-              disabled={isCancelling}
-              aria-busy={isCancelling}
+              disabled={cancellationPending}
+              aria-busy={cancellationPending}
             >
-              {isCancelling ? t("中断しています...") : t("中断する")}
+              {cancellationPending ? t("中断しています...") : t("中断する")}
             </button>
           ) : null}
           <StagePreview
