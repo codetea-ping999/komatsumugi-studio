@@ -8,8 +8,14 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+from threading import RLock
 from typing import Any
 
+from core.auto_tags import (
+    AUTO_TAG_RULES_FILENAME,
+    load_auto_tag_rules,
+    plan_auto_tags,
+)
 from core.jobs import JobRecord
 from core.storage.json_files import ensure_utc, utc_now, write_json_atomic
 
@@ -73,6 +79,13 @@ class AssetRepository:
     def __init__(self, asset_dir: str | Path = "data/assets") -> None:
         self.asset_dir = Path(asset_dir)
         self.asset_dir.mkdir(parents=True, exist_ok=True)
+        # Serializes in-process metadata writes and protects the multi-file
+        # tag operations below from interleaving with each other.
+        self._write_lock = RLock()
+
+    @property
+    def auto_tag_rules_path(self) -> Path:
+        return self.asset_dir.parent / AUTO_TAG_RULES_FILENAME
 
     def sync_job(self, job: JobRecord) -> list[Asset]:
         """Create or update asset records for a succeeded job."""
@@ -152,6 +165,15 @@ class AssetRepository:
                 created_at=existing.created_at if existing is not None else job.created_at,
                 updated_at=existing.updated_at if existing is not None else _now(),
             )
+            if existing is None:
+                # Auto-tag rules apply add-only when a new asset is first
+                # synced. Existing assets are updated only through the explicit
+                # /gallery/auto-tags/apply operation.
+                rules = load_auto_tag_rules(self.auto_tag_rules_path)
+                if rules:
+                    new_tags, new_metadata, _added = plan_auto_tags(asset, rules)
+                    asset.tags = new_tags
+                    asset.metadata = new_metadata
             if existing is not None and self._asset_state(existing) == self._asset_state(asset):
                 assets.append(existing)
                 continue
@@ -210,6 +232,7 @@ class AssetRepository:
                 haystack = " ".join(
                     [
                         asset.title,
+                        *asset.tags,
                         asset.prompt,
                         asset.model_id,
                         asset.path,
@@ -401,8 +424,57 @@ class AssetRepository:
             return None
 
     def _save_asset(self, asset: Asset) -> None:
-        asset_path = self.asset_dir / f"{asset.id}.json"
-        write_json_atomic(asset_path, asset.to_dict())
+        with self._write_lock:
+            asset_path = self.asset_dir / f"{asset.id}.json"
+            write_json_atomic(asset_path, asset.to_dict())
+
+    def apply_tag_edits(
+        self,
+        updates: dict[str, tuple[list[str], dict[str, Any] | None]],
+    ) -> list[Asset]:
+        """Apply tag (and optional metadata) changes to several assets.
+
+        All target assets are loaded and snapshotted before anything is
+        written. Each file is replaced atomically with ``write_json_atomic``;
+        if a later write fails, every file already written in this call is
+        restored from its pre-call snapshot before the exception propagates.
+        The in-process write lock keeps these operations from interleaving
+        with each other. Cross-process writers are outside this lock (the
+        local server and desktop shell share one process owner by design).
+        """
+
+        with self._write_lock:
+            snapshots: dict[str, dict[str, Any]] = {}
+            changed: list[Asset] = []
+            for asset_id, (tags, metadata) in updates.items():
+                path = self.asset_dir / f"{asset_id}.json"
+                asset = self._try_load_asset(path)
+                if asset is None:
+                    raise KeyError(asset_id)
+                next_metadata = None if metadata is None else dict(metadata)
+                if asset.tags == list(tags) and (
+                    next_metadata is None or asset.metadata == next_metadata
+                ):
+                    continue
+                snapshots[asset_id] = asset.to_dict()
+                asset.tags = list(tags)
+                if next_metadata is not None:
+                    asset.metadata = next_metadata
+                asset.updated_at = _now()
+                changed.append(asset)
+            written: list[str] = []
+            try:
+                for asset in changed:
+                    self._save_asset(asset)
+                    written.append(asset.id)
+            except Exception:
+                for asset_id in written:
+                    write_json_atomic(
+                        self.asset_dir / f"{asset_id}.json",
+                        snapshots[asset_id],
+                    )
+                raise
+            return changed
 
     def _asset_state(self, asset: Asset) -> dict[str, Any]:
         return {
