@@ -33,7 +33,7 @@ type AssetDetailPanelProps = {
   isFeedbackBusy: boolean;
   onOpenQuickReview: () => void;
   onQuickReview: (
-    kind: "accept" | "revise" | "rerun",
+    kind: "accept" | "revise" | "rerun" | "prepare",
     issueTags: QuickReviewIssueTag[],
   ) => Promise<boolean>;
   onReuse: () => void;
@@ -107,7 +107,7 @@ export function AssetDetailPanel({
   }
 
   async function runQuickReview(
-    kind: "accept" | "revise" | "rerun",
+    kind: "accept" | "revise" | "rerun" | "prepare",
     issueTags: QuickReviewIssueTag[],
   ): Promise<void> {
     const shouldClose = await onQuickReview(kind, issueTags);
@@ -214,6 +214,16 @@ export function AssetDetailPanel({
                 disabled={isFeedbackBusy || isAssetBusy}
               >
                 {t("キャンセル")}
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  void runQuickReview("prepare", quickReviewIssueTags);
+                }}
+                disabled={isFeedbackBusy || isAssetBusy || quickReviewIssueTags.length === 0}
+              >
+                {t("設定とモデルを見直す")}
               </button>
               <button
                 type="button"

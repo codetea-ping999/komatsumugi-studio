@@ -67,6 +67,7 @@ function stubStudioApi(
   asset: GalleryAssetDetailResponse,
   learnedVideoReady?: () => boolean,
   cancelStatus?: () => JobStatus,
+  imageReady = false,
 ): RecordedRequest[] {
   let cancelRequested = false;
   const requests: RecordedRequest[] = [];
@@ -127,9 +128,9 @@ function stubStudioApi(
                       default_params: {},
                       tags: [],
                       is_default: true,
-                      is_available: false,
-                      runtime_status: "missing_files",
-                      availability_message: "Diffusers model files are missing",
+                      is_available: imageReady,
+                      runtime_status: imageReady ? "ready" : "missing_files",
+                      availability_message: imageReady ? "" : "Diffusers model files are missing",
                     },
                   ]
                 : mediaType === "3d"
@@ -321,6 +322,53 @@ describe("Gallery Reuse and rerun", () => {
     expect(posts.map((request) => request.path)).toEqual(["/feedback", `/gallery/${asset.asset_id}/reuse`]);
     expect(posts[0].body).toMatchObject({ asset_id: asset.asset_id, metadata: { decision: "rerun" } });
     expect(posts[1].body).toMatchObject({ action: "rerun", prompt: SOURCE_PROMPT, seed: null });
+  });
+
+  it("saves revision feedback in an editable draft without queuing a job", async () => {
+    const asset = makeVideoAsset();
+    const requests = stubStudioApi(asset);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "動画" }));
+    await user.click(await screen.findByRole("button", { name: "少し直す" }));
+    await user.click(screen.getByRole("checkbox", { name: "色・光" }));
+    await user.click(screen.getByRole("button", { name: "設定とモデルを見直す" }));
+    await waitFor(() => {
+      expect(requests.find(request => request.path === "/feedback" && request.method === "POST")?.body)
+        .toMatchObject({ asset_id: asset.asset_id, issue_tags: ["color_lighting"] });
+    });
+    const prompt = await screen.findByRole("textbox", { name: "プロンプト" });
+    await waitFor(() => {
+      expect((prompt as HTMLTextAreaElement).value).toContain("Improve the color and lighting.");
+    });
+    expect(findReuseRequest(requests, asset)).toBeUndefined();
+    expect(requests.some(request => request.method === "POST" && request.path.startsWith("/generate")))
+      .toBe(false);
+  });
+
+  it("keeps the revision draft when opening the image creation view", async () => {
+    const source = makeVideoAsset();
+    const asset: GalleryAssetDetailResponse = { ...source, media_type: "image", request_snapshot: { ...source.request_snapshot!, media_type: "image", model_id: "sdxl", output_format: "png" } };
+    const requests = stubStudioApi(asset, undefined, undefined, true);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "画像" }));
+    await user.click(await screen.findByRole("button", { name: "少し直す" }));
+    await user.click(screen.getByRole("checkbox", { name: "色・光" }));
+    await user.click(screen.getByRole("button", { name: "設定とモデルを見直す" }));
+    await waitFor(() => {
+      expect(requests.find(request => request.path === "/feedback" && request.method === "POST")?.body)
+        .toMatchObject({ asset_id: asset.asset_id, issue_tags: ["color_lighting"] });
+    });
+    const prompt = await screen.findByRole("textbox", { name: "プロンプト" });
+    await waitFor(() => {
+      expect((prompt as HTMLTextAreaElement).value).toContain("Improve the color and lighting.");
+    });
+    expect(findReuseRequest(requests, asset)).toBeUndefined();
+    expect(requests.some(request => request.method === "POST" && request.path.startsWith("/generate")))
+      .toBe(false);
   });
 
   it("sends composer edits as a variation once the asset was loaded into the composer", async () => {

@@ -365,6 +365,8 @@ export function PromptForm({
     setFormValues((current) => ({
       ...current,
       modelId,
+      // A LoRA for the previous base must not ride along silently.
+      loraPath: mediaType === "image" && modelId !== current.modelId ? "" : current.loraPath,
       outputFormat:
         typeof selectedModel?.defaultParams.output_format === "string"
           ? selectedModel.defaultParams.output_format

@@ -377,6 +377,9 @@ export const en: Record<string, string> = {
   "導入 / 盛り上げ / ドロップ": "Intro / build / drop",
   "小説": "Novel",
   "少し直す": "Revise",
+  "設定とモデルを見直す": "Review settings and model",
+  "指摘を保存しました。モデルと設定を確認してから生成できます。":
+    "Feedback saved. Review the model and settings before generating.",
   "尺 / BGM": "Length / BGM",
   "幅": "Width",
   "平均": "Average",
