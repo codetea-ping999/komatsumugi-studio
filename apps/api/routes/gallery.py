@@ -80,6 +80,8 @@ class GalleryItemResponse(BaseModel):
 class GalleryAssetDetailResponse(GalleryItemResponse):
     """Detailed gallery asset payload with metadata and feedback."""
 
+    seed_decimal: str | None = None
+
     quality_report: dict[str, Any] = Field(default_factory=dict)
     request_snapshot: dict[str, Any] = Field(default_factory=dict)
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -319,7 +321,9 @@ def _serialize_gallery_detail(
     quality_report = _extract_quality_report(asset, feedback_summary)
     summary = _serialize_gallery_item(asset, services)
     request_snapshot = _request_from_asset(asset, source_job)
+    exact_seed = request_snapshot.seed
     return GalleryAssetDetailResponse(
+        seed_decimal=str(exact_seed) if exact_seed is not None else None,
         **summary.model_dump(),
         quality_report=quality_report,
         request_snapshot=request_snapshot.model_dump(mode="json"),

@@ -9,8 +9,12 @@ type LoadResult =
   | { sourceId: string; source: GalleryAssetDetailResponse }
   | { sourceId: string; source: null };
 
-function seedOf(asset: GalleryAssetDetailResponse): number | null {
-  return asset.seed ?? asset.request_snapshot?.seed ?? null;
+function seedOf(asset: GalleryAssetDetailResponse): string | null {
+  if (typeof asset.seed_decimal === "string" && /^-?\d+$/.test(asset.seed_decimal)) {
+    return asset.seed_decimal;
+  }
+  const legacy = asset.seed ?? asset.request_snapshot?.seed;
+  return typeof legacy === "number" && Number.isSafeInteger(legacy) ? String(legacy) : null;
 }
 
 export function ImageTakeComparison({ detail, sourceId }: Props) {

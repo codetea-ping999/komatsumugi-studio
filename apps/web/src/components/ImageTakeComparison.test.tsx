@@ -5,7 +5,7 @@ import { createOutputUrl, requestJson } from "../studioClient";
 import { ImageTakeComparison } from "./ImageTakeComparison";
 
 vi.mock("../studioClient", () => ({ createOutputUrl: vi.fn(), requestJson: vi.fn() }));
-const asset = (id: string, model: string, seed: number) => ({
+const asset = (id: string, model: string, seed: number | null) => ({
   asset_id: id, media_type: "image", model_id: model, seed, preview_path: `outputs/${id}.png`,
 }) as GalleryAssetDetailResponse;
 const newTake = asset("child", "NoobAI", 42);
@@ -39,4 +39,23 @@ it("handles an unavailable original without inventing an image", async () => {
   openComparison();
   expect(await screen.findByText("元の作品を開けませんでした。")).toBeTruthy();
   expect(screen.queryByRole("figure")).toBeNull();
+});
+
+
+it("uses the original's decimal seed and preserves zero from a legacy response", async () => {
+  const exact = "9223372036854775807";
+  vi.mocked(requestJson).mockResolvedValue({ ...asset("original", "SDXL", Number(exact)), seed_decimal: exact });
+  render(<ImageTakeComparison detail={asset("child", "SDXL", 0)} sourceId="original" />);
+  openComparison();
+  expect(await screen.findByText(exact)).toBeTruthy();
+  expect(screen.getByText("0")).toBeTruthy();
+});
+
+it("shows no recorded seed for null or an unsafe legacy number", async () => {
+  vi.mocked(requestJson).mockResolvedValue(asset("original", "SDXL", 2 ** 53));
+  render(<ImageTakeComparison detail={asset("child", "SDXL", null)} sourceId="original" />);
+  openComparison();
+  await screen.findByRole("figure", { name: "元の作品" });
+  expect(screen.getAllByText("記録なし")).toHaveLength(2);
+  expect(screen.queryByText(String(2 ** 53))).toBeNull();
 });
