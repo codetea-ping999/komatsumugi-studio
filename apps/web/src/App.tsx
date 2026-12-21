@@ -947,7 +947,7 @@ function App() {
   }
 
   async function handleQuickReview(
-    kind: "accept" | "revise" | "rerun",
+    kind: "accept" | "revise" | "rerun" | "prepare",
     issueTags: QuickReviewIssueTag[] = [],
   ): Promise<boolean> {
     if (!selectedAssetDetail) {
@@ -975,7 +975,9 @@ function App() {
           export_ready: kind === "accept",
           issue_tags: applicableIssueTags,
           comments: kind === "accept" ? t("採用") : kind === "rerun" ? t("作り直す") : t("少し直す"),
-          metadata: { source: "quick-review", decision: kind },
+          metadata: kind === "prepare"
+            ? { source: "quick-review", decision: "revise", next_step: "composer" }
+            : { source: "quick-review", decision: kind },
         }),
       });
       if (kind === "accept") {
@@ -983,6 +985,11 @@ function App() {
         await refreshStudio(toComposerMediaType(reviewedAsset.media_type), {
           preferredAssetId: reviewedAsset.asset_id,
         });
+        return true;
+      }
+
+      if (kind === "prepare") {
+        loadAssetIntoComposer(reviewedAsset, applicableIssueTags, { openCreate: true });
         return true;
       }
 
@@ -1001,29 +1008,42 @@ function App() {
   }
 
   function loadSelectedAssetIntoComposer(): void {
-    if (!selectedAssetDetail) {
-      return;
+    if (selectedAssetDetail) {
+      loadAssetIntoComposer(selectedAssetDetail);
     }
+  }
 
-    const nextDraft = createDraftFromRequestSnapshot(selectedAssetDetail.request_snapshot);
-    const composerMediaType = toComposerMediaType(selectedAssetDetail.media_type);
-    startTransition(() => {
-      setDrafts((current) => ({
-        ...current,
-        [composerMediaType]: {
-          ...defaultSubmitValues[composerMediaType],
-          ...nextDraft,
-        },
-      }));
-      setComposerAssetIds((current) => ({
-        ...current,
-        [composerMediaType]: selectedAssetDetail.asset_id,
-      }));
-      setSelectedProjectId(selectedAssetDetail.project_id ?? "");
-      setMediaType(composerMediaType);
-      setComposerRevision((current) => current + 1);
-      setAssetMessage(t("入力欄に読み込みました。直してから生成すると別案として作ります。"));
-    });
+  function loadAssetIntoComposer(
+    asset: GalleryAssetDetailResponse,
+    issueTags: QuickReviewIssueTag[] = [],
+    options: { openCreate?: boolean } = {},
+  ): void {
+    const nextDraft = createDraftFromRequestSnapshot(asset.request_snapshot);
+    const composerMediaType = toComposerMediaType(asset.media_type);
+    if (nextDraft.prompt !== undefined) {
+      nextDraft.prompt = buildQuickReviewPrompt(nextDraft.prompt, issueTags);
+    }
+    // Keep view navigation and draft initialization in one React event batch.
+    if (options.openCreate) {
+      setView("create");
+    }
+    setDrafts((current) => ({
+      ...current,
+      [composerMediaType]: {
+        ...defaultSubmitValues[composerMediaType],
+        ...nextDraft,
+      },
+    }));
+    setComposerAssetIds((current) => ({
+      ...current,
+      [composerMediaType]: asset.asset_id,
+    }));
+    setSelectedProjectId(asset.project_id ?? "");
+    setMediaType(composerMediaType);
+    setComposerRevision((current) => current + 1);
+    setAssetMessage(issueTags.length > 0
+      ? t("指摘を保存しました。モデルと設定を確認してから生成できます。")
+      : t("入力欄に読み込みました。直してから生成すると別案として作ります。"));
   }
 
   async function handleAssetReuse(options: AssetReuseOptions = {}): Promise<boolean> {
