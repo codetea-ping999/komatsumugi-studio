@@ -68,6 +68,7 @@ function stubStudioApi(
   learnedVideoReady?: () => boolean,
   cancelStatus?: () => JobStatus,
   imageReady = false,
+  retake?: { status: () => JobStatus | "unavailable"; otherAsset: GalleryAssetDetailResponse },
 ): RecordedRequest[] {
   let cancelRequested = false;
   const requests: RecordedRequest[] = [];
@@ -179,7 +180,17 @@ function stubStudioApi(
         });
       }
       if (url.pathname === "/gallery") {
-        return json(url.searchParams.get("media_type") === asset.media_type ? [asset] : []);
+        return json(url.searchParams.get("media_type") === asset.media_type ? [asset, ...(retake ? [retake.otherAsset] : [])] : []);
+      }
+      if (retake && url.pathname === `/gallery/${asset.asset_id}/export` && method === "POST") {
+        return json({ export_path: "synthetic-export.png" });
+      }
+      if (retake && url.pathname === "/gallery/browse") {
+        const items = [asset, retake.otherAsset];
+        return json({ items, total: items.length, tag_counts: {}, untagged_count: items.length });
+      }
+      if (retake && url.pathname === `/gallery/${retake.otherAsset.asset_id}`) {
+        return json(retake.otherAsset);
       }
       if (url.pathname === `/gallery/${asset.asset_id}`) {
         return json(asset);
@@ -199,11 +210,13 @@ function stubStudioApi(
         if (url.pathname.endsWith("/cancel")) {
           cancelRequested = true;
         }
+        const simulatedStatus = retake?.status();
+        if (simulatedStatus === "unavailable") return Response.json({}, { status: 404 });
         return json({
           id: "job_rerun",
           media_type: asset.media_type,
           project_id: asset.project_id,
-          status: cancelRequested && cancelStatus ? cancelStatus() : "queued",
+          status: simulatedStatus ?? (cancelRequested && cancelStatus ? cancelStatus() : "queued"),
           progress: 0,
           error_message: null,
           request: asset.request_snapshot,
@@ -574,6 +587,73 @@ describe("Library screen", () => {
     vi.unstubAllGlobals();
     window.location.hash = "";
     window.localStorage.clear();
+  });
+
+  it("shows a failed image retake only on its original and clears it on a successful retry", async () => {
+    window.location.hash = "#/library";
+    window.localStorage.setItem("creative-ai-studio.media-type", "image");
+    const video = makeVideoAsset();
+    const original: GalleryAssetDetailResponse = {
+      ...video,
+      media_type: "image",
+      prompt: "Original rose",
+      project_id: null,
+      project_name: null,
+      output_path: "outputs/images/rose.png",
+      request_snapshot: { ...video.request_snapshot, media_type: "image", output_format: "png" },
+    };
+    const other: GalleryAssetDetailResponse = { ...original, asset_id: "other_asset", job_id: "other_job", prompt: "Unrelated iris" };
+    let jobStatus: JobStatus | "unavailable" = "queued";
+    const requests = stubStudioApi(original, undefined, undefined, true, {
+      status: () => jobStatus, otherAsset: other,
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "別テイクを作る" }));
+    const warning = "画像の再生成に失敗しました。元の作品は変更されていません。";
+    await waitFor(() => expect(requests.some(({ path }) => path === "/jobs/job_rerun")).toBe(true));
+    expect(screen.getByText("新しいシードで別テイクを作ります。")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "リスト" }));
+    await user.click(await screen.findByRole("button", { name: /Unrelated iris/ }));
+    await waitFor(() => expect(screen.queryByText("新しいシードで別テイクを作ります。")).toBeNull());
+    const blocked = screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement;
+    expect(blocked.disabled).toBe(true);
+    expect(blocked.getAttribute("aria-describedby")).toBeTruthy();
+    expect(document.getElementById(blocked.getAttribute("aria-describedby")!)?.textContent)
+      .toBe("処理中の生成が終わってから再試行してください。");
+    expect((screen.getByRole("button", { name: "書き出す" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "プロジェクトを変更" }) as HTMLButtonElement).disabled).toBe(false);
+    await user.click(blocked);
+    expect(requests.filter(({ path }) => path.endsWith("/reuse"))).toHaveLength(1);
+
+    jobStatus = "failed";
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Original rose/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe(warning);
+
+    await user.click(screen.getByRole("button", { name: "書き出す" }));
+    expect(await screen.findByText("書き出しました: synthetic-export.png")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toBe(warning);
+    await waitFor(() => expect((screen.getByRole("button", { name: "同じ設定でもう一度" }) as HTMLButtonElement).disabled).toBe(false));
+
+    jobStatus = "succeeded";
+    await user.click(screen.getByRole("button", { name: "同じ設定でもう一度" }));
+    await waitFor(() => {
+      expect(screen.queryByText(warning)).toBeNull();
+      expect(requests.filter(({ path }) => path === `/gallery/${original.asset_id}/reuse`).slice(-1)[0]?.body)
+        .toMatchObject({ seed_mode: "same" });
+    });
+
+    jobStatus = "unavailable";
+    await waitFor(() => expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(screen.getByRole("button", { name: "別テイクを作る" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("画像の再生成結果を確認できませんでした。");
+    expect(screen.queryByText(warning)).toBeNull();
+    expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("lists past assets with their detail, apart from the composer", async () => {
