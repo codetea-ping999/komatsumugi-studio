@@ -110,6 +110,7 @@ export type GalleryItemResponse = {
 };
 
 export type GalleryAssetDetailResponse = GalleryItemResponse & {
+  seed_decimal?: string | null;
   quality_report: Record<string, unknown>;
   request_snapshot: GenerationRequestSnapshot;
   metadata: Record<string, unknown>;
