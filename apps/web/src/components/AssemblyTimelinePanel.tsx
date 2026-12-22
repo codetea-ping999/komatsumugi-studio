@@ -379,10 +379,12 @@ export function AssemblyTimelinePanel({
     setDetailState("loading");
     try {
       const response = await getStory(storyId);
+      if (selectedStoryIdRef.current !== storyId) return;
       setDetail(response);
       setDetailState("ready");
       setError("");
     } catch (cause) {
+      if (selectedStoryIdRef.current !== storyId) return;
       setDetailState("error");
       setError(cause instanceof Error ? cause.message : String(cause));
     }

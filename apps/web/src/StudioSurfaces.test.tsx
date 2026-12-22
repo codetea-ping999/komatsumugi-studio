@@ -655,6 +655,30 @@ describe("MatrixPanel", () => {
     expect(onOpenSetup).toHaveBeenCalled();
   });
 
+  it("does not restore a sweep of a project that is no longer selected", async () => {
+    stubFetch([
+      ["/batches/templates", templates],
+      ["project_id=project_b", { items: [] }],
+      ["/batches", { items: [makeBatch()] }],
+    ]);
+    const base = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (String(input).includes("project_id=project_a")) await held;
+      return response;
+    });
+    const view = render(<MatrixPanel modelId="" projectId="project_a" />);
+    view.rerender(<MatrixPanel modelId="" projectId="project_b" />);
+    await screen.findByRole("button", { name: "30 件を生成" });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/probe: 1\/2 完了/)).toBeNull();
+  });
+
   it("resumes a sweep that is still running when the screen is reopened", async () => {
     stubFetch([
       ["/batches/templates", templates],

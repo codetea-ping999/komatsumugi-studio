@@ -520,8 +520,12 @@ export function PromptForm({
     }
   };
 
-  const showPromptError =
-    promptMissing && !formValues.prompt.trim() && !formValues.imageBriefSubject.trim();
+  // Only the quick image form can generate from the subject alone.
+  const subjectStandsIn =
+    mediaType === "image" &&
+    controlMode === "quick" &&
+    Boolean(formValues.imageBriefSubject.trim());
+  const showPromptError = promptMissing && !formValues.prompt.trim() && !subjectStandsIn;
   const renderPromptError = () =>
     showPromptError ? (
       <small id={promptErrorId} className="field-error" role="alert">

@@ -299,13 +299,26 @@ export function MatrixPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  // Answers that arrive after the project or the shown comparison changed must
+  // not put the old one back on screen, where Cancel would act on it.
+  const sourcesRequest = useRef(0);
+  const projectIdRef = useRef(projectId);
+  useEffect(() => {
+    projectIdRef.current = projectId;
+  }, [projectId]);
+  const updateShownBatch = useCallback((next: Batch) => {
+    setBatch((current) => (current?.id === next.id ? next : current));
+  }, []);
+
   const loadSources = useCallback(async () => {
+    const request = ++sourcesRequest.current;
     setLoadState("loading");
     setError("");
     const [templateResult, batchResult] = await Promise.allSettled([
       listBatchTemplates(),
       listBatches({ projectId, limit: 12 }),
     ]);
+    if (request !== sourcesRequest.current) return;
     if (templateResult.status === "rejected") {
       setTemplates([]);
       setLoadState("error");
@@ -340,12 +353,12 @@ export function MatrixPanel({
   const refresh = useCallback(async (batchId: string) => {
     try {
       const next = await getBatch(batchId);
-      setBatch(next);
+      updateShownBatch(next);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
-  }, []);
+  }, [updateShownBatch]);
 
   // A timeout schedules the next read only after the previous response is applied,
   // preventing overlapping requests on slower local inference machines.
@@ -398,6 +411,7 @@ export function MatrixPanel({
           ...(projectId ? { project_id: projectId } : {}),
         },
       });
+      if (projectIdRef.current !== projectId) return;
       setBatch(created);
       setRatings({});
       setFilter("all");
@@ -422,7 +436,7 @@ export function MatrixPanel({
     setError("");
     try {
       const next = await cancelBatch(batch.id);
-      setBatch(next);
+      updateShownBatch(next);
       setNotice(t("未完了の生成を中断しました。完了済みの比較結果は残ります。"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -437,7 +451,7 @@ export function MatrixPanel({
     setError("");
     try {
       const next = await advanceBatch(batch.id);
-      setBatch(next);
+      updateShownBatch(next);
       setFilter("all");
       setPreviewItem(null);
       setNotice(
@@ -456,7 +470,7 @@ export function MatrixPanel({
     setError("");
     try {
       const next = await promoteBatchItem(batch.id, item.id);
-      setBatch(next);
+      updateShownBatch(next);
       setNotice(t("「{label}」を採用候補にしました。", { label: item.label }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));

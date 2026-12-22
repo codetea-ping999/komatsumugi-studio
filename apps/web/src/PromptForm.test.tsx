@@ -68,6 +68,18 @@ describe("PromptForm", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("1. 主役・内容"));
   });
 
+  it("explains an empty prompt in advanced mode even with a quick-mode subject", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    render(<PromptForm mediaType="image" onSubmit={handleSubmit} />);
+
+    await user.type(screen.getByLabelText("1. 主役・内容"), "夕暮れの花束");
+    await user.click(screen.getByRole("tab", { name: "詳細" }));
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(handleSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("プロンプトを入力してください。");
+  });
+
   it("generates with Ctrl+Enter, but not while generation is blocked", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();
