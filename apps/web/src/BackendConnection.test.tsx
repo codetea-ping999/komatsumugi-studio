@@ -157,7 +157,7 @@ describe("API offline in the desktop app", () => {
 
     const banner = await screen.findByText("接続できません", { selector: "strong" });
     const status = banner.closest("p") as HTMLElement;
-    expect(within(status).getByText(/このアプリは API を自動では起動しません/)).toBeTruthy();
+    expect(within(status).getByText(/Studio フォルダの場所が分かるときだけ API を自動で起動します/)).toBeTruthy();
     expect(within(status).getByRole("button", { name: "接続先を設定" })).toBeTruthy();
     expect(document.body.textContent).not.toContain("start_studio.sh");
   });
