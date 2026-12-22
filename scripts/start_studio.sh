@@ -64,10 +64,13 @@ api_allows_web_origin() {
   '
 }
 
+# Vite only injects `import.meta.env` into modules that read it, so this has to
+# probe the module that resolves the API endpoint (apps/web/src/runtime.ts).
+# grep reads to the end (no -q): with pipefail an early exit would fail curl.
 web_uses_expected_api() {
   curl --silent --fail --connect-timeout 1 --max-time 2 \
-    "${WEB_URL}/src/studioClient.ts" | \
-    grep -Fq "\"VITE_API_BASE_URL\": \"${API_URL}\""
+    "${WEB_URL}/src/runtime.ts" | \
+    grep -F "\"VITE_API_BASE_URL\": \"${API_URL}\"" >/dev/null
 }
 
 create_log() {
