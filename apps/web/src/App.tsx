@@ -69,7 +69,7 @@ import {
   StudioHttpError,
 } from "./studioClient";
 import type { BackendConnectionInfo } from "./runtime";
-import { formatCheckedAt } from "./lib/backendConnection";
+import { formatBackendEndpoint, formatCheckedAt } from "./lib/backendConnection";
 import { useJobPolling } from "./hooks/useJobPolling";
 import {
   studioViewDescriptions,
@@ -1454,10 +1454,10 @@ function App() {
                         <span className="readiness-banner__endpoint">
                           {lastHealthCheckAt
                             ? t("接続先 {url} ・ 最終確認 {time}", {
-                                url: backendInfo.endpoint,
+                                url: formatBackendEndpoint(backendInfo),
                                 time: formatCheckedAt(lastHealthCheckAt, locale),
                               })
-                            : t("接続先 {url}", { url: backendInfo.endpoint })}
+                            : t("接続先 {url}", { url: formatBackendEndpoint(backendInfo) })}
                         </span>
                       ) : null}
                     </span>
