@@ -773,3 +773,98 @@ describe("Project scope of the gallery", () => {
     await waitFor(() => expect(document.querySelector('video[src*="scene_1.mp4"]')).not.toBeNull());
   });
 });
+
+describe("Composer across a reload", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    window.location.hash = "";
+    window.localStorage.clear();
+  });
+
+  it("keeps the prompt that was being written", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    stubStudioApi(makeVideoAsset());
+    const user = userEvent.setup();
+    const first = render(<App />);
+    await user.type(await screen.findByRole("textbox", { name: "プロンプト" }), "夕暮れの海辺");
+    first.unmount();
+
+    render(<App />);
+    const prompt = await screen.findByRole("textbox", { name: "プロンプト" });
+    expect((prompt as HTMLTextAreaElement).value).toBe("夕暮れの海辺");
+  });
+
+  it("follows the running job again, with the form still editable", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.localStorage.setItem("creative-ai-studio.active-job", "job_rerun");
+    stubStudioApi(makeVideoAsset(), undefined, () => "cancelled");
+    const user = userEvent.setup();
+    render(<App />);
+
+    const cancel = await screen.findByRole("button", { name: "中断する" });
+    const submit = screen.getByRole("button", { name: "生成中..." });
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    const prompt = screen.getByRole("textbox", { name: "プロンプト" });
+    expect((prompt as HTMLTextAreaElement).disabled).toBe(false);
+    expect(document.title).toContain("生成中 0%");
+
+    await user.click(cancel);
+    await waitFor(() => {
+      expect(window.localStorage.getItem("creative-ai-studio.active-job")).toBeNull();
+    });
+    await waitFor(() => expect(document.title).toBe("Creative AI Studio"));
+  });
+
+  it("sends narration to the speech endpoint without music settings", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "audio");
+    const requests = stubStudioApi(makeVideoAsset());
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://studio.test");
+        if (url.pathname === "/models" && url.searchParams.get("media_type") === "audio") {
+          return new Response(
+            JSON.stringify({
+              models: [
+                {
+                  id: "voicevox",
+                  display_name: "VOICEVOX",
+                  task_type: "text-to-speech",
+                  default_params: {},
+                  tags: ["tts"],
+                  is_default: true,
+                  is_available: true,
+                },
+              ],
+            }),
+          );
+        }
+        const response = await base(input, init);
+        return url.pathname === "/generate/speech"
+          ? new Response(JSON.stringify({ job_id: "job_rerun", status: "queued" }))
+          : response;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByRole("textbox", { name: "プロンプト" }), "こんにちは");
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    await waitFor(() => {
+      expect(requests.find((request) => request.method === "POST")).toEqual({
+        method: "POST",
+        path: "/generate/speech",
+        body: {
+          prompt: "こんにちは",
+          model_id: "voicevox",
+          seed: null,
+          project_id: null,
+          output_format: "wav",
+          params: {},
+        },
+      });
+    });
+  });
+});

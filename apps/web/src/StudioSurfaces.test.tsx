@@ -560,6 +560,29 @@ describe("MatrixPanel", () => {
     expect(screen.getByText(/比較グリッドが表示されます/)).toBeTruthy();
   });
 
+  it("does not start a sweep whose model is not installed", async () => {
+    stubFetch([["/batches/templates", [{ ...templates[0], media_type: "image" }]]]);
+    const user = userEvent.setup();
+    const onOpenSetup = vi.fn();
+    render(
+      <MatrixPanel modelId="" missingMedia={{ image: true }} onOpenSetup={onOpenSetup} />,
+    );
+
+    await user.type(await screen.findByLabelText("お題"), "acme logo");
+    expect(screen.getByRole("button", { name: "30 件を生成" }).hasAttribute("disabled")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "準備画面で詳しく見る" }));
+    expect(onOpenSetup).toHaveBeenCalled();
+  });
+
+  it("resumes a sweep that is still running when the screen is reopened", async () => {
+    stubFetch([
+      ["/batches/templates", templates],
+      ["/batches", { items: [makeBatch()] }],
+    ]);
+    render(<MatrixPanel modelId="" pollIntervalMs={100000} />);
+    expect(await screen.findByText(/probe: 1\/2 完了/)).toBeTruthy();
+  });
+
   it("requires a prompt before submitting", async () => {
     stubFetch([["/batches/templates", templates]]);
     const user = userEvent.setup();

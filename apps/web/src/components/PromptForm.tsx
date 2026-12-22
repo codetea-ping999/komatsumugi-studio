@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   audioGenreOptions,
   audioMoodOptions,
@@ -180,8 +180,11 @@ export function PromptForm({
   statusMessage = null,
   onSubmit,
   onDraftChange,
+  resultLink,
 }: PromptFormProps) {
   const t = useT();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [promptMissing, setPromptMissing] = useState(false);
   const [formValues, setFormValues] = useState<PromptFormState>(() =>
     createInitialState(initialValues),
   );
@@ -215,6 +218,8 @@ export function PromptForm({
   );
   const isLongFormAudio =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
+  const isSpeech = mediaType === "audio" && selectedModel?.taskType === "text-to-speech";
+  const promptErrorId = `${formId ?? "prompt-form"}-prompt-error`;
   const imageFormatValue = resolveImageFormatPreset(
     parseRequiredInteger(formValues.width, defaultValues.width),
     parseRequiredInteger(formValues.height, defaultValues.height),
@@ -431,11 +436,26 @@ export function PromptForm({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // The keyboard shortcut reaches this even while the button is disabled.
+    if (disabled || !canSubmit) {
+      return;
+    }
 
+    const usesSimpleBrief = mediaType === "image" && controlMode === "quick";
     const simpleImagePrompt =
-      mediaType === "image" && controlMode === "quick"
+      usesSimpleBrief && formValues.imageBriefSubject.trim()
         ? buildSimpleImagePrompt(formValues)
         : "";
+    if (!formValues.prompt.trim() && !simpleImagePrompt) {
+      setPromptMissing(true);
+      formRef.current
+        ?.querySelector<HTMLElement>(
+          usesSimpleBrief ? "[name=imageBriefSubject]" : "[name=prompt]",
+        )
+        ?.focus();
+      return;
+    }
+    setPromptMissing(false);
 
     onSubmit?.({
       mediaType,
@@ -485,6 +505,30 @@ export function PromptForm({
     });
   };
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (
+      event.key === "Enter" &&
+      (event.metaKey || event.ctrlKey) &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      event.currentTarget.requestSubmit();
+    }
+  };
+
+  const showPromptError =
+    promptMissing && !formValues.prompt.trim() && !formValues.imageBriefSubject.trim();
+  const renderPromptError = () =>
+    showPromptError ? (
+      <small id={promptErrorId} className="field-error" role="alert">
+        {mediaType === "image" && controlMode === "quick"
+          ? t("「主役・内容」か「プロンプト」のどちらかを入力してください。")
+          : isSpeech
+            ? t("読み上げる文章を入力してください。")
+            : t("プロンプトを入力してください。")}
+      </small>
+    ) : null;
+
   const renderPromptSection = () => (
     <section className="form-section">
       <div className="form-section__header">
@@ -493,6 +537,8 @@ export function PromptForm({
           <p>
             {mediaType === "image"
               ? t("細かな設定の前に、まず主役を言葉で決めます")
+              : isSpeech
+                ? t("書いた文章をそのまま読み上げます")
               : mediaType === "audio"
                 ? t("細かな設定の前に、まず雰囲気を言葉で決めます")
                 : mediaType === "3d"
@@ -510,6 +556,8 @@ export function PromptForm({
           placeholder={
             mediaType === "image"
               ? t("作りたい画像を書いてください")
+              : isSpeech
+                ? t("読み上げる文章を書いてください")
               : mediaType === "audio"
                 ? t("作りたい音楽を書いてください")
                 : mediaType === "3d"
@@ -519,8 +567,11 @@ export function PromptForm({
           value={formValues.prompt}
           onChange={(event) => setFieldValue("prompt", event.target.value)}
           disabled={disabled}
+          aria-invalid={showPromptError || undefined}
+          aria-describedby={showPromptError ? promptErrorId : undefined}
         />
       </label>
+      {mediaType === "image" && controlMode === "quick" ? null : renderPromptError()}
 
       {(controlMode === "advanced" || mediaType === "video") &&
       (mediaType === "image" || mediaType === "video") ? (
@@ -575,6 +626,9 @@ export function PromptForm({
             <span>{t("1. 主役・内容")}</span>
             <input
               type="text"
+              name="imageBriefSubject"
+              aria-invalid={showPromptError || undefined}
+              aria-describedby={showPromptError ? promptErrorId : undefined}
               value={formValues.imageBriefSubject}
               onChange={(event) => setFieldValue("imageBriefSubject", event.target.value)}
               placeholder={t("例：夕暮れのカフェで本を読む人物")}
@@ -595,6 +649,7 @@ export function PromptForm({
             </select>
           </label>
         </div>
+        {renderPromptError()}
         <label className="field-group field-group--full">
           <span>{t("避けたい要素")}</span>
           <input
@@ -1264,12 +1319,20 @@ export function PromptForm({
   };
 
   return (
-    <form id={formId} className="prompt-form" onSubmit={handleSubmit}>
+    <form
+      id={formId}
+      ref={formRef}
+      className="prompt-form"
+      onSubmit={handleSubmit}
+      onKeyDown={handleKeyDown}
+    >
       <div className="form-toolbar">
         <div>
           <p className="eyebrow">
             {mediaType === "image"
               ? t("画像の下書き")
+              : isSpeech
+                ? t("ナレーションの下書き")
               : mediaType === "audio"
                 ? t("音楽の下書き")
                 : mediaType === "3d"
@@ -1279,6 +1342,10 @@ export function PromptForm({
           <p className="toolbar-copy">
             {mediaType === "image"
               ? t("短い言葉で主役を決め、モデルと LoRA で画風を寄せます。")
+              : isSpeech
+                ? t("書いた文章を {model} が読み上げます。読み上げソフトを先に起動しておいてください。", {
+                    model: selectedModel?.displayName ?? "",
+                  })
               : mediaType === "audio"
                 ? t("雰囲気、テンポ、長さを先に決めて、すぐに再生できるローカルループを作ります。")
                 : mediaType === "3d"
@@ -1287,7 +1354,7 @@ export function PromptForm({
           </p>
         </div>
 
-        <div className="toolbar-actions">
+        {isSpeech ? null : <div className="toolbar-actions">
           <div className="preset-row" role="group" aria-label={t("プリセット")}>
             {mediaType === "image"
               ? productionImagePresets.map((preset) => (
@@ -1369,7 +1436,7 @@ export function PromptForm({
               {t("詳細")}
             </button>
           </div>
-        </div>
+        </div>}
       </div>
 
       {mediaType === "image" && activeImagePreset ? (
@@ -1393,20 +1460,14 @@ export function PromptForm({
         </p>
       ) : null}
 
-      {statusMessage ? (
-        <p
-          className="form-status"
-          role="status"
-          aria-live="polite"
-        >
-          {statusMessage}
-        </p>
-      ) : null}
-
       <div className="form-grid">
         {renderSimpleImageBrief()}
         {renderPromptSection()}
-        {controlMode === "quick" ? renderQuickControls() : renderAdvancedControls()}
+        {isSpeech
+          ? null
+          : controlMode === "quick"
+            ? renderQuickControls()
+            : renderAdvancedControls()}
         <section className="form-section">
           <div className="form-section__header">
             <div>
@@ -1512,6 +1573,20 @@ export function PromptForm({
         >
           {submitLabel ?? t("生成する")}
         </button>
+        {resultLink ? (
+          <button type="button" className="secondary-button" onClick={resultLink.onClick}>
+            {resultLink.label}
+          </button>
+        ) : null}
+        {statusMessage ? (
+          <p className="form-actions__status" role="status" aria-live="polite">
+            {statusMessage}
+          </p>
+        ) : (
+          <p className="form-actions__status form-actions__hint">
+            {t("⌘ / Ctrl + Enter でも生成できます")}
+          </p>
+        )}
       </div>
     </form>
   );

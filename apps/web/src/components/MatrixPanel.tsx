@@ -27,6 +27,34 @@ export type MatrixPanelProps = {
   /** Milliseconds between progress refreshes while a batch is running. */
   pollIntervalMs?: number;
   onInspectItem?: (item: BatchItem) => void;
+  /** Media types with no usable model, so a sweep would only produce failures. */
+  missingMedia?: Record<string, boolean>;
+  onOpenSetup?: () => void;
+};
+
+const templateLabels: Record<string, string> = {
+  "character-sheet": "キャラクターシート",
+  "logline-candidates": "ログラインの候補",
+  "logo-30": "ロゴ 30 案",
+  "thumbnail-tone-grid": "サムネイルの構図とトーン",
+};
+
+const templateDescriptions: Record<string, string> = {
+  "character-sheet":
+    "同じシードで角度 4・表情 2・ポーズ 2 を組み合わせ、どの向きでも同じ人物に見えるか確かめます。",
+  "logline-candidates": "1 つの前提を 5 つのトーンで書き分け、それぞれ 3 案ずつ出します。",
+  "logo-30": "ロゴの組み立て方 30 種類を小さく試し、上位 6 件を仕上げます。",
+  "thumbnail-tone-grid": "構図 6 種類とトーン 5 種類を小さく試し、上位 6 件を仕上げます。",
+};
+
+const axisLabels: Record<string, string> = {
+  angle: "角度",
+  expression: "表情",
+  pose: "ポーズ",
+  tone: "トーン",
+  logo_structure: "ロゴの構造",
+  thumbnail_structure: "構図",
+  tone_and_manner: "トーン",
 };
 
 type LoadState = "loading" | "ready" | "error";
@@ -107,7 +135,7 @@ function MatrixInspector({
           </div>
           {Object.entries(item.axis_values).map(([axis, value]) => (
             <div key={axis}>
-              <dt>{axis}</dt>
+              <dt>{t(axisLabels[axis] ?? axis)}</dt>
               <dd>{value}</dd>
             </div>
           ))}
@@ -195,7 +223,7 @@ function MatrixCell({
         <dl className="matrix-axis-values" aria-label={t("生成軸")}>
           {Object.entries(item.axis_values).map(([axis, value]) => (
             <div key={axis}>
-              <dt>{axis}</dt>
+              <dt>{t(axisLabels[axis] ?? axis)}</dt>
               <dd>{value}</dd>
             </div>
           ))}
@@ -250,6 +278,8 @@ export function MatrixPanel({
   projectId,
   pollIntervalMs = 2500,
   onInspectItem,
+  missingMedia,
+  onOpenSetup,
 }: MatrixPanelProps) {
   const t = useT();
   const { locale } = useLocale();
@@ -292,9 +322,11 @@ export function MatrixPanel({
         ? current
         : templateResult.value.find((entry) => !entry.error)?.name ?? "",
     );
-    setRecentBatches(
-      batchResult.status === "fulfilled" ? batchResult.value.items : [],
-    );
+    const batches = batchResult.status === "fulfilled" ? batchResult.value.items : [];
+    setRecentBatches(batches);
+    // Coming back to this screen mid-sweep picks the running one up again.
+    const running = batches.find((entry) => !terminalBatchStatuses.has(entry.status));
+    setBatch((current) => current ?? running ?? null);
     setLoadState("ready");
   }, [projectId]);
 
@@ -330,6 +362,7 @@ export function MatrixPanel({
     [templates, templateName],
   );
   const items = useMemo(() => currentStageItems(batch), [batch]);
+  const isModelMissing = Boolean(missingMedia?.[selectedTemplate?.media_type ?? ""]);
   const filteredItems = useMemo(
     () =>
       items.filter((item) => {
@@ -490,7 +523,7 @@ export function MatrixPanel({
               >
                 {templates.map((entry) => (
                   <option key={entry.name} value={entry.name} disabled={Boolean(entry.error)}>
-                    {entry.name}{entry.error ? t("（利用不可）") : ""}
+                    {t(templateLabels[entry.name] ?? entry.name)}{entry.error ? t("（利用不可）") : ""}
                   </option>
                 ))}
               </select>
@@ -517,12 +550,12 @@ export function MatrixPanel({
                 <span>{t("生成予定")}</span>
                 <strong>{t("{count} 件", { count: plannedItems || "—" })}</strong>
               </div>
-              <p>{selectedTemplate.description}</p>
+              <p>{t(templateDescriptions[selectedTemplate.name] ?? selectedTemplate.description)}</p>
               {selectedTemplate.axes?.length ? (
                 <dl className="matrix-template-axes" aria-label={t("プリセットの固定軸")}>
                   {selectedTemplate.axes.map((axis) => (
                     <div key={axis.name}>
-                      <dt>{axis.name}</dt>
+                      <dt>{t(axisLabels[axis.name] ?? axis.name)}</dt>
                       <dd>{t("{count} 値", { count: axis.value_count })}</dd>
                     </div>
                   ))}
@@ -551,6 +584,7 @@ export function MatrixPanel({
                 isSubmitting ||
                 !templateName ||
                 !prompt.trim() ||
+                isModelMissing ||
                 Boolean(selectedTemplate?.error)
               }
               aria-busy={isSubmitting}
@@ -562,7 +596,20 @@ export function MatrixPanel({
                   ? t("{count} 件を生成", { count: plannedItems })
                   : t("生成")}
             </button>
-            {!prompt.trim() ? <span>{t("比較したいお題を入力してください。")}</span> : null}
+            {isModelMissing ? (
+              <>
+                <span role="status">
+                  {t("この比較に使うモデルがまだ置かれていないため、生成できません。")}
+                </span>
+                {onOpenSetup ? (
+                  <button type="button" className="secondary-button" onClick={onOpenSetup}>
+                    {t("準備画面で詳しく見る")}
+                  </button>
+                ) : null}
+              </>
+            ) : !prompt.trim() ? (
+              <span>{t("比較したいお題を入力してください。")}</span>
+            ) : null}
           </div>
         </div>
       )}
