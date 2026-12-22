@@ -184,8 +184,73 @@ fn venv_python(root: &Path) -> Option<PathBuf> {
     candidate.is_file().then_some(candidate)
 }
 
+/// Variables assigned in a Studio checkout's root `.env`, in file order.
+///
+/// Nothing in the Python code calls `load_dotenv()`: `scripts/run_api_dev.sh`
+/// applies the file with `set -a; source .env` and the backend then reads
+/// plain `os.getenv`, and `start-backend.cmd` (bootstrap.ps1) does the same
+/// with a `for /f` loop. A backend this supervisor spawns must see the same
+/// values, or `DB_PATH`, `OUTPUT_DIR`, `MODELS_ROOT` and friends silently
+/// fall back to their defaults and an existing setup looks like it lost its
+/// projects and models.
+///
+/// Supported syntax is the subset the setup scripts write: `KEY=value`, an
+/// optional leading `export `, surrounding single or double quotes, a
+/// trailing ` # comment` on unquoted values, `#` comment lines and a UTF-8
+/// byte-order mark. There is no `$VAR` expansion. Keys must look like shell
+/// identifiers; anything else is skipped.
+fn dotenv_assignments(contents: &str) -> Vec<(String, String)> {
+    let mut vars = Vec::new();
+    for raw in contents.trim_start_matches('\u{feff}').lines() {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let line = trimmed
+            .strip_prefix("export ")
+            .map(str::trim_start)
+            .unwrap_or(trimmed);
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let mut chars = key.chars();
+        let valid_key = chars
+            .next()
+            .is_some_and(|c| c == '_' || c.is_ascii_alphabetic())
+            && chars.all(|c| c == '_' || c.is_ascii_alphanumeric());
+        if !valid_key {
+            continue;
+        }
+        let value = value.trim();
+        let value = if let Some(inner) = value
+            .strip_prefix('"')
+            .and_then(|rest| rest.strip_suffix('"'))
+            .or_else(|| {
+                value
+                    .strip_prefix('\'')
+                    .and_then(|rest| rest.strip_suffix('\''))
+            }) {
+            inner
+        } else {
+            value
+                .split_once(" #")
+                .map(|(head, _)| head)
+                .unwrap_or(value)
+                .trim()
+        };
+        vars.push((key.to_string(), value.to_string()));
+    }
+    vars
+}
+
 fn spawn_backend(python: &Path, root: &Path, port: u16) -> std::io::Result<Child> {
     let mut cmd = Command::new(python);
+    // The root `.env` first, so the explicit loopback host/port arguments
+    // and PYTHONUTF8 below always win over it.
+    if let Ok(contents) = std::fs::read_to_string(root.join(".env")) {
+        cmd.envs(dotenv_assignments(&contents));
+    }
     cmd.current_dir(root)
         .arg("-m")
         .arg("uvicorn")
@@ -384,6 +449,78 @@ mod tests {
         assert!(
             !process_is_alive(pid),
             "expected pid {pid} to have exited after shutdown()"
+        );
+    }
+
+    #[test]
+    fn dotenv_assignments_follow_the_setup_scripts_syntax() {
+        let contents = "\u{feff}# comment\n\
+                        API_PORT=8123\n\
+                        export DB_PATH='/data/studio db.sqlite'\n\
+                        OUTPUT_DIR=\"C:\\Studio\\outputs\"\n\
+                        MODELS_ROOT=/models # where weights live\n\
+                        EMPTY=\n\
+                        not a key=1\n\
+                        1BAD=x\n\
+                        no_equals_sign\n\
+                        API_PORT=8124\n";
+        assert_eq!(
+            super::dotenv_assignments(contents),
+            vec![
+                ("API_PORT".to_string(), "8123".to_string()),
+                ("DB_PATH".to_string(), "/data/studio db.sqlite".to_string()),
+                ("OUTPUT_DIR".to_string(), "C:\\Studio\\outputs".to_string()),
+                ("MODELS_ROOT".to_string(), "/models".to_string()),
+                ("EMPTY".to_string(), String::new()),
+                ("API_PORT".to_string(), "8124".to_string()),
+            ]
+        );
+    }
+
+    /// The spawned backend must see the root `.env`, the way
+    /// `run_api_dev.sh` and `start-backend.cmd` start it, while the
+    /// supervisor's own loopback host/port and PYTHONUTF8 still win.
+    #[cfg(unix)]
+    #[test]
+    fn spawned_backend_receives_the_root_dotenv() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = scratch("spawn-dotenv");
+        fs::write(
+            root.join(".env"),
+            "DB_PATH=/custom/studio.sqlite\nPYTHONUTF8=0\n",
+        )
+        .unwrap();
+        let out = root.join("seen.txt");
+        let fake_python = root.join("fake-python");
+        fs::write(
+            &fake_python,
+            format!(
+                "#!/bin/sh\nprintf '%s|%s|%s\\n' \"$DB_PATH\" \"$PYTHONUTF8\" \"$*\" > \"{}\"\n",
+                out.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&fake_python, fs::Permissions::from_mode(0o755)).unwrap();
+
+        // A script written moments ago can briefly be "text file busy" while
+        // another test thread forks with its write handle still inherited.
+        let mut child = (0..20)
+            .find_map(|_| match super::spawn_backend(&fake_python, &root, 8199) {
+                Ok(child) => Some(child),
+                Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    None
+                }
+                Err(err) => panic!("spawn fake python: {err}"),
+            })
+            .expect("spawn fake python");
+        child.wait().unwrap();
+
+        let seen = fs::read_to_string(&out).unwrap();
+        assert_eq!(
+            seen.trim(),
+            "/custom/studio.sqlite|1|-m uvicorn apps.api.main:app --host 127.0.0.1 --port 8199"
         );
     }
 

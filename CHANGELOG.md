@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- デスクトップ版が自動で起動した API は、Studio フォルダの `.env` を読んでいなかったので、
+  `DB_PATH`・`OUTPUT_DIR`・`MODELS_ROOT` などが既定値に戻り、作品やモデルが見えなくなることが
+  ありました。`./scripts/run_api_dev.sh` やスタートメニューの「Creative AI Studio Backend」と同じく、
+  `.env` の設定で起動するようにしました。
+
 ## [1.1.0] - 未公開（v1.1.0-rc.3）
 
 v1.1.0 は Studio の画面を用途ごとに分け直したリリースです。v1.0.0 から持ち越した残りの項目は

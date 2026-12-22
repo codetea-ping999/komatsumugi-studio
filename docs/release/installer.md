@@ -210,13 +210,11 @@ Phase 1 の完了条件は「`cargo tauri build` で Windows インストーラ�
   （アプリ内ウィザードは Phase 2）。
 - アンインストールしても `%LOCALAPPDATA%\CreativeAIStudio` と
   `CREATIVE_AI_STUDIO_ROOT` は残る（意図的）。完全に消す場合は手動で削除する。
-- **supervisor 経由の起動は `.env` を読まない。** Python 側のどこも `load_dotenv()` を
-  呼んでおらず、`.env` は `scripts/run_api_dev.sh` が `set -a; source .env` で
-  プロセス環境に流し込んでいるだけ。#507 の `spawn_backend()` は `PYTHONUTF8` しか
-  渡さないため、**`DB_PATH` / `OUTPUT_DIR` / `MODELS_ROOT` などが既定値に戻る**。
-  `bootstrap.ps1` が生成する `start-backend.cmd` は `.env` を読み込むので影響を受けないが、
-  アイコンから起動した場合（= supervisor 経由）は既定値になる。
-  Rust 側で `.env` を子プロセス環境に流す修正が必要（この PR では Rust を触らないため未対応）。
+- **supervisor 経由の起動も Studio フォルダの `.env` を読む。** Python 側のどこも
+  `load_dotenv()` を呼ばないため、`backend_supervisor.rs` の `spawn_backend()` が
+  `scripts/run_api_dev.sh` / `start-backend.cmd` と同じく root の `.env` を子プロセスの環境に
+  流し込む（`$VAR` の展開はしない）。以前は `PYTHONUTF8` しか渡さず、アイコンから起動すると
+  `DB_PATH` / `OUTPUT_DIR` / `MODELS_ROOT` などが既定値に戻っていた。
 - **`CREATIVE_AI_STUDIO_ROOT` は、設定より後に起動したプロセスにしか届かない。**
   `[Environment]::SetEnvironmentVariable(..., 'User')` はレジストリに書き、
   `WM_SETTINGCHANGE` をブロードキャストするので、Explorer（＝スタートメニュー）は
