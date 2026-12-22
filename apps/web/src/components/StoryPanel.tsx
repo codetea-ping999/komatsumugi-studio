@@ -382,6 +382,9 @@ export function StoryPanel({
   // premise or logline that is being rewritten.
   const savedBrief = useRef({ premise: "", logline: "" });
   const keepBriefEdits = useRef(false);
+  // A slow answer for a story that is no longer selected must not replace the
+  // one on screen: saving would then write to the wrong story.
+  const detailRequest = useRef(0);
   const [isCreating, setIsCreating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [pending, setPending] = useState<PendingStage>(null);
@@ -425,6 +428,7 @@ export function StoryPanel({
   }, [refreshStories]);
 
   const loadDetail = useCallback(async (storyId: string) => {
+    const request = ++detailRequest.current;
     if (!storyId) {
       setDetail(null);
       setDetailState("ready");
@@ -434,10 +438,12 @@ export function StoryPanel({
     setDetailState("loading");
     try {
       const response = await getStory(storyId);
+      if (request !== detailRequest.current) return;
       setDetail(response);
       setDetailState("ready");
       setError("");
     } catch (cause) {
+      if (request !== detailRequest.current) return;
       setDetailState("error");
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -460,15 +466,16 @@ export function StoryPanel({
       return undefined;
     }
     let isCurrent = true;
+    const request = detailRequest.current;
     void getStory(selectedStoryId)
       .then((next) => {
-        if (isCurrent) {
+        if (isCurrent && request === detailRequest.current) {
           keepBriefEdits.current = true;
           setDetail(next);
         }
       })
       .catch((cause: unknown) => {
-        if (isCurrent) {
+        if (isCurrent && request === detailRequest.current) {
           setError(cause instanceof Error ? cause.message : String(cause));
         }
       });

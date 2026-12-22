@@ -319,6 +319,58 @@ describe("StoryPanel", () => {
     expect(premise.value).toBe("書きかけの前提");
   });
 
+  it("ignores a refresh of a story that is no longer selected", async () => {
+    const stories = {
+      story_1: makeStory({ id: "story_1", premise: "一つ目", scenes: [makeScene({})] }),
+      story_2: makeStory({ id: "story_2", premise: "二つ目", scenes: [makeScene({})] }),
+    };
+    stubFetch([
+      ["/stories/story_1", { story: stories.story_1, missing_assets: [] }],
+      ["/stories/story_2", { story: stories.story_2, missing_assets: [] }],
+      [
+        "/stories",
+        {
+          items: [
+            { id: "story_1", title: "One", scene_count: 1 },
+            { id: "story_2", title: "Two", scene_count: 1 },
+          ],
+        },
+      ],
+    ]);
+    const base = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let hold = false;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (hold && String(input).includes("/stories/story_1")) await held;
+      return response;
+    });
+    const user = userEvent.setup();
+    const panel = (revision: number) => (
+      <StoryPanel
+        modelId=""
+        awaitJob={async () => "succeeded"}
+        initialStoryId="story_1"
+        refreshRevision={revision}
+      />
+    );
+    const premise = () =>
+      document.querySelector<HTMLTextAreaElement>(".story-brief-editor textarea")?.value;
+    const view = render(panel(0));
+    await waitFor(() => expect(premise()).toBe("一つ目"));
+
+    hold = true;
+    view.rerender(panel(1));
+    await user.selectOptions(screen.getByLabelText("編集中のストーリー"), "story_2");
+    await waitFor(() => expect(premise()).toBe("二つ目"));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(premise()).toBe("二つ目");
+  });
+
   it("generates a scene's visual as a procedural clip and can then assemble without audio", async () => {
     const scene = makeScene({
       narration: "朝の光が街を照らしていた。",
