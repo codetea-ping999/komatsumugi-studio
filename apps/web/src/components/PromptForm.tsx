@@ -230,6 +230,10 @@ export function PromptForm({
   }, [formValues, mediaType, onDraftChange]);
 
   useEffect(() => {
+    // Not discovered yet: a restored draft must keep the model it was saved with.
+    if (modelOptions.length === 0) {
+      return;
+    }
     const selectedModel = modelOptions.find((option) => option.id === formValues.modelId);
     if (selectedModel?.isAvailable) {
       if (mediaType === "audio") {

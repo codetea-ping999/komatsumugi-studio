@@ -378,6 +378,10 @@ export function StoryPanel({
   const [characters, setCharacters] = useState("");
   const [editPremise, setEditPremise] = useState("");
   const [editLogline, setEditLogline] = useState("");
+  // A background refresh brings new scene assets, not a reason to drop a
+  // premise or logline that is being rewritten.
+  const savedBrief = useRef({ premise: "", logline: "" });
+  const keepBriefEdits = useRef(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [pending, setPending] = useState<PendingStage>(null);
@@ -459,6 +463,7 @@ export function StoryPanel({
     void getStory(selectedStoryId)
       .then((next) => {
         if (isCurrent) {
+          keepBriefEdits.current = true;
           setDetail(next);
         }
       })
@@ -495,8 +500,17 @@ export function StoryPanel({
     orderedScenes.find((scene) => scene.id === scriptTargetId) ?? null;
 
   useEffect(() => {
-    setEditPremise(story?.premise ?? "");
-    setEditLogline(story?.logline ?? "");
+    const next = { premise: story?.premise ?? "", logline: story?.logline ?? "" };
+    const saved = savedBrief.current;
+    const keepEdits = keepBriefEdits.current;
+    savedBrief.current = next;
+    keepBriefEdits.current = false;
+    setEditPremise((current) =>
+      keepEdits && current !== saved.premise ? current : next.premise,
+    );
+    setEditLogline((current) =>
+      keepEdits && current !== saved.logline ? current : next.logline,
+    );
   }, [story]);
 
   async function handleCreate() {

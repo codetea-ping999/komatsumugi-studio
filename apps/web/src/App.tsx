@@ -325,11 +325,18 @@ function App() {
         setStatusMessage(t("{status}…", { status: t(jobStatusLabel(job.status)) }));
       })
       .catch((error: unknown) => {
-        // Keep the id through an outage; forget a job the API no longer has.
+        if (jobToResume.current !== jobId) {
+          return;
+        }
+        // Forget a job the API no longer has.
         if (error instanceof StudioHttpError && error.status === 404) {
           jobToResume.current = null;
           storeActiveJobId(null);
+          return;
         }
+        // Anything else may pass: polling retries and reports it from here.
+        setIsSubmitting(true);
+        setActiveJobId(jobId);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiReachable]);

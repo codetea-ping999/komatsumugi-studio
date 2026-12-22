@@ -290,6 +290,35 @@ describe("StoryPanel", () => {
     );
   });
 
+  it("keeps an unsaved premise when the timeline refreshes the story", async () => {
+    const calls = stubFetch([
+      ["/stories/story_1", { story: makeStory({ scenes: [makeScene({})] }), missing_assets: [] }],
+      ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 1 }] }],
+    ]);
+    const user = userEvent.setup();
+    const panel = (revision: number) => (
+      <StoryPanel
+        modelId=""
+        awaitJob={async () => "succeeded"}
+        initialStoryId="story_1"
+        refreshRevision={revision}
+      />
+    );
+    const view = render(panel(0));
+    await screen.findByRole("table");
+    const premise = document.querySelectorAll<HTMLTextAreaElement>(
+      ".story-brief-editor textarea",
+    )[0];
+    await waitFor(() => expect(premise.value).toBe("時を巻き戻せる少女"));
+    await user.clear(premise);
+    await user.type(premise, "書きかけの前提");
+    const before = calls.length;
+    view.rerender(panel(1));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(premise.value).toBe("書きかけの前提");
+  });
+
   it("generates a scene's visual as a procedural clip and can then assemble without audio", async () => {
     const scene = makeScene({
       narration: "朝の光が街を照らしていた。",

@@ -816,6 +816,44 @@ describe("Composer across a reload", () => {
     await waitFor(() => expect(document.title).toBe("Creative AI Studio"));
   });
 
+  it("keeps the saved model while the model list is still loading", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.localStorage.setItem(
+      "creative-ai-studio.composer-drafts.v1",
+      JSON.stringify({ video: { prompt: "海辺", modelId: "learned-video" } }),
+    );
+    stubStudioApi(makeVideoAsset(), () => true);
+    render(<App />);
+
+    await screen.findByRole("option", { name: /CogVideoX-2B Local/ });
+    const model = document.querySelector<HTMLSelectElement>("select[name=modelId]");
+    expect(model?.value).toBe("learned-video");
+  });
+
+  it("retries the running job when the first request after a reload fails", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.localStorage.setItem("creative-ai-studio.active-job", "job_rerun");
+    stubStudioApi(makeVideoAsset());
+    const base = globalThis.fetch;
+    let failures = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/jobs/job_rerun") && failures === 0) {
+          failures += 1;
+          return new Response("busy", { status: 503 });
+        }
+        return base(input, init);
+      }),
+    );
+    render(<App />);
+
+    expect(
+      await screen.findByRole("button", { name: "中断する" }, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect(failures).toBe(1);
+  });
+
   it("sends narration to the speech endpoint without music settings", async () => {
     window.localStorage.setItem("creative-ai-studio.media-type", "audio");
     const requests = stubStudioApi(makeVideoAsset());
