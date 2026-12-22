@@ -4,6 +4,7 @@ import { useLocale, useT } from "../i18n";
 import {
   backendUrlProblemMessages,
   endpointSourceLabels,
+  formatBackendEndpoint,
   formatCheckedAt,
   isBackendUrlProblem,
 } from "../lib/backendConnection";
@@ -146,7 +147,7 @@ export function BackendConnectionPanel({
         <div>
           <dt>{t("接続先")}</dt>
           <dd>
-            <code>{info?.endpoint ?? "—"}</code>
+            <code>{info ? formatBackendEndpoint(info) : "—"}</code>
           </dd>
         </div>
         <div>
