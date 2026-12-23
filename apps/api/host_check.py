@@ -9,6 +9,7 @@ on every supported Starlette version.
 
 from __future__ import annotations
 
+import ipaddress
 from collections.abc import Iterable
 
 from starlette.responses import PlainTextResponse
@@ -34,8 +35,9 @@ def host_from_header(value: str | None) -> str | None:
     """Return the host part of a Host header value, or ``None`` if malformed.
 
     ``127.0.0.1:8000`` -> ``127.0.0.1``, ``[::1]:8000`` -> ``::1``,
-    ``localhost`` -> ``localhost``. A bare IPv6 address without brackets is
-    not a valid Host header and is rejected.
+    ``localhost`` -> ``localhost``. A bare IPv6 address without brackets, and
+    anything in brackets that is not an IPv6 address (``[localhost]``,
+    ``[127.0.0.1]``), is not a valid Host header and is rejected.
     """
 
     if value is None:
@@ -50,7 +52,14 @@ def host_from_header(value: str | None) -> str | None:
         rest = value[end + 1 :]
         if rest and not (rest.startswith(":") and rest[1:].isdigit()):
             return None
-        return normalize_host(value[1:end])
+        # Brackets are only for IPv6 literals: "[localhost]" or "[127.0.0.1]"
+        # is malformed, not another spelling of an allowed name.
+        inner = value[1:end]
+        try:
+            ipaddress.IPv6Address(inner)
+        except ValueError:
+            return None
+        return normalize_host(inner)
     if value.count(":") > 1:
         return None
     host, sep, port = value.partition(":")
