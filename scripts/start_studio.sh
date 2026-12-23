@@ -87,8 +87,14 @@ start_api() {
 start_web() {
   WEB_LOG="$(create_log web)"
   chmod 600 "$WEB_LOG"
+  local web_args=(--host localhost --port "$WEB_PORT" --strictPort)
+  # The default bundled config loader can stall on macOS before Vite listens.
+  # Use the runner for this ESM config only on the affected platform.
+  if [[ "$(uname -s)" == Darwin ]]; then
+    web_args+=(--configLoader runner)
+  fi
   VITE_API_BASE_URL="$API_URL" nohup npm --prefix "$ROOT_DIR/apps/web" run dev -- \
-    --host localhost --port "$WEB_PORT" --strictPort --configLoader runner >"$WEB_LOG" 2>&1 < /dev/null &
+    "${web_args[@]}" >"$WEB_LOG" 2>&1 < /dev/null &
 }
 
 open_studio() {
