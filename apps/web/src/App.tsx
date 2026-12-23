@@ -244,12 +244,12 @@ function App() {
   const [imageRetake, setImageRetake] = useState<{
     assetId: string;
     jobId: string;
-    sameSeed: boolean;
+    /** null when picked up after a reload: the job does not record it. */
+    sameSeed: boolean | null;
     status: "pending" | "failed" | "unavailable";
   } | null>(null);
   // This app has one composer job tracker. Reserve it before a source-image
-  // retake POST and keep it reserved until that exact job settles. Reloads
-  // start a new UI session; accepted jobs still live in the backend.
+  // retake POST and keep it reserved until that exact job settles.
   const imageRetakeLock = useRef<{ jobId: string | null } | null>(null);
   const generationStarting = useRef(false);
   const jobPresentationEpoch = useRef(0);
@@ -260,6 +260,19 @@ function App() {
       ? status === "done" ? null : { ...current, status }
       : current);
   }
+  // After a reload the job itself says which work it is a retake of.
+  function resumeImageRetake(job: JobResponse): void {
+    const { source_asset_id: assetId, reuse_action: reuseAction } = job.request?.params ?? {};
+    if (job.media_type !== "image" || reuseAction !== "rerun" || typeof assetId !== "string") return;
+    if (!terminalStatuses.has(job.status)) {
+      imageRetakeLock.current = { jobId: job.id };
+      setImageRetake({ assetId, jobId: job.id, sameSeed: null, status: "pending" });
+    } else if (job.status === "failed") {
+      setImageRetake({ assetId, jobId: job.id, sameSeed: null, status: "failed" });
+    }
+  }
+  // A resumed job whose first request failed is only identified by polling.
+  const unidentifiedResumedJobId = useRef<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [readinessError, setReadinessError] = useState<string | null>(null);
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
@@ -282,6 +295,10 @@ function App() {
     },
     onJobUpdate: async (payload, refreshAfterFinish) => {
       if (imageRetakeLock.current && imageRetakeLock.current.jobId !== payload.id) return;
+      if (unidentifiedResumedJobId.current === payload.id) {
+        unidentifiedResumedJobId.current = null;
+        resumeImageRetake(payload);
+      }
       if (terminalStatuses.has(payload.status)) {
         settleImageRetake(payload.id, payload.status === "failed" ? "failed" : "done");
         setIsSubmitting(false);
@@ -333,7 +350,9 @@ function App() {
       ? t("画像の再生成に失敗しました。元の作品は変更されていません。")
       : selectedImageRetake.status === "unavailable"
         ? t("画像の再生成結果を確認できませんでした。")
-        : selectedImageRetake.sameSeed
+        : selectedImageRetake.sameSeed === null
+          ? null
+          : selectedImageRetake.sameSeed
           ? t("保存されたシードと設定で再試行します。")
           : t("新しいシードで別テイクを作ります。")
     : null;
@@ -362,6 +381,7 @@ function App() {
         }
         jobToResume.current = null;
         setLatestJob(job);
+        resumeImageRetake(job);
         if (terminalStatuses.has(job.status)) {
           storeActiveJobId(null);
           return;
@@ -381,6 +401,7 @@ function App() {
           return;
         }
         // Anything else may pass: polling retries and reports it from here.
+        unidentifiedResumedJobId.current = jobId;
         setIsSubmitting(true);
         setActiveJobId(jobId);
       });
@@ -1204,7 +1225,8 @@ function App() {
     const sourceMediaType = toComposerMediaType(sourceAsset.media_type);
     const trackImageRetake = sourceMediaType === "image" && action === "rerun" && basis === "source-request";
     if (trackImageRetake) {
-      if (activeJobId || isSubmitting || isAssetBusy) {
+      // A job still being picked up after a reload owns the tracker too.
+      if (activeJobId || jobToResume.current || isSubmitting || isAssetBusy) {
         setAssetMessage(t("処理中の生成が終わってから再試行してください。"));
         return false;
       }

@@ -934,6 +934,64 @@ describe("Composer across a reload", () => {
     expect(failures).toBe(1);
   });
 
+  it.each([
+    { name: "while it runs", firstStatus: 200, initial: "queued" as JobStatus },
+    { name: "after the first request fails", firstStatus: 503, initial: "queued" as JobStatus },
+    { name: "after it failed during the reload", firstStatus: 200, initial: "failed" as JobStatus },
+  ])("ties a resumed image retake to its original $name", async ({ firstStatus, initial }) => {
+    window.location.hash = "#/library";
+    window.localStorage.setItem("creative-ai-studio.media-type", "image");
+    window.localStorage.setItem("creative-ai-studio.active-job", "job_rerun");
+    const video = makeVideoAsset();
+    const original: GalleryAssetDetailResponse = {
+      ...video,
+      media_type: "image",
+      prompt: "Original rose",
+      project_id: null,
+      project_name: null,
+      request_snapshot: { ...video.request_snapshot, media_type: "image", output_format: "png" },
+    };
+    const other: GalleryAssetDetailResponse = {
+      ...original, asset_id: "other_asset", job_id: "other_job", prompt: "Unrelated iris",
+    };
+    let jobStatus: JobStatus = initial;
+    stubStudioApi(original, undefined, undefined, true, { status: () => jobStatus, otherAsset: other });
+    const base = globalThis.fetch;
+    let jobRequests = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await base(input, init);
+        if (!String(input).endsWith("/jobs/job_rerun")) return response;
+        jobRequests += 1;
+        if (jobRequests === 1 && firstStatus !== 200) return new Response("busy", { status: firstStatus });
+        const job = await response.json();
+        // What the reuse route stores with every job it queues.
+        const params = { ...job.request.params, source_asset_id: original.asset_id, reuse_action: "rerun" };
+        return Response.json({ ...job, request: { ...job.request, params } });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    const warning = "画像の再生成に失敗しました。元の作品は変更されていません。";
+    const newTake = async () =>
+      (await screen.findByRole("button", { name: "別テイクを作る" })) as HTMLButtonElement;
+
+    if (initial === "queued") {
+      await waitFor(async () => expect((await newTake()).disabled).toBe(true), { timeout: 4000 });
+      expect(screen.queryByText(warning)).toBeNull();
+      jobStatus = "failed";
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+    }
+    expect((await screen.findByText(warning, undefined, { timeout: 4000 })).getAttribute("role")).toBe("alert");
+    await waitFor(async () => expect((await newTake()).disabled).toBe(false));
+    expect(window.localStorage.getItem("creative-ai-studio.active-job")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "リスト" }));
+    await user.click(await screen.findByRole("button", { name: /Unrelated iris/ }));
+    await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
+  });
+
   it("sends narration to the speech endpoint without music settings", async () => {
     window.localStorage.setItem("creative-ai-studio.media-type", "audio");
     const requests = stubStudioApi(makeVideoAsset());
