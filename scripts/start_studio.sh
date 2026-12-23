@@ -88,7 +88,7 @@ start_web() {
   WEB_LOG="$(create_log web)"
   chmod 600 "$WEB_LOG"
   VITE_API_BASE_URL="$API_URL" nohup npm --prefix "$ROOT_DIR/apps/web" run dev -- \
-    --host localhost --port "$WEB_PORT" --strictPort >"$WEB_LOG" 2>&1 < /dev/null &
+    --host localhost --port "$WEB_PORT" --strictPort --configLoader runner >"$WEB_LOG" 2>&1 < /dev/null &
 }
 
 open_studio() {
