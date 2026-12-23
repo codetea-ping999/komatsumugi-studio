@@ -79,11 +79,10 @@ class HostCheckMiddleware:
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
-        raw = None
-        for key, val in scope.get("headers", []):
-            if key == b"host":
-                raw = val.decode("latin-1")
-                break
+        # A served request must carry exactly one Host authority. Reject duplicates
+        # even when both values are equal; never rely on which value a server picks.
+        host_values = [val for key, val in scope.get("headers", []) if key.lower() == b"host"]
+        raw = host_values[0].decode("latin-1") if len(host_values) == 1 else None
         host = host_from_header(raw)
         if host is None or host not in self.allowed_hosts:
             if scope["type"] == "websocket":

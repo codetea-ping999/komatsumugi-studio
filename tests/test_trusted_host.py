@@ -131,3 +131,64 @@ class RejectionTests(unittest.TestCase):
         scope = {"type": "websocket", "headers": [(b"host", b"localhost:8000")]}
         asyncio.run(HostCheckMiddleware(app, ["localhost"])(scope, None, None))
         self.assertEqual(reached, [True])
+
+
+class HostBoundaryTests(unittest.TestCase):
+    def test_testserver_is_not_a_default_served_name(self) -> None:
+        with mock.patch.dict(os.environ, {"API_HOST": "", "API_ALLOWED_HOSTS": ""}):
+            self.assertEqual(_allowed_hosts(), ["127.0.0.1", "localhost", "::1"])
+
+    def test_testserver_requires_an_explicit_host_setting(self) -> None:
+        with mock.patch.dict(
+            os.environ, {"API_HOST": "", "API_ALLOWED_HOSTS": "testserver, studio.local"}
+        ):
+            self.assertEqual(
+                _allowed_hosts(), ["127.0.0.1", "localhost", "::1", "testserver", "studio.local"]
+            )
+
+    def _invoke(self, scope_type, headers):
+        import asyncio
+
+        from apps.api.host_check import HostCheckMiddleware
+
+        reached = []
+        sent = []
+
+        async def app(scope, receive, send):
+            reached.append(scope["type"])
+
+        async def receive():
+            return {"type": "websocket.connect"}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": scope_type, "headers": headers}
+        asyncio.run(HostCheckMiddleware(app, ["localhost"])(scope, receive, send))
+        return reached, sent
+
+    def test_http_requires_exactly_one_host(self) -> None:
+        single = [(b"host", b"localhost:8000")]
+        self.assertEqual(self._invoke("http", single), (["http"], []))
+        for duplicate in (
+            [],
+            single + single,
+            single + [(b"host", b"unserved.invalid")],
+            [(b"host", b"unserved.invalid")] + single,
+            single + [(b"Host", b"localhost")],
+        ):
+            with self.subTest(headers=duplicate):
+                reached, sent = self._invoke("http", duplicate)
+                self.assertEqual(reached, [])
+                self.assertEqual(sent[0]["type"], "http.response.start")
+                self.assertEqual(sent[0]["status"], 400)
+
+    def test_websocket_requires_exactly_one_host(self) -> None:
+        single = [(b"host", b"localhost:8000")]
+        self.assertEqual(self._invoke("websocket", single), (["websocket"], []))
+        for duplicate in ([], single + single, single + [(b"host", b"unserved.invalid")]):
+            with self.subTest(headers=duplicate):
+                reached, sent = self._invoke("websocket", duplicate)
+                self.assertEqual(reached, [])
+                self.assertEqual(sent, [{"type": "websocket.close", "code": 1008}])
+

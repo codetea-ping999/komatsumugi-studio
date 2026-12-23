@@ -99,9 +99,8 @@ def _tauri_webview_origins() -> list[str]:
 # blocks DNS rebinding: a web page on attacker.example can make its own name
 # resolve to 127.0.0.1, and the browser then treats requests to this API as
 # same-origin, so the CORS allowlist alone does not stop it from reading
-# outputs or starting jobs. "testserver" is the Host that the in-process
-# FastAPI/Starlette TestClient sends; it is not a routable name.
-_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "testserver")
+# outputs or starting jobs. TestClient-only names are opted in by tests/conftest.py.
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 
 def _allowed_hosts() -> list[str]:
