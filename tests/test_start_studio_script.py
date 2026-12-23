@@ -120,7 +120,7 @@ class StartStudioScriptTests(unittest.TestCase):
             web_launch = next(line for line in launches if "npm --prefix" in line)
             self.assertIn("|5174|", api_launch)
             self.assertIn("http://127.0.0.1:8123|5174|", web_launch)
-            self.assertIn("--host localhost --port 5174 --strictPort", web_launch)
+            self.assertIn("--host localhost --port 5174 --strictPort --configLoader runner", web_launch)
 
     def test_launcher_rejects_an_existing_api_with_stale_cors(self) -> None:
         with TemporaryDirectory() as tmp_dir:
