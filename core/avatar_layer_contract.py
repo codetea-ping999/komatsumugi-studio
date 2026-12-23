@@ -150,18 +150,20 @@ def validate(manifest, root, *, capture=None):
     ids = set()
     zs = set()
     require(isinstance(m['layers'], list) and 0 < len(m['layers']) <= 128, 'layers')
-    for l in m['layers']:
-        fields(l, 'id role z placement asset provenance', 'layer')
+    for layer in m['layers']:
+        fields(layer, 'id role z placement asset provenance', 'layer')
         require(
-            type(l['id']) is str
-            and re.fullmatch('[a-z][a-z0-9_]{0,63}', l['id'])
-            and l['id'] not in ids,
+            type(layer['id']) is str
+            and re.fullmatch('[a-z][a-z0-9_]{0,63}', layer['id'])
+            and layer['id'] not in ids,
             'duplicate or invalid id',
         )
-        require(type(l['role']) is str and l['role'] in ROLES, 'role')
-        require(integer(l['z'], 0, 127) and l['z'] not in zs, 'duplicate or invalid z')
-        require(type(l['provenance']) is str and l['provenance'] in PROVENANCE, 'provenance')
-        p = l['placement']
+        require(type(layer['role']) is str and layer['role'] in ROLES, 'role')
+        require(integer(layer['z'], 0, 127) and layer['z'] not in zs, 'duplicate or invalid z')
+        require(
+            type(layer['provenance']) is str and layer['provenance'] in PROVENANCE, 'provenance'
+        )
+        p = layer['placement']
         require(
             isinstance(p, list)
             and len(p) == 4
@@ -171,12 +173,12 @@ def validate(manifest, root, *, capture=None):
         )
         x, y, w, h = p
         require(x + w <= m['canvas'][0] and y + h <= m['canvas'][1], 'placement outside canvas')
-        name = asset(root, l['asset'], [w, h], True, budget)
+        name = asset(root, layer['asset'], [w, h], True, budget)
         require(name not in seen, 'duplicate asset/case alias')
         seen.add(name)
-        ids.add(l['id'])
-        zs.add(l['z'])
-        roles.add(l['role'])
+        ids.add(layer['id'])
+        zs.add(layer['z'])
+        roles.add(layer['role'])
     omitted = set()
     require(isinstance(m['omissions'], list), 'omissions')
     for o in m['omissions']:
@@ -219,8 +221,8 @@ def validate(manifest, root, *, capture=None):
             or not status['blockers'],
             'candidate cannot have blockers',
         )
-    m['layers'].sort(key=lambda l: l['z'])
-    m['omissions'].sort(key=lambda l: l['role'])
+    m['layers'].sort(key=lambda layer: layer['z'])
+    m['omissions'].sort(key=lambda omission: omission['role'])
     for status in m['backends'].values():
         status['blockers'].sort()
     missing = sorted(IKI_MIN - roles)
