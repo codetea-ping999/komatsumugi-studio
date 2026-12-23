@@ -52,6 +52,10 @@ class GenerationRequest(BaseModel):
         default_factory=dict,
         description="Media-specific generation parameters.",
     )
+    source_asset_id: str | None = Field(
+        default=None,
+        description="Project-owned Gallery image supplying the initial frame for image-to-video.",
+    )
     references: list[ReferenceImageInput] = Field(
         default_factory=list,
         description=(

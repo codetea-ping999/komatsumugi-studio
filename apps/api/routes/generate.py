@@ -86,6 +86,14 @@ class GenerateVideoRequest(BaseGenerateRequest):
     negative_prompt: str | None = None
 
 
+class GenerateImageToVideoRequest(GenerateVideoRequest):
+    """Use an existing project-owned Gallery image as the first frame."""
+
+    task_type: ClassVar[str | None] = "image-to-video"
+    model_id: str = Field(default="cogvideox-i2v")
+    source_asset_id: str = Field(min_length=1, max_length=128)
+
+
 class Generate3DRequest(BaseGenerateRequest):
     """Convenience request shape for 3D asset generation (GLB output)."""
 
@@ -334,6 +342,18 @@ def generate_speech(
 )
 def generate_video(
     request: GenerateVideoRequest,
+    services: ApplicationServices = Depends(get_services),
+) -> CreateJobResponse:
+    return _enqueue_generation(services, "video", request)
+
+
+@router.post(
+    "/image-to-video",
+    response_model=CreateJobResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def generate_image_to_video(
+    request: GenerateImageToVideoRequest,
     services: ApplicationServices = Depends(get_services),
 ) -> CreateJobResponse:
     return _enqueue_generation(services, "video", request)

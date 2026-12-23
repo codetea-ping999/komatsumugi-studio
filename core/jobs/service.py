@@ -7,6 +7,8 @@ from uuid import uuid4
 
 from typing import TYPE_CHECKING, cast
 
+from core.i2v_source import validate_image_to_video_source
+from core.model_readiness import evaluate_manifest_readiness
 from core.models import ModelService
 from core.reference_capabilities import (
     DEFAULT_REFERENCE_STRENGTH,
@@ -271,6 +273,24 @@ class JobService:
         `reference_capability` at all, exactly as if no references had been
         supplied.
         """
+
+        if (request.media_type, request.task_type) == ("video", "image-to-video"):
+            validate_image_to_video_source(request, self.asset_repository, project_id)
+            manifest = self._resolve_manifest_for_references(request)
+            if manifest is None or manifest.default_params.get(
+                "pipeline_class"
+            ) != "CogVideoXImageToVideoPipeline":
+                raise UnsupportedReferenceError(
+                    "Choose the installed CogVideoX image-to-video model."
+                )
+            readiness = evaluate_manifest_readiness(manifest)
+            if not readiness.is_ready:
+                raise UnsupportedReferenceError(readiness.message)
+            return
+        if request.source_asset_id is not None:
+            raise UnsupportedReferenceError(
+                "This task does not accept a Gallery source_asset_id."
+            )
 
         if request.references and self.asset_repository is not None:
             # #201 follow-up (Codex P1 on PR #376): a reference asset from a

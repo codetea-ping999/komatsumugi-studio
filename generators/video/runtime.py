@@ -399,6 +399,7 @@ class LearnedVideoRuntime(BaseVideoRuntime):
         output_dir: Path,
         effective_params: dict[str, Any],
         context: "GenerationContext | None" = None,
+        source_image: Image.Image | None = None,
     ) -> dict[str, Any]:
         renderer = runtime_obj.get("renderer")
         pipeline = runtime_obj.get("pipeline")
@@ -423,6 +424,13 @@ class LearnedVideoRuntime(BaseVideoRuntime):
             "output_format": request.output_format or effective_params.get("output_format", "mp4"),
             **effective_params,
         }
+        adapter = runtime_obj.get("runtime_adapter")
+        if adapter == "learned_image_to_video":
+            if source_image is None:
+                raise RuntimeError("The image-to-video runtime did not receive a source image.")
+            generation_kwargs["image"] = source_image
+        elif source_image is not None:
+            raise RuntimeError("This video runtime cannot use a first-frame image.")
         if context is not None:
             # The loaded model's own callable is opaque third-party code (see
             # LearnedVideoLoader), so step-level cancellation only happens if
@@ -496,7 +504,9 @@ class LearnedVideoRuntime(BaseVideoRuntime):
                     ),
                     "params": dict(effective_params),
                     "runtime_metadata": {
-                        "runtime_adapter": "learned_text_to_video",
+                        "runtime_adapter": runtime_obj.get(
+                            "runtime_adapter", "learned_text_to_video",
+                        ),
                         "manifest_runtime": manifest.runtime,
                         **dict(normalized.get("metadata", {})),
                     },
@@ -513,7 +523,7 @@ class LearnedVideoRuntime(BaseVideoRuntime):
                 "output_format": Path(output_path).suffix.lstrip(".") or "mp4",
                 "params": dict(effective_params),
                 "runtime_metadata": {
-                    "runtime_adapter": "learned_text_to_video",
+                    "runtime_adapter": runtime_obj.get("runtime_adapter", "learned_text_to_video"),
                     "manifest_runtime": manifest.runtime,
                 },
             }
@@ -546,7 +556,7 @@ class LearnedVideoRuntime(BaseVideoRuntime):
                 "output_format": "gif",
                 "params": dict(effective_params),
                 "runtime_metadata": {
-                    "runtime_adapter": "learned_text_to_video",
+                    "runtime_adapter": runtime_obj.get("runtime_adapter", "learned_text_to_video"),
                     "manifest_runtime": manifest.runtime,
                     "frame_count": len(generated),
                 },
@@ -630,7 +640,7 @@ class VideoRuntimeRouter:
 
     def resolve(self, runtime_obj: dict[str, Any]) -> BaseVideoRuntime:
         runtime_adapter = str(runtime_obj.get("runtime_adapter", "procedural_storyboard"))
-        if runtime_adapter == "learned_text_to_video":
+        if runtime_adapter in {"learned_text_to_video", "learned_image_to_video"}:
             return self.learned_runtime
         return self.procedural_runtime
 

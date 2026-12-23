@@ -31,6 +31,7 @@ from generators.model3d import Model3DGenerator
 from generators.registry import GeneratorRegistry
 from generators.text import TextGenerator
 from generators.video import AssemblyGenerator, VideoGenerator
+from generators.video.generator import ImageToVideoGenerator
 
 
 @dataclass(slots=True)
@@ -371,6 +372,16 @@ def create_default_generator_registry(
     )
     registry.register("video", video_generator)
     registry.register("video", video_generator, task_type="text-to-video")
+    if asset_repository is not None:
+        registry.register(
+            "video",
+            ImageToVideoGenerator(
+                resolved_model_service,
+                asset_repository,
+                output_dir=resolved_output_dir.parent / "videos",
+            ),
+            task_type="image-to-video",
+        )
     registry.register(
         "video",
         create_default_assembly_generator(
