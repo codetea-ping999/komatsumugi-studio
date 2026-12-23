@@ -417,11 +417,18 @@ def build_voicevox_runtime(
             labels=speaker_labels,
         )
 
-        query_response = httpx.post(
-            f"{resolved_base_url}/audio_query",
-            params={"text": cleaned, "speaker": speaker_id},
-            timeout=timeout,
-        )
+        try:
+            query_response = httpx.post(
+                f"{resolved_base_url}/audio_query",
+                params={"text": cleaned, "speaker": speaker_id},
+                timeout=timeout,
+            )
+        except httpx.ConnectError as exc:
+            # "[Errno 111] Connection refused" alone does not say what to start.
+            raise RuntimeError(
+                f"VOICEVOX engine is not running at {endpoint_origin}. "
+                "Start VOICEVOX and try again."
+            ) from exc
         query_response.raise_for_status()
         query = query_response.json()
         query["speedScale"] = resolved_speed

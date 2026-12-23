@@ -1,5 +1,12 @@
-import type { BackendEndpointSource, BackendUrlProblem } from "../runtime";
+import type { BackendConnectionInfo, BackendEndpointSource, BackendUrlProblem } from "../runtime";
 import type { Locale } from "../i18n";
+
+/** Display only: keep an empty browser request base relative to the page. */
+export function formatBackendEndpoint(info: BackendConnectionInfo): string {
+  return !info.canEdit && info.endpoint === "" && typeof window !== "undefined"
+    ? window.location.origin
+    : info.endpoint;
+}
 
 /** Japanese source strings (i18n keys) naming where the endpoint came from. */
 export const endpointSourceLabels: Record<BackendEndpointSource, string> = {

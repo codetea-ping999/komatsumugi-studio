@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyStoryResult,
   assembleStory,
@@ -41,6 +41,12 @@ export type StoryPanelProps = {
   awaitJob: (jobId: string) => Promise<string>;
   /** A scene clip or the exported MP4 was saved, so the library list is stale. */
   onAssetSaved?: () => void;
+  /** Story to reopen when the panel is shown again. */
+  initialStoryId?: string;
+  /** Fires with the open story's id whenever its content was (re)read. */
+  onStoryUpdated?: (storyId: string) => void;
+  /** Bump to re-read the open story after something else changed it. */
+  refreshRevision?: number;
   /** Load one scene's visual brief into the image composer. */
   onGenerateSceneImage?: (scene: StoryScene) => void;
   /** Load one scene's narration into the audio composer. */
@@ -353,6 +359,9 @@ export function StoryPanel({
   onGenerateSceneImage,
   onGenerateSceneNarration,
   sceneModelIds,
+  initialStoryId = "",
+  onStoryUpdated,
+  refreshRevision = 0,
 }: StoryPanelProps) {
   const t = useT();
   const [stories, setStories] = useState<StorySummary[]>([]);
@@ -369,6 +378,13 @@ export function StoryPanel({
   const [characters, setCharacters] = useState("");
   const [editPremise, setEditPremise] = useState("");
   const [editLogline, setEditLogline] = useState("");
+  // A background refresh brings new scene assets, not a reason to drop a
+  // premise or logline that is being rewritten.
+  const savedBrief = useRef({ premise: "", logline: "" });
+  const keepBriefEdits = useRef(false);
+  // A slow answer for a story that is no longer selected must not replace the
+  // one on screen: saving would then write to the wrong story.
+  const detailRequest = useRef(0);
   const [isCreating, setIsCreating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [pending, setPending] = useState<PendingStage>(null);
@@ -377,6 +393,8 @@ export function StoryPanel({
   const [scriptSceneId, setScriptSceneId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Only the first load looks at this: later it is this panel that decides.
+  const initialStoryIdRef = useRef(initialStoryId);
 
   const refreshStories = useCallback(async () => {
     setListState("loading");
@@ -395,12 +413,22 @@ export function StoryPanel({
   }, [projectId]);
 
   useEffect(() => {
+    let isCurrent = true;
     setSelectedStoryId("");
     setDetail(null);
-    void refreshStories();
+    void refreshStories().then((items) => {
+      const resumeId = initialStoryIdRef.current;
+      if (isCurrent && items.some((entry) => entry.id === resumeId)) {
+        setSelectedStoryId((current) => current || resumeId);
+      }
+    });
+    return () => {
+      isCurrent = false;
+    };
   }, [refreshStories]);
 
   const loadDetail = useCallback(async (storyId: string) => {
+    const request = ++detailRequest.current;
     if (!storyId) {
       setDetail(null);
       setDetailState("ready");
@@ -410,10 +438,12 @@ export function StoryPanel({
     setDetailState("loading");
     try {
       const response = await getStory(storyId);
+      if (request !== detailRequest.current) return;
       setDetail(response);
       setDetailState("ready");
       setError("");
     } catch (cause) {
+      if (request !== detailRequest.current) return;
       setDetailState("error");
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -422,6 +452,39 @@ export function StoryPanel({
   useEffect(() => {
     void loadDetail(selectedStoryId);
   }, [loadDetail, selectedStoryId]);
+
+  useEffect(() => {
+    if (detail) {
+      onStoryUpdated?.(detail.story.id);
+    }
+  }, [detail, onStoryUpdated]);
+
+  // The timeline below filled a scene: re-read it so the missing-asset count
+  // and the export button follow.
+  useEffect(() => {
+    if (!refreshRevision || !selectedStoryId) {
+      return undefined;
+    }
+    let isCurrent = true;
+    const request = detailRequest.current;
+    void getStory(selectedStoryId)
+      .then((next) => {
+        if (isCurrent && request === detailRequest.current) {
+          keepBriefEdits.current = true;
+          setDetail(next);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (isCurrent && request === detailRequest.current) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+        }
+      });
+    return () => {
+      isCurrent = false;
+    };
+    // Selecting a story already loads it; only a new revision re-reads here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshRevision]);
 
   const story = detail?.story ?? null;
   const stages = useMemo(() => availableStages(story), [story]);
@@ -444,8 +507,17 @@ export function StoryPanel({
     orderedScenes.find((scene) => scene.id === scriptTargetId) ?? null;
 
   useEffect(() => {
-    setEditPremise(story?.premise ?? "");
-    setEditLogline(story?.logline ?? "");
+    const next = { premise: story?.premise ?? "", logline: story?.logline ?? "" };
+    const saved = savedBrief.current;
+    const keepEdits = keepBriefEdits.current;
+    savedBrief.current = next;
+    keepBriefEdits.current = false;
+    setEditPremise((current) =>
+      keepEdits && current !== saved.premise ? current : next.premise,
+    );
+    setEditLogline((current) =>
+      keepEdits && current !== saved.logline ? current : next.logline,
+    );
   }, [story]);
 
   async function handleCreate() {
@@ -748,7 +820,7 @@ export function StoryPanel({
             </option>
             {stories.map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.title || entry.id} — {entry.scene_count} scenes
+                {entry.title || entry.id} — {t("{count} シーン", { count: entry.scene_count })}
               </option>
             ))}
           </select>
@@ -968,7 +1040,9 @@ export function StoryPanel({
                         count: missingAudioCount(detail),
                       })
                     : "")
-                : t("ビジュアルが {count} 件不足しています。", {
+                : detail.story.scenes.length === 0
+                  ? t("シーンを生成すると、ここから動画に書き出せます。")
+                  : t("ビジュアルが {count} 件不足しています。", {
                     count: detail.missing_assets.filter((entry) => entry.role === "visual").length,
                   })}
             </p>
@@ -983,7 +1057,7 @@ export function StoryPanel({
                   .map((chapter) => (
                     <li key={chapter.id}>
                       <strong>{chapter.title || chapter.id}</strong>
-                      <span>{chapter.word_count.toLocaleString()} words</span>
+                      <span>{t("{count} 語", { count: chapter.word_count.toLocaleString() })}</span>
                       {chapter.prose_markdown ? <p>{chapter.prose_markdown}</p> : null}
                     </li>
                   ))}
