@@ -340,7 +340,7 @@ export function normalizeModelOption(item: ModelSummary): ModelOption {
     tags: item.tags,
     isAvailable: item.is_available,
     isDefault: item.is_default,
-    runtimeStatus: item.runtime_status ?? (item.is_available ? "ready" : "missing_files"),
+    runtimeStatus: item.runtime_status ?? (item.is_available ? "ready" : "unknown"),
     availabilityMessage: item.availability_message ?? "",
     supportsNegativePrompt: item.supports_negative_prompt ?? true,
   };
