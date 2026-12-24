@@ -1,3 +1,5 @@
+// @vitest-environment-options {"url":"http://localhost:18763/"}
+
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,7 +68,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(String(input));
+      const url = new URL(String(input), window.location.origin);
       fetchedOrigins.push(url.origin);
       return fetcher(url, init);
     }),
@@ -76,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
   window.localStorage.clear();
 });
@@ -90,6 +93,41 @@ const offline: Fetcher = () => {
 };
 
 describe("API offline in the browser", () => {
+  it("shows the same-origin release endpoint and retries with relative requests", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "");
+    fetcher = offline;
+    const user = userEvent.setup();
+    await renderApp();
+
+    const origin = "http://localhost:18763";
+    expect(window.location.origin).toBe(origin);
+    const banner = await screen.findByText("接続できません", { selector: "strong" });
+    const status = banner.closest("p") as HTMLElement;
+    expect(within(status).getByText(`接続先 ${origin} ・ 最終確認`, { exact: false })).toBeTruthy();
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => input === "/health")).toBe(true);
+
+    const healthCalls = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input).endsWith("/health"));
+    const before = healthCalls().length;
+    fetcher = onlineResponse;
+    await user.click(within(status).getByRole("button", { name: "再試行" }));
+    await waitFor(() =>
+      expect(screen.queryByText("接続できません", { selector: "strong" })).toBeNull(),
+    );
+    expect(healthCalls().length).toBeGreaterThan(before);
+    expect(healthCalls().every(([input]) => input === "/health")).toBe(true);
+  });
+
+  it("shows the same-origin release endpoint in Setup", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "");
+    fetcher = offline;
+    const user = userEvent.setup();
+    await renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "接続先を見る" }));
+    const panel = await screen.findByRole("region", { name: "API への接続" });
+    expect(within(panel).getByText("http://localhost:18763", { selector: "code" })).toBeTruthy();
+  });
+
   it("keeps the start_studio.sh hint, shows the endpoint, and recovers on retry", async () => {
     fetcher = offline;
     const user = userEvent.setup();
