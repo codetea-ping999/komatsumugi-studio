@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import {
-  defaultViewState, describeViewState, loadSavedViews, makeViewId, persistSavedViews, sameViewState,
+  defaultViewState, describeViewState, makeViewId, sameViewState,
   type GalleryViewState, type SavedGalleryView,
 } from "../lib/galleryViews";
 import "./GalleryBrowser.css";
 
-export function GalleryViewsPanel({ value, apply }: {
+export function GalleryViewsPanel({ value, apply, views, commit, reload }: {
   value: GalleryViewState;
   apply: (state: GalleryViewState) => void;
+  views: SavedGalleryView[];
+  commit: (views: SavedGalleryView[]) => void;
+  reload: () => void;
 }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [views, setViews] = useState<SavedGalleryView[]>(() => loadSavedViews());
   const [name, setName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -24,18 +26,13 @@ export function GalleryViewsPanel({ value, apply }: {
     return () => { if (node.open) node.close(); };
   }, []);
 
-  function commit(next: SavedGalleryView[]) {
-    setViews(next);
-    persistSavedViews(next);
-  }
-
   function save() {
     const trimmed = name.trim();
     if (!trimmed) {
       setError(t("ビュー名を入力してください。"));
       return;
     }
-    commit([...views, { id: makeViewId(), name: trimmed, state: { ...value, options: { ...value.options }, tags: [...value.tags] } }]);
+    commit([...views, { id: makeViewId(), name: trimmed, state: { ...value, options: { ...value.options }, tags: [...value.tags], staleTags: [...(value.staleTags ?? [])] } }]);
     setName("");
     setError("");
   }
@@ -50,7 +47,7 @@ export function GalleryViewsPanel({ value, apply }: {
 
   return <>
     <button type="button" className="secondary-button" aria-haspopup="dialog"
-      onClick={() => { setViews(loadSavedViews()); dialog.current?.showModal(); }}>
+      onClick={() => { reload(); dialog.current?.showModal(); }}>
       {t("保存ビュー")} <strong>{views.length}</strong>
     </button>
     <dialog ref={dialog} className="gallery-editor gallery-editor--wide" aria-labelledby="views-heading"
@@ -83,7 +80,7 @@ export function GalleryViewsPanel({ value, apply }: {
               <button type="button" className="secondary-button" onClick={() => setEditingId(null)}>{t("キャンセル")}</button>
             </> : <>
               <button type="button" className="view-apply" aria-pressed={sameViewState(view.state, value)}
-                onClick={() => { apply({ ...view.state, options: { ...view.state.options }, tags: [...view.state.tags] }); dialog.current?.close(); }}>
+                onClick={() => { apply({ ...view.state, options: { ...view.state.options }, tags: [...view.state.tags], staleTags: [...(view.state.staleTags ?? [])] }); dialog.current?.close(); }}>
                 <strong>{view.name}</strong>
                 <small>{describeViewState(view.state, t)}</small>
               </button>

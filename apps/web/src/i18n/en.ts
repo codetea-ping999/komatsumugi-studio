@@ -797,6 +797,7 @@ export const en: Record<string, string> = {
   "すべての条件をクリア": "Clear all filters",
   "保存": "Save",
   "タグを管理": "Manage tags",
+  "削除されたタグの条件を保持中: {tags}": "Deleted tag filters retained: {tags}",
   "すべてのタグ": "All tags",
   "名前を変更": "Rename",
   "複数のタグを統合": "Merge tags",

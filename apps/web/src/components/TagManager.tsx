@@ -3,6 +3,7 @@ import { useT } from "../i18n";
 import {
   deleteGalleryTags, mergeGalleryTags, renameGalleryTag, type TagOperationResponse,
 } from "../lib/galleryApi";
+import type { TagFilterChange } from "../lib/galleryViews";
 import "./GalleryBrowser.css";
 
 type Operation = "rename" | "merge" | "delete";
@@ -15,7 +16,7 @@ const prefixes = [
 
 export function TagManager({ counts, done }: {
   counts: Record<string, number>;
-  done: (result: TagOperationResponse) => void;
+  done: (result: TagOperationResponse, change: TagFilterChange) => void;
 }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -57,6 +58,9 @@ export function TagManager({ counts, done }: {
     setBusy(true);
     setError("");
     try {
+      const change: TagFilterChange = operation === "delete"
+        ? { operation, sourceTags: [...selected] }
+        : { operation, sourceTags: [...selected], targetTag: (operation === "rename" ? renameTo : mergeTo).trim() };
       let result: TagOperationResponse;
       if (operation === "rename") {
         result = await renameGalleryTag(selected[0], renameTo.trim(), dryRun);
@@ -65,9 +69,12 @@ export function TagManager({ counts, done }: {
       } else {
         result = await deleteGalleryTags(selected, dryRun);
       }
+      if (result.operation !== operation || result.dry_run !== dryRun) {
+        throw new Error("Unexpected tag operation response");
+      }
       setPreview(result);
       if (!dryRun) {
-        done(result);
+        done(result, change);
         setSelected([]);
         setRenameTo("");
         setMergeTo("");
