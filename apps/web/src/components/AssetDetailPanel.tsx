@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
+import { ImageTakeComparison } from "./ImageTakeComparison";
 import { Model3DFactsPanel } from "./Model3DFacts";
 import {
   getQuickReviewIssueOptions,
@@ -33,10 +34,12 @@ type AssetDetailPanelProps = {
   isFeedbackBusy: boolean;
   onOpenQuickReview: () => void;
   onQuickReview: (
-    kind: "accept" | "revise" | "rerun",
+    kind: "accept" | "revise" | "rerun" | "prepare",
     issueTags: QuickReviewIssueTag[],
   ) => Promise<boolean>;
   onReuse: () => void;
+  onNewTake: () => void;
+  onEditedTake?: () => void;
   canConditionMelody: boolean;
   melodyConditioningMessage: string;
   onConditionMelody: () => void;
@@ -63,6 +66,8 @@ export function AssetDetailPanel({
   onOpenQuickReview,
   onQuickReview,
   onReuse,
+  onNewTake,
+  onEditedTake,
   canConditionMelody,
   melodyConditioningMessage,
   onConditionMelody,
@@ -72,6 +77,7 @@ export function AssetDetailPanel({
   onSubmitFeedback,
 }: AssetDetailPanelProps) {
   const t = useT();
+  const hasSavedSeed = typeof detail.seed === "number" || typeof detail.request_snapshot?.seed === "number";
   const [isQuickReviewOpen, setIsQuickReviewOpen] = useState(false);
   const [quickReviewIssueTags, setQuickReviewIssueTags] = useState<QuickReviewIssueTag[]>([]);
   const [feedbackQuality, setFeedbackQuality] = useState("4");
@@ -102,7 +108,7 @@ export function AssetDetailPanel({
   }
 
   async function runQuickReview(
-    kind: "accept" | "revise" | "rerun",
+    kind: "accept" | "revise" | "rerun" | "prepare",
     issueTags: QuickReviewIssueTag[],
   ): Promise<void> {
     const shouldClose = await onQuickReview(kind, issueTags);
@@ -147,6 +153,9 @@ export function AssetDetailPanel({
           title={detail.prompt}
           subtitle={detail.project_name || t("プロジェクトなし")}
         />
+        {detail.media_type === "image" && detail.parent_asset_id && (
+          <ImageTakeComparison detail={detail} sourceId={detail.parent_asset_id} />
+        )}
         <div className="asset-actions">
           <button
             type="button"
@@ -166,16 +175,6 @@ export function AssetDetailPanel({
             aria-expanded={isQuickReviewOpen}
           >
             {t("少し直す")}
-          </button>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              void runQuickReview("rerun", []);
-            }}
-            disabled={isFeedbackBusy || isAssetBusy}
-          >
-            {t("作り直す")}
           </button>
         </div>
         {isQuickReviewOpen ? (
@@ -205,10 +204,30 @@ export function AssetDetailPanel({
               <button
                 type="button"
                 className="secondary-button"
+                onClick={() => {
+                  void runQuickReview("rerun", []);
+                }}
+                disabled={isFeedbackBusy || isAssetBusy}
+              >
+                {t("判定を保存して作り直す")}
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
                 onClick={closeQuickReview}
                 disabled={isFeedbackBusy || isAssetBusy}
               >
                 {t("キャンセル")}
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  void runQuickReview("prepare", quickReviewIssueTags);
+                }}
+                disabled={isFeedbackBusy || isAssetBusy || quickReviewIssueTags.length === 0}
+              >
+                {t("設定とモデルを見直す")}
               </button>
               <button
                 type="button"
@@ -228,10 +247,24 @@ export function AssetDetailPanel({
             type="button"
             className="dock-submit"
             onClick={onReuse}
-            disabled={isAssetBusy}
+            disabled={isAssetBusy || !hasSavedSeed}
+            aria-describedby={hasSavedSeed ? undefined : "missing-source-seed"}
           >
-            {t("同じ条件で作り直す")}
+            {t("同じ設定でもう一度")}
           </button>
+          <button type="button" className="secondary-button" onClick={onNewTake} disabled={isAssetBusy}>
+            {t("別テイクを作る")}
+          </button>
+          {onEditedTake ? (
+            <button type="button" className="secondary-button" onClick={onEditedTake} disabled={isAssetBusy}>
+              {t("編集内容で別案を作る")}
+            </button>
+          ) : null}
+          {!hasSavedSeed ? (
+            <small id="missing-source-seed" className="field-help">
+              {t("元のシードが保存されていないため、同じ設定では再試行できません。")}
+            </small>
+          ) : null}
           <button
             type="button"
             className="secondary-button"

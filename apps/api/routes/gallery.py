@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import secrets
 from typing import Any, Literal
@@ -11,6 +12,25 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
+from apps.api.routes.gallery_tags import (
+    AssetIdStr,
+    BulkUpdateGalleryTags,
+    TagDeleteRequest,
+    TagMergeRequest,
+    TagOperationResponse,
+    TagRenameRequest,
+    UpdateGalleryTags,
+    matches_tag,
+    normalize_tags,
+    tag_group,
+    validate_tag_name,
+)
+from core.auto_tags import (
+    AutoTagRule,
+    load_auto_tag_rules,
+    plan_auto_tags,
+    save_auto_tag_rules,
+)
 from apps.api.export_paths import resolve_export_dir, sanitize_export_name
 from bootstrap import ApplicationServices
 from core.assets import Asset
@@ -54,10 +74,13 @@ class GalleryItemResponse(BaseModel):
     success: bool = True
     batch_id: str | None = None
     batch_label: str | None = None
+    tags: list[str] = Field(default_factory=list)
 
 
 class GalleryAssetDetailResponse(GalleryItemResponse):
     """Detailed gallery asset payload with metadata and feedback."""
+
+    seed_decimal: str | None = None
 
     quality_report: dict[str, Any] = Field(default_factory=dict)
     request_snapshot: dict[str, Any] = Field(default_factory=dict)
@@ -66,7 +89,6 @@ class GalleryAssetDetailResponse(GalleryItemResponse):
     export_paths: list[str] = Field(default_factory=list)
     parent_asset_id: str | None = None
     lineage: list[str] = Field(default_factory=list)
-    tags: list[str] = Field(default_factory=list)
 
 
 class GalleryStatsResponse(BaseModel):
@@ -88,6 +110,7 @@ class ReuseAssetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["variation", "rerun", "melody"] = "rerun"
+    seed_mode: Literal["same"] | None = None
     prompt: str | None = None
     negative_prompt: str | None = None
     model_id: str | None = None
@@ -134,6 +157,74 @@ class BindAssetProjectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     project_id: str | None = None
+
+
+class AutoTagRulesPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rules: list[AutoTagRule] = Field(default_factory=list, max_length=100)
+
+
+class AutoTagApplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dry_run: bool = False
+    asset_ids: list[AssetIdStr] | None = Field(default=None, min_length=1, max_length=200)
+    media_type: str | None = None
+    project_id: str | None = None
+
+
+class AutoTagApplyResponse(BaseModel):
+    dry_run: bool
+    matched_count: int = Field(ge=0)
+    updated_count: int = Field(ge=0)
+    matched_asset_ids: list[str] = Field(default_factory=list)
+    added_tag_counts: dict[str, int] = Field(default_factory=dict)
+
+
+def _validate_tag_or_422(tag: str) -> str:
+    try:
+        return validate_tag_name(tag)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _validate_tags_or_422(tags: list[str]) -> list[str]:
+    return [_validate_tag_or_422(tag) for tag in normalize_tags(tags)]
+
+
+def _apply_tag_changes(
+    services: ApplicationServices,
+    desired: dict[str, list[str]],
+) -> list[str]:
+    """Apply already-validated tag lists and return the changed asset ids."""
+
+    changed = [
+        asset_id
+        for asset_id, tags in desired.items()
+        if (asset := services.asset_repository.get(asset_id)) is not None
+        and asset.tags != tags
+    ]
+    if changed:
+        services.asset_repository.apply_tag_edits(
+            {asset_id: (desired[asset_id], None) for asset_id in changed}
+        )
+    return changed
+
+
+def _tag_operation_response(
+    operation: str,
+    *,
+    affected: list[str],
+    dry_run: bool,
+) -> TagOperationResponse:
+    return TagOperationResponse(
+        operation=operation,  # type: ignore[arg-type]
+        dry_run=dry_run,
+        affected_count=len(affected),
+        updated_count=0 if dry_run else len(affected),
+        affected_asset_ids=affected,
+    )
 
 
 def _build_job_to_batch_map(services: ApplicationServices) -> dict[str, tuple[str, str]]:
@@ -214,6 +305,7 @@ def _serialize_gallery_item(
         success=Path(asset.path).exists(),
         batch_id=batch_id,
         batch_label=batch_label,
+        tags=asset.tags,
     )
 
 
@@ -229,7 +321,9 @@ def _serialize_gallery_detail(
     quality_report = _extract_quality_report(asset, feedback_summary)
     summary = _serialize_gallery_item(asset, services)
     request_snapshot = _request_from_asset(asset, source_job)
+    exact_seed = request_snapshot.seed
     return GalleryAssetDetailResponse(
+        seed_decimal=str(exact_seed) if exact_seed is not None else None,
         **summary.model_dump(),
         quality_report=quality_report,
         request_snapshot=request_snapshot.model_dump(mode="json"),
@@ -238,7 +332,6 @@ def _serialize_gallery_detail(
         export_paths=list(asset.export_paths),
         parent_asset_id=asset.parent_asset_id,
         lineage=list(asset.lineage),
-        tags=list(asset.tags),
     )
 
 
@@ -297,6 +390,28 @@ def _build_reuse_request(
             model_id=selected_model_id,
         )
 
+    if req.seed_mode == "same":
+        if req.action != "rerun" or req.seed is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="seed_mode=same requires rerun without an explicit seed.",
+            )
+        if source_request.seed is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "code": "source_seed_unavailable",
+                    "message": "No saved seed is available for this asset.",
+                },
+            )
+        seed = source_request.seed
+    elif req.seed is not None:
+        seed = req.seed
+    elif req.action == "rerun":
+        seed = secrets.randbits(63)
+    else:
+        seed = source_request.seed
+
     next_params = {
         **dict(source_request.params),
         **dict(req.params),
@@ -320,13 +435,7 @@ def _build_reuse_request(
                 else source_request.negative_prompt
             ),
             "model_id": selected_model_id,
-            "seed": (
-                req.seed
-                if req.seed is not None
-                else secrets.randbits(63)
-                if req.action == "rerun"
-                else source_request.seed
-            ),
+            "seed": seed,
             "output_format": (
                 req.output_format
                 if req.output_format is not None
@@ -417,31 +526,374 @@ def list_gallery(
 ) -> list[GalleryItemResponse]:
     batch_lookup = _build_job_to_batch_map(services)
 
-    if batch_id is not None:
-        # A batch's items can be older than the page the plain ``limit`` would
-        # return, so filter by membership first and apply ``limit`` after.
-        batch_job_ids = {
-            job_id for job_id, (owner_id, _label) in batch_lookup.items() if owner_id == batch_id
-        }
-        items = [
-            item
-            for item in services.asset_repository.list_all(
-                media_type=media_type,
-                project_id=project_id,
-                query_text=q,
-            )
-            if item.job_id in batch_job_ids
-        ][:limit]
-    else:
-        items = services.asset_repository.list_all(
-            media_type=media_type,
-            project_id=project_id,
-            query_text=q,
-            limit=limit,
-        )
+    items = _matching_assets(services, batch_lookup, media_type, project_id, q, batch_id)
     return [
-        _serialize_gallery_item(item, services, batch_lookup=batch_lookup) for item in items
+        _serialize_gallery_item(item, services, batch_lookup=batch_lookup) for item in items[:limit]
     ]
+
+
+def _rating_sort_value(asset: Asset) -> float:
+    report = asset.metadata.get("quality_report")
+    if isinstance(report, dict):
+        score = report.get("quality_score")
+        if isinstance(score, (int, float)):
+            return float(score)
+    return -1.0
+
+
+def _sort_gallery_items(items: list[Asset], order: str) -> list[Asset]:
+    if order == "oldest":
+        return sorted(items, key=lambda item: (item.created_at, item.id))
+    if order == "updated":
+        return sorted(items, key=lambda item: (item.updated_at, item.created_at), reverse=True)
+    if order == "rating":
+        return sorted(
+            items,
+            key=lambda item: (_rating_sort_value(item), item.created_at, item.id),
+            reverse=True,
+        )
+    if order == "reuse":
+        return sorted(
+            items,
+            key=lambda item: (
+                int(item.metadata.get("reuse_count", 0)),
+                item.created_at,
+                item.id,
+            ),
+            reverse=True,
+        )
+    if order == "export":
+        return sorted(
+            items,
+            key=lambda item: (len(item.export_paths), item.created_at, item.id),
+            reverse=True,
+        )
+    return sorted(
+        items,
+        key=lambda item: (item.created_at, item.id),
+        reverse=True,
+    )
+
+
+def _matching_assets(
+    services: ApplicationServices,
+    batch_lookup: dict[str, tuple[str, str]],
+    media_type: str | None,
+    project_id: str | None,
+    q: str | None,
+    batch_id: str | None,
+) -> list[Asset]:
+    items = services.asset_repository.list_all(
+        media_type=media_type, project_id=project_id, query_text=q,
+    )
+    if batch_id is None:
+        return items
+    return [item for item in items if batch_lookup.get(item.job_id, (None, None))[0] == batch_id]
+
+
+class GalleryPage(BaseModel):
+    items: list[GalleryItemResponse]
+    total: int
+    tag_counts: dict[str, int]
+    untagged_count: int
+    related_counts: dict[str, int]
+    cover_path: str | None
+
+
+SearchTarget = Literal["all", "tag", "exact", "prompt", "model"]
+
+
+def _keyword_matches(item: Asset, target: SearchTarget, keyword: str) -> bool:
+    if target == "prompt":
+        return keyword in item.prompt.casefold()
+    if target == "model":
+        return keyword in (item.model_id or "").casefold()
+    return matches_tag(item.tags, keyword, exact=target == "exact")
+
+
+@router.get("/browse", response_model=GalleryPage)
+def browse_gallery(
+    media_type: str | None = None,
+    project_id: str | None = None,
+    q: str | None = None,
+    batch_id: str | None = None,
+    tag: list[str] = Query(default=[]),
+    untagged: bool = False,
+    target: SearchTarget = "all",
+    days: int = Query(0, ge=0, le=3650),
+    order: Literal[
+        "newest", "oldest", "updated", "rating", "reuse", "export"
+    ] = "newest",
+    offset: int = Query(0, ge=0),
+    limit: int = Query(24, ge=1, le=100),
+    services: ApplicationServices = Depends(get_services),
+) -> GalleryPage:
+    lookup = _build_job_to_batch_map(services)
+    items = _matching_assets(
+        services, lookup, media_type, project_id,
+        q if target == "all" else None, batch_id,
+    )
+    if target != "all" and q:
+        keyword = q.strip().casefold()
+        items = [item for item in items if _keyword_matches(item, target, keyword)]
+    if days:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+        items = [item for item in items if item.created_at >= cutoff]
+    items = _sort_gallery_items(items, order)
+    counts = Counter(name for item in items for name in dict.fromkeys(item.tags))
+    untagged_count = sum(not item.tags for item in items)
+    required = set(tag)
+    matches = [
+        item for item in items
+        if (not untagged or not item.tags) and required.issubset(item.tags)
+    ]
+    related = Counter(
+        name for item in matches for name in dict.fromkeys(item.tags) if name not in required
+    ) if required else Counter()
+    return GalleryPage(
+        related_counts=dict(related.most_common(16)),
+        cover_path=matches[0].preview_path if required and matches else None,
+        items=[
+            _serialize_gallery_item(item, services, batch_lookup=lookup)
+            for item in matches[offset : offset + limit]
+        ],
+        total=len(matches),
+        tag_counts=dict(counts.most_common()),
+        untagged_count=untagged_count,
+    )
+
+
+@router.patch("/tags/bulk", response_model=TagOperationResponse)
+def bulk_update_gallery_tags(
+    req: BulkUpdateGalleryTags,
+    services: ApplicationServices = Depends(get_services),
+) -> TagOperationResponse:
+    asset_ids = list(dict.fromkeys(req.asset_ids))
+    assets: list[Asset] = []
+    missing: list[str] = []
+    for asset_id in asset_ids:
+        asset = services.asset_repository.get(asset_id)
+        if asset is None:
+            missing.append(asset_id)
+        else:
+            assets.append(asset)
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Gallery asset not found: {', '.join(missing[:5])}",
+        )
+    add = _validate_tags_or_422(req.add)
+    remove = normalize_tags(req.remove)
+    desired: dict[str, list[str]] = {}
+    for asset in assets:
+        if req.mode == "clear":
+            next_tags: list[str] = []
+        elif req.mode == "replace":
+            next_tags = list(add)
+        else:
+            next_tags = [tag for tag in asset.tags if tag not in remove]
+            for tag in add:
+                if tag not in next_tags:
+                    next_tags.append(tag)
+        if len(next_tags) > 32:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Tag limit (32) exceeded for {asset.id}",
+            )
+        desired[asset.id] = next_tags
+    changed = _apply_tag_changes(services, desired)
+    return TagOperationResponse(
+        operation="bulk",
+        affected_count=len(changed),
+        updated_count=len(changed),
+        affected_asset_ids=changed,
+    )
+
+
+@router.post("/tags/rename", response_model=TagOperationResponse)
+def rename_gallery_tag(
+    req: TagRenameRequest,
+    services: ApplicationServices = Depends(get_services),
+) -> TagOperationResponse:
+    old_tag = _validate_tag_or_422(req.old_tag)
+    new_tag = _validate_tag_or_422(req.new_tag)
+    if tag_group(old_tag) != tag_group(new_tag):
+        raise HTTPException(
+            status_code=422,
+            detail="Renaming across character:/category:/free groups is not allowed",
+        )
+    desired: dict[str, list[str]] = {}
+    for asset in services.asset_repository.list_all():
+        if old_tag not in asset.tags:
+            continue
+        next_tags: list[str] = []
+        for tag in asset.tags:
+            replacement = new_tag if tag == old_tag else tag
+            if replacement not in next_tags:
+                next_tags.append(replacement)
+        if asset.tags != next_tags:
+            desired[asset.id] = next_tags
+    if req.dry_run:
+        return _tag_operation_response("rename", affected=list(desired), dry_run=True)
+    changed = _apply_tag_changes(services, desired)
+    return _tag_operation_response("rename", affected=changed, dry_run=False)
+
+
+@router.post("/tags/merge", response_model=TagOperationResponse)
+def merge_gallery_tags(
+    req: TagMergeRequest,
+    services: ApplicationServices = Depends(get_services),
+) -> TagOperationResponse:
+    target = _validate_tag_or_422(req.target_tag)
+    sources = _validate_tags_or_422(req.source_tags)
+    if any(tag_group(source) != tag_group(target) for source in sources):
+        raise HTTPException(
+            status_code=422,
+            detail="Merging across character:/category:/free groups is not allowed",
+        )
+    source_set = set(sources)
+    desired: dict[str, list[str]] = {}
+    for asset in services.asset_repository.list_all():
+        if not any(tag in source_set for tag in asset.tags):
+            continue
+        next_tags = [tag for tag in asset.tags if tag not in source_set]
+        if target not in next_tags:
+            insert_at = len(next_tags)
+            for index, tag in enumerate(asset.tags):
+                if tag in source_set and tag != target:
+                    insert_at = sum(
+                        1 for earlier in asset.tags[:index] if earlier not in source_set
+                    )
+                    break
+            next_tags.insert(insert_at, target)
+        deduped = list(dict.fromkeys(next_tags))
+        if len(deduped) > 32:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Tag limit (32) exceeded for {asset.id}",
+            )
+        desired[asset.id] = deduped
+    changed_ids = [
+        asset_id
+        for asset_id, tags in desired.items()
+        if (asset := services.asset_repository.get(asset_id)) is not None
+        and asset.tags != tags
+    ]
+    if req.dry_run:
+        return _tag_operation_response("merge", affected=changed_ids, dry_run=True)
+    changed = _apply_tag_changes(services, desired)
+    return _tag_operation_response("merge", affected=changed, dry_run=False)
+
+
+@router.post("/tags/delete", response_model=TagOperationResponse)
+def delete_gallery_tags(
+    req: TagDeleteRequest,
+    services: ApplicationServices = Depends(get_services),
+) -> TagOperationResponse:
+    tags = _validate_tags_or_422(req.tags)
+    target = set(tags)
+    desired: dict[str, list[str]] = {}
+    for asset in services.asset_repository.list_all():
+        if any(tag in target for tag in asset.tags):
+            desired[asset.id] = [tag for tag in asset.tags if tag not in target]
+    changed_ids = [
+        asset_id
+        for asset_id, next_tags in desired.items()
+        if (asset := services.asset_repository.get(asset_id)) is not None
+        and asset.tags != next_tags
+    ]
+    if req.dry_run:
+        return _tag_operation_response("delete", affected=changed_ids, dry_run=True)
+    changed = _apply_tag_changes(services, desired)
+    return _tag_operation_response("delete", affected=changed, dry_run=False)
+
+
+@router.get("/auto-tags/rules", response_model=AutoTagRulesPayload)
+def get_auto_tag_rules(
+    services: ApplicationServices = Depends(get_services),
+) -> AutoTagRulesPayload:
+    return AutoTagRulesPayload(
+        rules=load_auto_tag_rules(services.asset_repository.auto_tag_rules_path)
+    )
+
+
+@router.put("/auto-tags/rules", response_model=AutoTagRulesPayload)
+def put_auto_tag_rules(
+    req: AutoTagRulesPayload,
+    services: ApplicationServices = Depends(get_services),
+) -> AutoTagRulesPayload:
+    ids = [rule.id for rule in req.rules]
+    if len(ids) != len(set(ids)):
+        raise HTTPException(status_code=422, detail="Auto-tag rule ids must be unique")
+    save_auto_tag_rules(services.asset_repository.auto_tag_rules_path, req.rules)
+    return req
+
+
+@router.post("/auto-tags/apply", response_model=AutoTagApplyResponse)
+def apply_auto_tag_rules(
+    req: AutoTagApplyRequest,
+    services: ApplicationServices = Depends(get_services),
+) -> AutoTagApplyResponse:
+    if req.asset_ids is not None:
+        asset_ids = list(dict.fromkeys(req.asset_ids))
+        assets: list[Asset] = []
+        missing: list[str] = []
+        for asset_id in asset_ids:
+            asset = services.asset_repository.get(asset_id)
+            if asset is None:
+                missing.append(asset_id)
+            else:
+                assets.append(asset)
+        if missing:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Gallery asset not found: {', '.join(missing[:5])}",
+            )
+    else:
+        assets = services.asset_repository.list_all(
+            media_type=req.media_type, project_id=req.project_id
+        )
+    rules = load_auto_tag_rules(services.asset_repository.auto_tag_rules_path)
+    matched_ids: list[str] = []
+    added_counts: Counter[str] = Counter()
+    updates: dict[str, tuple[list[str], dict[str, Any] | None]] = {}
+    for asset in assets:
+        new_tags, new_metadata, added = plan_auto_tags(asset, rules)
+        if not added:
+            continue
+        matched_ids.append(asset.id)
+        added_counts.update(added)
+        if not req.dry_run:
+            updates[asset.id] = (
+                new_tags,
+                new_metadata if new_metadata != asset.metadata else None,
+            )
+    updated_count = 0
+    if not req.dry_run and updates:
+        updated_count = len(services.asset_repository.apply_tag_edits(updates))
+    return AutoTagApplyResponse(
+        dry_run=req.dry_run,
+        matched_count=len(matched_ids),
+        updated_count=updated_count,
+        matched_asset_ids=matched_ids,
+        added_tag_counts=dict(added_counts),
+    )
+
+
+@router.patch("/{asset_id}/tags", response_model=GalleryItemResponse)
+def update_gallery_tags(
+    asset_id: str,
+    req: UpdateGalleryTags,
+    services: ApplicationServices = Depends(get_services),
+) -> GalleryItemResponse:
+    asset = services.asset_repository.get(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Gallery asset not found")
+    tags = normalize_tags(req.tags)
+    saved = services.asset_repository.apply_tag_edits({asset_id: (tags, None)})
+    updated = saved[0] if saved else asset
+    # Keep the gallery's generation order stable while organizing older works.
+    return _serialize_gallery_item(updated, services)
 
 
 @router.get("/job/{job_id}", response_model=GalleryAssetDetailResponse)
@@ -487,7 +939,9 @@ def get_gallery_stats(
         total_reuse_count += int(asset.metadata.get("reuse_count", 0))
         total_export_count += len(asset.export_paths)
 
-    average_quality = round(sum(quality_scores) / len(quality_scores), 1) if quality_scores else None
+    average_quality = (
+        round(sum(quality_scores) / len(quality_scores), 1) if quality_scores else None
+    )
     return GalleryStatsResponse(
         total_items=len(items),
         total_by_media_type=total_by_media_type,
