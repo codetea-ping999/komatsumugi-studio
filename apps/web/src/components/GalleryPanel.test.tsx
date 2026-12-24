@@ -136,4 +136,52 @@ describe("GalleryPanel", () => {
     await user.click(screen.getByRole("button", { name: /絞り込みを解除/ }));
     expect(onFilterByBatch).toHaveBeenCalledWith(null);
   });
+
+  it("supports per-item and page-wide selection", async () => {
+    const user = userEvent.setup();
+    const onToggleSelect = vi.fn();
+    const onSelectPage = vi.fn();
+    render(
+      <GalleryPanel
+        mediaLabel="Text"
+        items={[baseAsset, batchItem({ asset_id: "asset-b" })]}
+        projectName={null}
+        search=""
+        onSearchChange={noop}
+        selectedAssetId={null}
+        onSelect={noop}
+        disabled={false}
+        activeBatchId={null}
+        onFilterByBatch={noop}
+        selectedIds={["asset-standalone"]}
+        onToggleSelect={onToggleSelect}
+        onSelectPage={onSelectPage}
+      />,
+    );
+    expect((screen.getByRole("checkbox", { name: /a lone standing job を選択/ }) as HTMLInputElement).checked).toBe(true);
+    await user.click(screen.getByText("Batch · 1 item"));
+    await user.click(screen.getByRole("checkbox", { name: /acme coffee roasters logo を選択/ }));
+    expect(onToggleSelect).toHaveBeenCalledWith("asset-b");
+    await user.click(screen.getByRole("checkbox", { name: "このページをすべて選択" }));
+    expect(onSelectPage).toHaveBeenCalledWith(["asset-standalone", "asset-b"], true);
+  });
+
+  it("groups by date when requested", () => {
+    render(
+      <GalleryPanel
+        mediaLabel="Text"
+        items={[baseAsset, { ...baseAsset, asset_id: "asset-2" }]}
+        projectName={null}
+        search=""
+        onSearchChange={noop}
+        selectedAssetId={null}
+        onSelect={noop}
+        disabled={false}
+        activeBatchId={null}
+        onFilterByBatch={noop}
+        group="date"
+      />,
+    );
+    expect(screen.getByText("日付 · 2 件")).toBeTruthy();
+  });
 });

@@ -135,6 +135,16 @@ export function formatApiErrorDetail(detail: unknown): string {
     .join("; ");
 }
 
+export class StudioHttpError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "StudioHttpError";
+    this.status = status;
+  }
+}
+
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   // Browser fetch timing must stay identical to the pre-desktop
   // implementation: the endpoint is known synchronously and no IPC await is
@@ -152,7 +162,7 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
     } catch {
       // Keep the raw response text when the API does not return JSON.
     }
-    throw new Error(detail || `${response.status} ${response.statusText}`);
+    throw new StudioHttpError(detail || `${response.status} ${response.statusText}`, response.status);
   }
   return responseText ? (JSON.parse(responseText) as T) : (undefined as T);
 }

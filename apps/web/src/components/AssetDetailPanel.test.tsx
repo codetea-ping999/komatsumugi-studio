@@ -61,6 +61,7 @@ function renderPanel(detail: GalleryAssetDetailResponse) {
       onOpenQuickReview={vi.fn()}
       onQuickReview={vi.fn(async () => true)}
       onReuse={vi.fn()}
+      onNewTake={vi.fn()}
       canConditionMelody={false}
       melodyConditioningMessage=""
       onConditionMelody={vi.fn()}

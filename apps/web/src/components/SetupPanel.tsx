@@ -1,5 +1,5 @@
 import type { MediaType, ModelOption } from "./PromptForm";
-import { getInstallGuide } from "../lib/modelInstallGuide";
+import { getInstallGuide, learnedVideoSetup } from "../lib/modelInstallGuide";
 import {
   formatPercent,
   formatScore,
@@ -14,7 +14,9 @@ type SetupPanelProps = {
   readinessByMedia: Record<MediaType, MediaReadiness>;
   metrics: MetricsSummaryResponse | null;
   galleryStats: GalleryStatsResponse | null;
+  apiReachable: boolean | null;
   onRetry: () => void;
+  onUseVideoModel: () => void;
   isRetrying: boolean;
 };
 
@@ -44,12 +46,65 @@ export function SetupPanel({
   readinessByMedia,
   metrics,
   galleryStats,
+  apiReachable,
   onRetry,
+  onUseVideoModel,
   isRetrying,
 }: SetupPanelProps) {
   const t = useT();
+  const learnedVideo = modelsByMedia.video.find((model) => model.id === learnedVideoSetup.id);
+  const canUseLearnedVideo = Boolean(
+    learnedVideo?.isAvailable && readinessByMedia.video === "ready" && apiReachable && !isRetrying,
+  );
   return (
     <>
+      {learnedVideo ? (
+        <section className="section-card" aria-labelledby="setup-learned-video-heading">
+          <div className="section-card__header">
+            <div>
+              <p className="eyebrow">{t("動画")}</p>
+              <h2 id="setup-learned-video-heading">{t("ローカルAI動画の準備")}</h2>
+              <p>{t("CogVideoX-2Bは文章から動画を作る試験機能です。絵コンテや写真からの動画とは別です。")}</p>
+            </div>
+            <span className={`setup-status setup-status--${canUseLearnedVideo ? "ready" : "missing"}`}>
+              {canUseLearnedVideo
+                ? t("使える")
+                : isRetrying || readinessByMedia.video === "loading"
+                  ? t("確認中")
+                  : !apiReachable || readinessByMedia.video === "error"
+                    ? t("確認できません")
+                    : t("準備が必要")}
+            </span>
+          </div>
+          <dl className="setup-stats">
+            <div><dt>{t("取得サイズの目安")}</dt><dd>{t("約 {size} GiB", { size: learnedVideoSetup.sizeGiB })}</dd></div>
+            <div><dt>{t("既定の配置先")}</dt><dd><code>{learnedVideoSetup.directory}</code></dd></div>
+            <div><dt>{t("利用条件")}</dt><dd><a href={learnedVideoSetup.licenseUrl} target="_blank" rel="noreferrer">Apache-2.0</a></dd></div>
+          </dl>
+          {!canUseLearnedVideo ? (
+            <p className="section-footnote">{t("公式配布元で取得するか、手元にあるDiffusers形式の一式を配置してから「再確認」を押してください。この画面はダウンロードを自動で始めません。")}</p>
+          ) : null}
+          <div className="preset-row">
+            {canUseLearnedVideo ? (
+              <button type="button" className="primary-button" onClick={onUseVideoModel}>
+                {t("CogVideoX-2Bで作成画面へ")}
+              </button>
+            ) : (
+              <>
+                <a className="secondary-button" href={learnedVideoSetup.url} target="_blank" rel="noreferrer">
+                  {t("公式配布元を開く")}
+                </a>
+                <button type="button" className="secondary-button" onClick={onRetry} disabled={isRetrying}>
+                  {isRetrying ? t("確認中...") : t("動画モデルを再確認")}
+                </button>
+              </>
+            )}
+          </div>
+          {!learnedVideo.isAvailable && learnedVideo.availabilityMessage ? (
+            <p className="setup-missing__files">{learnedVideo.availabilityMessage}</p>
+          ) : null}
+        </section>
+      ) : null}
       <section className="section-card" aria-labelledby="setup-models-heading">
         <div className="section-card__header">
           <div>
@@ -70,7 +125,7 @@ export function SetupPanel({
             const readiness = readinessByMedia[media];
             const models = modelsByMedia[media];
             const available = models.filter((model) => model.isAvailable);
-            const missing = models.filter((model) => !model.isAvailable);
+            const missing = models.filter((model) => !model.isAvailable && model !== learnedVideo);
             return (
               <li key={media} className="setup-row">
                 <div className="setup-row__head">
