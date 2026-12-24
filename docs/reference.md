@@ -1,6 +1,6 @@
 # KomaTsumugi Studio 詳細リファレンス
 
-> このページは以前の README の全文です。概要とすぐに始める手順はリポジトリ直下の [README](../README.md) を見てください。
+> このページは以前の README を移した詳細リファレンスです。v1.0 の約束範囲は保持し、現行の導入手順を案内します。概要はリポジトリ直下の [README](../README.md)、v1.1.0 の変更と公開状況は [CHANGELOG](../CHANGELOG.md) を見てください。
 
 物語から絵コンテ、映像まで、一コマずつ紡ぐための制作環境です。
 アプリ内の表示名は引き続き「Creative AI Studio」です。
@@ -27,7 +27,7 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 
 ## Repository Basics
 
-- Git 管理前提の作業ルートは、この `README.md` があるディレクトリです
+- Git 管理前提の作業ルートは、リポジトリ直下の [README.md](../README.md) があるディレクトリです
 - 新規作業は `git clone https://github.com/codetea-ping999/komatsumugi-studio.git` で取得したリポジトリ直下で行ってください
 - `.env`、`venv/`、`data/*.db`、`outputs/`、`apps/web/node_modules/` はローカル専用で Git には含めません
 - 実モデル本体は Git 管理対象外です。`models/manifests/` と軽量な補助ファイルだけをリポジトリに含め、重い checkpoint や weight は各開発環境で配置します
@@ -35,9 +35,11 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 
 ## すぐに起動
 
-対応 OS は Linux と macOS です（Ubuntu は CI 検証済み、macOS Apple Silicon は手動検証）。
-Windows は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
-Windows で試す場合は WSL2 上の Linux を使ってください。
+標準の `./setup.sh` による導入は Linux と macOS 向けです（Ubuntu は CI 検証済み、macOS Apple Silicon は手動検証）。
+Windows の Git Bash / MSYS2 / Cygwin 上では `./setup.sh` は開始前に終了します。
+標準導入を試す場合は WSL2 上の Linux を使ってください。Windows 11 ネイティブの既存 CUDA 環境では API・Web UI・画像生成 6 枚の限定的な実機確認済みですが、正式なネイティブ対応やクリーンインストールの保証ではありません。
+
+試験的なデスクトップ版は Windows の NSIS Phase 1 まで実装済みです。macOS の `bootstrap.command`、コード署名・公証、リリースへのインストーラー添付は未実装です。デスクトップ版は tar.gz の配布物には含まれません（[インストーラー設計](release/installer.md)）。
 
 推奨（canonical）バージョンは [`.python-version`](../.python-version)（Python 3.12）と
 [`.nvmrc`](../.nvmrc)（Node.js 24 LTS）が唯一の定義元です。Python 3.10 / 3.11 と
@@ -150,6 +152,7 @@ curl -s http://127.0.0.1:8000/version
 
 - Ubuntu: CI 検証済み
 - macOS Apple Silicon: 手動検証
+- Windows 11 ネイティブ: 既存 CUDA 環境で API・Web UI・画像生成 6 枚の限定確認（標準セットアップ／クリーンインストールの検証ではない）
 
 これらは検証状況の表明であり、最終的なエンドユーザー向けサポート宣言ではありません。
 
@@ -157,7 +160,7 @@ curl -s http://127.0.0.1:8000/version
 
 | 参照 | 内容 |
 |---|---|
-| [#390](https://github.com/codetea-ping999/komatsumugi-studio/issues/390) | Matrix パネルが batch の stage-advance エラーを表示しない（Preview 機能） |
+| [#390](https://github.com/codetea-ping999/komatsumugi-studio/issues/390) | v1.0 時点では Matrix パネルが batch の stage-advance エラーを表示しない（v1.1.0-rc.4 の変更履歴では #394 で修正済み） |
 | [#421](https://github.com/codetea-ping999/komatsumugi-studio/issues/421) | CogVideoX-2B と MusicGen の実 weight が未取得（Experimental 機能。Stable ジャーニーには影響しません） |
 | [#422](https://github.com/codetea-ping999/komatsumugi-studio/issues/422) | runtime-surface AST guard の alias / dataflow 迂回の余地 |
 | [#405](https://github.com/codetea-ping999/komatsumugi-studio/issues/405) | `JOB_LANES` / WorkerPool は production 未配線 |
@@ -363,7 +366,7 @@ loopback port を使います。既存の `data/`、`outputs/`、起動中の 80
 
 #### 前提条件
 
-- Python: 推奨は `.python-version`（3.12）。3.10 / 3.11 は移行用に WARN で継続
+- Python: 3.10〜3.14 に対応し、推奨は `.python-version`（3.12）。3.10 / 3.11 は移行用に WARN で継続。3.15 以降は未対応
 - Node.js: 推奨は `.nvmrc`（24 LTS）。20.19+ / 22.12+ は WARN で継続
 - npm
 
@@ -374,7 +377,7 @@ loopback port を使います。既存の `data/`、`outputs/`、起動中の 80
 cd komatsumugi-studio
 
 # 仮想環境を作成（推奨）
-python3 -m venv venv
+python3.12 -m venv venv
 source venv/bin/activate  # Linux/macOS
 # または
 # venv\Scripts\activate  # Windows
