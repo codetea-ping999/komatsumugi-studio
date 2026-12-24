@@ -340,7 +340,7 @@ def _text_field(item: dict[str, Any], key: str) -> str:
 def _record_from_json(item: Any) -> DeviceToken:
     if not isinstance(item, dict):
         raise ValueError("each token must be an object")
-    revoked_at = item.get("revoked_at")
+    revoked_at = item["revoked_at"]
     if revoked_at is not None and not isinstance(revoked_at, str):
         raise ValueError("'revoked_at' must be a string or null")
     return DeviceToken(
@@ -348,5 +348,5 @@ def _record_from_json(item: Any) -> DeviceToken:
         name=_text_field(item, "name"),
         token_hash=_text_field(item, "token_hash"),
         created_at=ensure_utc(datetime.fromisoformat(_text_field(item, "created_at"))),
-        revoked_at=ensure_utc(datetime.fromisoformat(revoked_at)) if revoked_at else None,
+        revoked_at=ensure_utc(datetime.fromisoformat(revoked_at)) if revoked_at is not None else None,
     )

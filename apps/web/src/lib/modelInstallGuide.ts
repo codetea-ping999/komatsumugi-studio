@@ -1,5 +1,14 @@
 import type { MediaType, ModelInstallGuide, ModelOption } from "../components/promptFormTypes";
 
+export const learnedVideoSetup = {
+  id: "learned-video",
+  name: "CogVideoX-2B",
+  url: "https://huggingface.co/zai-org/CogVideoX-2b",
+  licenseUrl: "https://huggingface.co/zai-org/CogVideoX-2b/blob/main/LICENSE",
+  directory: "models/video/cogvideox-2b",
+  sizeGiB: 12.8,
+} as const;
+
 /** Where to fetch a missing model and which folder it belongs in. */
 export function getInstallGuide(
   mediaType: MediaType,
@@ -57,8 +66,8 @@ export function getInstallGuide(
 
   if (mediaType === "video" && normalizedId.includes("learned-video")) {
     return {
-      label: "CogVideoX-2B",
-      url: "https://huggingface.co/THUDM/CogVideoX-2b",
+      label: learnedVideoSetup.name,
+      url: learnedVideoSetup.url,
       note: "Diffusers形式のweightを `models/video/cogvideox-2b` に配置します。",
     };
   }

@@ -3,6 +3,7 @@ import type { PromptFormSubmitValues } from "../components/promptFormTypes";
 function buildGenerationPayload(
   values: PromptFormSubmitValues,
   projectId: string | null,
+  speech = false,
 ): Record<string, unknown> {
   const common = {
     prompt: values.prompt,
@@ -27,6 +28,11 @@ function buildGenerationPayload(
           : {}),
       },
     };
+  }
+
+  if (values.mediaType === "audio" && speech) {
+    // Narration takes the text as is; the music controls mean nothing to it.
+    return { ...common, output_format: "wav", params: {} };
   }
 
   if (values.mediaType === "audio") {
@@ -80,8 +86,9 @@ function buildGenerationPayload(
 export function buildGeneratePayload(
   values: PromptFormSubmitValues,
   projectId: string | null,
+  options: { speech?: boolean } = {},
 ): Record<string, unknown> {
-  return buildGenerationPayload(values, projectId);
+  return buildGenerationPayload(values, projectId, options.speech);
 }
 
 export function buildReusePayload(
@@ -90,9 +97,10 @@ export function buildReusePayload(
   options: {
     action?: "variation" | "rerun" | "melody";
     params?: Record<string, unknown>;
+    speech?: boolean;
   } = {},
 ): Record<string, unknown> {
-  const generationPayload = buildGenerationPayload(values, projectId);
+  const generationPayload = buildGenerationPayload(values, projectId, options.speech);
   const generationParams = generationPayload.params;
   return {
     action: options.action ?? "variation",
