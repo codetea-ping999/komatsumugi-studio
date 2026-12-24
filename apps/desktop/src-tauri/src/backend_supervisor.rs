@@ -244,11 +244,30 @@ fn dotenv_assignments(contents: &str) -> Vec<(String, String)> {
     vars
 }
 
-fn spawn_backend(python: &Path, root: &Path, port: u16) -> std::io::Result<Child> {
+/// A missing root .env may use defaults, but an existing unreadable file
+/// (including invalid UTF-8 or a dangling symlink) must not silently select
+/// a different database, output directory or model root.
+fn read_root_dotenv(root: &Path) -> std::io::Result<Option<String>> {
+    use std::io::ErrorKind;
+
+    let path = root.join(".env");
+    match std::fs::read_to_string(&path) {
+        Ok(contents) => Ok(Some(contents)),
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            match std::fs::symlink_metadata(&path) {
+                Err(metadata_error) if metadata_error.kind() == ErrorKind::NotFound => Ok(None),
+                _ => Err(error),
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn backend_command(python: &Path, root: &Path, port: u16) -> std::io::Result<Command> {
     let mut cmd = Command::new(python);
-    // The root `.env` first, so the explicit loopback host/port arguments
-    // and PYTHONUTF8 below always win over it.
-    if let Ok(contents) = std::fs::read_to_string(root.join(".env")) {
+    // The root .env first; the supervisor's loopback endpoint is authoritative
+    // both for Uvicorn's CLI and for the API's own environment-based Host check.
+    if let Some(contents) = read_root_dotenv(root)? {
         cmd.envs(dotenv_assignments(&contents));
     }
     cmd.current_dir(root)
@@ -259,6 +278,8 @@ fn spawn_backend(python: &Path, root: &Path, port: u16) -> std::io::Result<Child
         .arg("127.0.0.1")
         .arg("--port")
         .arg(port.to_string())
+        .env("API_HOST", "127.0.0.1")
+        .env("API_PORT", port.to_string())
         .env("PYTHONUTF8", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
@@ -268,7 +289,11 @@ fn spawn_backend(python: &Path, root: &Path, port: u16) -> std::io::Result<Child
     // never the desktop shell itself.
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
-    cmd.spawn()
+    Ok(cmd)
+}
+
+fn spawn_backend(python: &Path, root: &Path, port: u16) -> std::io::Result<Child> {
+    backend_command(python, root, port)?.spawn()
 }
 
 #[cfg(windows)]
@@ -477,6 +502,81 @@ mod tests {
         );
     }
 
+    #[test]
+    fn backend_command_preserves_paths_and_pins_loopback_environment() {
+        let root = scratch("dotenv-command");
+        fs::write(
+            root.join(".env"),
+            "\u{feff}DB_PATH='data/作品 DB.sqlite'\n\
+             OUTPUT_DIR=\"outputs/作品\"\n\
+             MODELS_ROOT=models/custom\n\
+             API_HOST=unserved.invalid\nAPI_PORT=9000\n\
+             API_ALLOWED_HOSTS=explicit.invalid\nPYTHONUTF8=0\n",
+        )
+        .unwrap();
+        let cmd = super::backend_command(PathBuf::from("fake-python").as_path(), &root, 8199)
+            .unwrap();
+        let env = |key: &str| {
+            cmd.get_envs()
+                .find_map(|(name, value)| {
+                    if name == std::ffi::OsStr::new(key) {
+                        value
+                    } else {
+                        None
+                    }
+                })
+                .map(|value| value.to_string_lossy().into_owned())
+        };
+        assert_eq!(env("DB_PATH").as_deref(), Some("data/作品 DB.sqlite"));
+        assert_eq!(env("OUTPUT_DIR").as_deref(), Some("outputs/作品"));
+        assert_eq!(env("MODELS_ROOT").as_deref(), Some("models/custom"));
+        assert_eq!(env("API_HOST").as_deref(), Some("127.0.0.1"));
+        assert_eq!(env("API_PORT").as_deref(), Some("8199"));
+        assert_eq!(env("API_ALLOWED_HOSTS").as_deref(), Some("explicit.invalid"));
+        assert_eq!(env("PYTHONUTF8").as_deref(), Some("1"));
+        assert_eq!(cmd.get_current_dir(), Some(root.as_path()));
+        let args: Vec<_> = cmd.get_args().map(|arg| arg.to_str().unwrap()).collect();
+        assert_eq!(
+            args,
+            vec!["-m", "uvicorn", "apps.api.main:app", "--host", "127.0.0.1", "--port", "8199"]
+        );
+    }
+
+    #[test]
+    fn missing_root_dotenv_can_use_defaults() {
+        let root = scratch("dotenv-missing");
+        assert_eq!(super::read_root_dotenv(&root).unwrap(), None);
+        assert!(super::backend_command(PathBuf::from("fake-python").as_path(), &root, 8199).is_ok());
+    }
+
+    #[test]
+    fn existing_root_dotenv_read_failure_refuses_backend_command() {
+        let invalid_utf8 = scratch("dotenv-invalid-utf8");
+        fs::write(invalid_utf8.join(".env"), [0xff]).unwrap();
+        assert!(super::backend_command(
+            PathBuf::from("fake-python").as_path(),
+            &invalid_utf8,
+            8199
+        )
+        .is_err());
+
+        // A directory is a portable read-failure fixture; chmod tests can pass
+        // unexpectedly when CI runs with elevated filesystem privileges.
+        let directory = scratch("dotenv-directory");
+        fs::create_dir(directory.join(".env")).unwrap();
+        assert!(super::backend_command(PathBuf::from("fake-python").as_path(), &directory, 8199)
+            .is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_root_dotenv_symlink_is_not_treated_as_missing() {
+        let root = scratch("dotenv-dangling");
+        std::os::unix::fs::symlink(root.join("missing-target"), root.join(".env")).unwrap();
+        assert!(super::backend_command(PathBuf::from("fake-python").as_path(), &root, 8199)
+            .is_err());
+    }
+
     /// The spawned backend must see the root `.env`, the way
     /// `run_api_dev.sh` and `start-backend.cmd` start it, while the
     /// supervisor's own loopback host/port and PYTHONUTF8 still win.
@@ -488,7 +588,7 @@ mod tests {
         let root = scratch("spawn-dotenv");
         fs::write(
             root.join(".env"),
-            "DB_PATH=/custom/studio.sqlite\nPYTHONUTF8=0\n",
+            "DB_PATH=/custom/studio.sqlite\nAPI_HOST=unserved.invalid\nAPI_PORT=9000\nPYTHONUTF8=0\n",
         )
         .unwrap();
         let out = root.join("seen.txt");
@@ -496,7 +596,7 @@ mod tests {
         fs::write(
             &fake_python,
             format!(
-                "#!/bin/sh\nprintf '%s|%s|%s\\n' \"$DB_PATH\" \"$PYTHONUTF8\" \"$*\" > \"{}\"\n",
+                "#!/bin/sh\nprintf '%s|%s|%s|%s|%s\\n' \"$DB_PATH\" \"$API_HOST\" \"$API_PORT\" \"$PYTHONUTF8\" \"$*\" > \"{}\"\n",
                 out.display()
             ),
         )
@@ -515,12 +615,12 @@ mod tests {
                 Err(err) => panic!("spawn fake python: {err}"),
             })
             .expect("spawn fake python");
-        child.wait().unwrap();
+        assert!(child.wait().unwrap().success());
 
         let seen = fs::read_to_string(&out).unwrap();
         assert_eq!(
             seen.trim(),
-            "/custom/studio.sqlite|1|-m uvicorn apps.api.main:app --host 127.0.0.1 --port 8199"
+            "/custom/studio.sqlite|127.0.0.1|8199|1|-m uvicorn apps.api.main:app --host 127.0.0.1 --port 8199"
         );
     }
 
