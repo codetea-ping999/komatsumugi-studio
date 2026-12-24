@@ -271,8 +271,14 @@ function App() {
       setImageRetake({ assetId, jobId: job.id, sameSeed: null, status: "failed" });
     }
   }
-  // A resumed job whose first request failed is only identified by polling.
+  // Reserve the single composer tracker while an old job is identified.
+  // The initial GET may still be pending, or polling may be retrying it.
+  const jobToResume = useRef(readActiveJobId());
   const unidentifiedResumedJobId = useRef<string | null>(null);
+  const [isResumingJob, setIsResumingJob] = useState(() => readActiveJobId() !== null);
+  function unresolvedResumeJobId(): string | null {
+    return jobToResume.current ?? unidentifiedResumedJobId.current;
+  }
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [readinessError, setReadinessError] = useState<string | null>(null);
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
@@ -291,12 +297,14 @@ function App() {
     captureJobUpdateGuard: (jobId) => {
       const epoch = jobPresentationEpoch.current;
       return () => epoch === jobPresentationEpoch.current
-        && (!imageRetakeLock.current || imageRetakeLock.current.jobId === jobId);
+        && (!imageRetakeLock.current || imageRetakeLock.current.jobId === jobId)
+        && (!unresolvedResumeJobId() || unresolvedResumeJobId() === jobId);
     },
     onJobUpdate: async (payload, refreshAfterFinish) => {
       if (imageRetakeLock.current && imageRetakeLock.current.jobId !== payload.id) return;
       if (unidentifiedResumedJobId.current === payload.id) {
         unidentifiedResumedJobId.current = null;
+        setIsResumingJob(false);
         resumeImageRetake(payload);
       }
       if (terminalStatuses.has(payload.status)) {
@@ -331,6 +339,10 @@ function App() {
         setStatusMessage(t("ジョブの進捗を再確認できるまで、追跡を保持します。"));
         return;
       }
+      if (unidentifiedResumedJobId.current === jobId) {
+        unidentifiedResumedJobId.current = null;
+        setIsResumingJob(false);
+      }
       const wasImageRetake = imageRetakeLock.current?.jobId === jobId;
       settleImageRetake(jobId, "unavailable");
       setIsSubmitting(false);
@@ -359,7 +371,6 @@ function App() {
 
   // A reload (or a closed desktop window) must not lose a job that can take
   // minutes: pick the last tracked one up again as soon as the API answers.
-  const jobToResume = useRef(readActiveJobId());
   useEffect(() => {
     if (activeJobId) {
       jobToResume.current = null;
@@ -380,6 +391,7 @@ function App() {
           return;
         }
         jobToResume.current = null;
+        setIsResumingJob(false);
         setLatestJob(job);
         resumeImageRetake(job);
         if (terminalStatuses.has(job.status)) {
@@ -397,6 +409,7 @@ function App() {
         // Forget a job the API no longer has.
         if (error instanceof StudioHttpError && error.status === 404) {
           jobToResume.current = null;
+          setIsResumingJob(false);
           storeActiveJobId(null);
           return;
         }
@@ -869,7 +882,7 @@ function App() {
   }
 
   async function handleCancelLatestJob(): Promise<void> {
-    if (imageRetakeLock.current && imageRetakeLock.current.jobId !== latestJob?.id) return;
+    if (unresolvedResumeJobId() || (imageRetakeLock.current && imageRetakeLock.current.jobId !== latestJob?.id)) return;
     if (!latestJob || latestJob.status === "cancel_requested" || terminalStatuses.has(latestJob.status)) {
       return;
     }
@@ -916,7 +929,7 @@ function App() {
   }
 
   async function handleSubmit(values: PromptFormSubmitValues): Promise<void> {
-    if (imageRetakeLock.current || generationStarting.current) return;
+    if (unresolvedResumeJobId() || imageRetakeLock.current || generationStarting.current) return;
     const requestedModelAvailable = modelOptionsByMedia[values.mediaType].some(
       (model) => model.id === values.modelId && model.isAvailable,
     );
@@ -1114,7 +1127,8 @@ function App() {
     kind: "accept" | "revise" | "rerun" | "prepare",
     issueTags: QuickReviewIssueTag[] = [],
   ): Promise<boolean> {
-    if (!selectedAssetDetail || (imageRetakeLock.current && (kind === "revise" || kind === "rerun"))) {
+    if (!selectedAssetDetail || ((unresolvedResumeJobId() || imageRetakeLock.current)
+      && (kind === "revise" || kind === "rerun"))) {
       return false;
     }
 
@@ -1212,7 +1226,7 @@ function App() {
 
   async function handleAssetReuse(options: AssetReuseOptions = {}): Promise<boolean> {
     const sourceAsset = options.sourceAsset ?? selectedAssetDetail;
-    if (!sourceAsset || imageRetakeLock.current || generationStarting.current) {
+    if (!sourceAsset || unresolvedResumeJobId() || imageRetakeLock.current || generationStarting.current) {
       return false;
     }
 
@@ -1603,7 +1617,7 @@ function App() {
                     loraOptions={mediaType === "image" ? loraOptions : []}
                     initialValues={drafts[mediaType]}
                     submitLabel={isSubmitting ? t("生成中...") : t("生成する")}
-                    canSubmit={!isSubmitting && generationGateMessage === null}
+                    canSubmit={!isResumingJob && !isSubmitting && generationGateMessage === null}
                     statusMessage={generationGateMessage ?? statusMessage}
                     onDraftChange={handleDraftChange}
                     resultLink={
@@ -1662,7 +1676,7 @@ function App() {
                   assetProjectId={selectedAssetProjectId}
                   onAssetProjectIdChange={setSelectedAssetProjectId}
                   isAssetBusy={isAssetBusy}
-                  generationBlockedReason={imageRetake?.status === "pending"
+                  generationBlockedReason={isResumingJob || imageRetake?.status === "pending"
                     ? t("処理中の生成が終わってから再試行してください。")
                     : undefined}
                   isFeedbackBusy={isFeedbackBusy}
@@ -1776,7 +1790,7 @@ function App() {
                   assetProjectId={selectedAssetProjectId}
                   onAssetProjectIdChange={setSelectedAssetProjectId}
                   isAssetBusy={isAssetBusy}
-                  generationBlockedReason={imageRetake?.status === "pending"
+                  generationBlockedReason={isResumingJob || imageRetake?.status === "pending"
                     ? t("処理中の生成が終わってから再試行してください。")
                     : undefined}
                   isFeedbackBusy={isFeedbackBusy}
@@ -1889,7 +1903,7 @@ function App() {
             }}
             onOpenSetup={() => setView("setup")}
             onInspectItem={(item) => {
-              if (item.job_id && !imageRetakeLock.current) {
+              if (item.job_id && !unresolvedResumeJobId() && !imageRetakeLock.current) {
                 setView("create");
                 void loadJob(item.job_id);
               }

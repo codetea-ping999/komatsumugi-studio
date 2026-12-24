@@ -992,6 +992,82 @@ describe("Composer across a reload", () => {
     await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
   });
 
+  it.each([
+    { phase: "pending initial GET", firstFailure: false, missing: false },
+    { phase: "after initial 503", firstFailure: true, missing: false },
+    { phase: "after initial 503 then permanent 404", firstFailure: true, missing: true },
+  ])("reserves the old job tracker $phase", async ({ firstFailure, missing }) => {
+    window.location.hash = "#/library";
+    window.localStorage.setItem("creative-ai-studio.media-type", "image");
+    window.localStorage.setItem("creative-ai-studio.active-job", "job_rerun");
+    const video = makeVideoAsset();
+    const original: GalleryAssetDetailResponse = {
+      ...video,
+      media_type: "image",
+      prompt: "Original rose",
+      project_id: null,
+      project_name: null,
+      request_snapshot: { ...video.request_snapshot, media_type: "image", output_format: "png" },
+    };
+    const other: GalleryAssetDetailResponse = {
+      ...original, asset_id: "other_asset", job_id: "other_job", prompt: "Unrelated iris",
+    };
+    const requests = stubStudioApi(original, undefined, undefined, true, {
+      status: () => "queued", otherAsset: other,
+    });
+    const base = globalThis.fetch;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let jobRequests = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await base(input, init);
+        const path = new URL(String(input), "http://studio.test").pathname;
+        if (path.endsWith("/reuse") && init?.method === "POST") {
+          return Response.json({ asset_id: original.asset_id, job_id: "replacement_job", status: "queued", project_id: null });
+        }
+        if (path !== "/jobs/job_rerun") return response;
+        jobRequests += 1;
+        if (jobRequests === 1 && firstFailure) return new Response("busy", { status: 503 });
+        await gate;
+        if (missing) return new Response("not found", { status: 404 });
+        const job = await response.json();
+        const params = { ...job.request.params, source_asset_id: original.asset_id, reuse_action: "rerun" };
+        return Response.json({ ...job, status: "failed", request: { ...job.request, params } });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    try {
+      await waitFor(() => expect(jobRequests).toBeGreaterThan(0));
+      await user.click(await screen.findByRole("button", { name: "少し直す" }));
+      const rerun = screen.getByRole("button", { name: "判定を保存して作り直す" }) as HTMLButtonElement;
+      const newTake = screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement;
+      expect(rerun.disabled).toBe(true);
+      expect(newTake.disabled).toBe(true);
+      expect((screen.getByRole("button", { name: "書き出す" }) as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByRole("button", { name: "プロジェクトを変更" }) as HTMLButtonElement).disabled).toBe(false);
+      await user.click(rerun);
+      await user.click(newTake);
+      expect(requests.filter(({ method, path }) => method === "POST"
+        && (path.endsWith("/reuse") || path === "/feedback"))).toHaveLength(0);
+      expect(window.localStorage.getItem("creative-ai-studio.active-job")).toBe("job_rerun");
+    } finally {
+      await act(async () => {
+        release();
+        window.dispatchEvent(new Event("online"));
+      });
+    }
+
+    if (!missing) {
+      expect((await screen.findByText("画像の再生成に失敗しました。元の作品は変更されていません。")).getAttribute("role")).toBe("alert");
+    }
+    await waitFor(() => expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(false), { timeout: 4000 });
+    expect(window.localStorage.getItem("creative-ai-studio.active-job")).toBeNull();
+  });
+
   it("sends narration to the speech endpoint without music settings", async () => {
     window.localStorage.setItem("creative-ai-studio.media-type", "audio");
     const requests = stubStudioApi(makeVideoAsset());
