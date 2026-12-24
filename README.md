@@ -17,7 +17,7 @@
 「つくる / ライブラリ / ストーリー / 比較 / 準備」の 5 画面です。`#/create` などの URL で直接開けます。
 画面の言語は日本語と英語、テーマは色付き 10 種類とライト・ダークから選べます。
 
-## すぐに始める
+## すぐに起動
 
 標準の `./setup.sh` による導入は macOS（Apple Silicon で手動検証）と Linux（Ubuntu で CI 検証）向けです。
 Python 3.10〜3.14 に対応し、Python 3.12 と Node.js 24 を推奨します（[`.python-version`](.python-version)、[`.nvmrc`](.nvmrc)）。Python 3.15 以降は未対応です。
