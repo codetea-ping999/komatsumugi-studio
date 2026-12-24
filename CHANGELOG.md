@@ -4,15 +4,16 @@
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-24
+## [1.1.0] - 未公開（v1.1.0-rc.5）
 
 v1.1.0 は Studio の画面を用途ごとに分け直したリリースです。v1.0.0 から持ち越した残りの項目は
 [#458](https://github.com/codetea-ping999/Creative_AI_Studio/issues/458) で引き続き扱います。
 
-`v1.1.0-rc.1` から `v1.1.0-rc.4` までの候補版で実機確認した内容に、rc.4 の後の起動スクリプトの修正と
+`v1.1.0-rc.1` から `v1.1.0-rc.4` までの候補版で実機確認した内容に、rc.5 で入る起動スクリプトの修正と
 API の Host 検査を加えたものです。テーマ、創作レベル、画像プリセット、FLUX.1-dev、3D、
 CogVideoX の MPS 対応、3D ビューア、Desktop Shell のバックエンド自動起動と Windows インストーラー、
 使い心地・ライブラリの改善もこの節にまとめました。
+v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.5`（tag `v1.1.0-rc.5`）までの変更です。
 
 ### Added
 
@@ -153,6 +154,13 @@ CogVideoX の MPS 対応、3D ビューア、Desktop Shell のバックエンド
 - macOS で `./scripts/start_studio.sh` が、Vite の設定の読み込みで止まり起動を終えられないことがあったため、
   macOS では Vite の `--configLoader runner` を使うようにしました。配布物の `run_studio.sh` は
   Vite を使わないので影響しません（#571）。
+
+### 既知の制限
+
+- 書き出した MP4 の日本語字幕が、長い文の末尾で切れることがあります。
+- `./scripts/start_studio.sh` で起動した API と Web の開発サーバーはバックグラウンドに残るため、
+  Ctrl+C では止まらず、止め方の案内も表示されません。止めるときは、既定の port なら
+  `kill $(lsof -ti tcp:8000) $(lsof -ti tcp:5173)` のように使っている port のプロセスを止めてください。
 
 ## [1.0.0] - 2026-09-30
 
