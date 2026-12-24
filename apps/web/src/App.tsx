@@ -18,10 +18,11 @@ import { AssemblyTimelinePanel } from "./components/AssemblyTimelinePanel";
 import { CastOverlay, type CastCue } from "./components/CastOverlay";
 import { RankBadge } from "./components/RankBadge";
 import { AssetDetailPanel, type FeedbackFormValues } from "./components/AssetDetailPanel";
-import { GalleryPanel } from "./components/GalleryPanel";
+import { GalleryBrowser } from "./components/GalleryBrowser";
 import { LatestJobPanel } from "./components/LatestJobPanel";
 import { MatrixPanel } from "./components/MatrixPanel";
 import { SetupPanel } from "./components/SetupPanel";
+import { BackendConnectionPanel } from "./components/BackendConnectionPanel";
 import { StoryPanel } from "./components/StoryPanel";
 import {
   getMediaReadiness,
@@ -31,7 +32,7 @@ import {
   type MediaReadiness,
   type ModelLoadState,
 } from "./lib/mediaReadiness";
-import { getInstallGuide } from "./lib/modelInstallGuide";
+import { getInstallGuide, learnedVideoSetup } from "./lib/modelInstallGuide";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import {
   buildQuickReviewPrompt,
@@ -61,7 +62,14 @@ import {
   type RefreshStudioOptions,
   type ReuseAssetResponse,
 } from "./studio";
-import { requestJson } from "./studioClient";
+import {
+  activeRuntimeName,
+  describeBackendConnection,
+  requestJson,
+  StudioHttpError,
+} from "./studioClient";
+import type { BackendConnectionInfo } from "./runtime";
+import { formatBackendEndpoint, formatCheckedAt } from "./lib/backendConnection";
 import { useJobPolling } from "./hooks/useJobPolling";
 import {
   studioViewDescriptions,
@@ -71,6 +79,14 @@ import {
   viewHref,
 } from "./hooks/useStudioView";
 import { jobStatusLabel } from "./lib/jobStatus";
+import {
+  readActiveJobId,
+  readStoredDrafts,
+  storeActiveJobId,
+  storeDrafts,
+} from "./lib/composerSession";
+import { friendlyError } from "./lib/friendlyError";
+import { StudioNotices } from "./components/StudioNotices";
 import { creatorRank } from "./lib/creatorRank";
 import {
   DEFAULT_THEME,
@@ -124,6 +140,7 @@ function toComposerMediaType(mediaType: GalleryMediaType): MediaType {
 
 type AssetReuseOptions = {
   action?: "rerun" | "variation" | "melody";
+  sameSeed?: boolean;
   issueTags?: QuickReviewIssueTag[];
   sourceAsset?: GalleryAssetDetailResponse;
   /**
@@ -178,12 +195,10 @@ function App() {
     "3d": "idle",
   });
   const [loraOptions, setLoraOptions] = useState<LoraOption[]>([]);
-  const [drafts, setDrafts] = useState<Record<MediaType, Partial<PromptFormSubmitValues>>>({
-    image: defaultSubmitValues.image,
-    audio: defaultSubmitValues.audio,
-    video: defaultSubmitValues.video,
-    "3d": defaultSubmitValues["3d"],
-  });
+  const [drafts, setDrafts] = useState<Record<MediaType, Partial<PromptFormSubmitValues>>>(
+    () => readStoredDrafts(defaultSubmitValues),
+  );
+  useEffect(() => storeDrafts(drafts, defaultSubmitValues), [drafts]);
   // The gallery asset each composer lane's draft was loaded from. Only such a
   // draft stands in for its asset on "Reuse and rerun"; any other draft may be
   // empty or belong to something else entirely.
@@ -196,21 +211,23 @@ function App() {
   const [newProjectDescription, setNewProjectDescription] = useState("");
   const [projectStatusDraft, setProjectStatusDraft] = useState("active");
   const [projectTagsDraft, setProjectTagsDraft] = useState("");
-  const [gallerySearch, setGallerySearch] = useState("");
-  const [galleryBatchFilter, setGalleryBatchFilter] = useState<string | null>(null);
   const galleryFiltersRef = useRef({
     projectId: selectedProjectId,
-    search: gallerySearch,
-    batchId: galleryBatchFilter,
+    search: "",
+    batchId: null as string | null,
   });
   const refreshSeqRef = useRef(0);
+  // Bumped when the story panel saves an asset. Refreshing from an effect rather
+  // than from the panel's callback keeps the reload on the media type that is
+  // selected when the job finishes, not the one selected when it was started.
+  const [savedAssetRevision, setSavedAssetRevision] = useState(0);
   useLayoutEffect(() => {
     galleryFiltersRef.current = {
       projectId: selectedProjectId,
-      search: gallerySearch,
-      batchId: galleryBatchFilter,
+      search: "",
+      batchId: null as string | null,
     };
-  }, [selectedProjectId, gallerySearch, galleryBatchFilter]);
+  }, [selectedProjectId]);
   const [galleryItems, setGalleryItems] = useState<GalleryItemResponse[]>([]);
   const [galleryStats, setGalleryStats] = useState<GalleryStatsResponse | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
@@ -227,7 +244,18 @@ function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [readinessError, setReadinessError] = useState<string | null>(null);
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
-  const { latestJob, setLatestJob, setActiveJobId, loadJob } = useJobPolling({
+  const [lastHealthCheckAt, setLastHealthCheckAt] = useState<Date | null>(null);
+  const [backendInfo, setBackendInfo] = useState<BackendConnectionInfo | null>(null);
+  const isDesktopRuntime = activeRuntimeName() === "desktop";
+  // Shared by the two story panels, and kept while another screen is open.
+  const [storySync, setStorySync] = useState({ storyId: "", revision: 0 });
+  const [timelineRevision, setTimelineRevision] = useState(0);
+  const handleStoryUpdated = useCallback((storyId: string) => {
+    setStorySync((current) => ({ storyId, revision: current.revision + 1 }));
+  }, []);
+  const clearError = useCallback(() => setErrorMessage(null), []);
+  const clearAssetMessage = useCallback(() => setAssetMessage(null), []);
+  const { latestJob, setLatestJob, activeJobId, setActiveJobId, loadJob } = useJobPolling({
     onJobUpdate: async (payload, refreshAfterFinish) => {
       if (terminalStatuses.has(payload.status)) {
         setIsSubmitting(false);
@@ -237,22 +265,98 @@ function App() {
         setStatusMessage(
           payload.status === "succeeded"
             ? t("生成が終わりました。")
-            : payload.error_message || t("ジョブは{status}になりました。", { status: t(jobStatusLabel(payload.status)) }),
+            : payload.status === "cancelled"
+              ? t("ジョブを中断しました。")
+              : payload.error_message
+                ? friendlyError(payload.error_message, t)
+                : t("ジョブは{status}になりました。", { status: t(jobStatusLabel(payload.status)) }),
         );
         if (refreshAfterFinish) {
-          await refreshStudio(payload.media_type, { preferredJobId: payload.id });
+          await refreshStudio(
+            payload.media_type,
+            payload.status === "succeeded" ? { preferredJobId: payload.id } : {},
+          );
           await loadProjects();
         }
       } else {
         setStatusMessage(t("{status}…", { status: t(jobStatusLabel(payload.status)) }));
       }
     },
-    onJobError: (error) => {
+    onJobError: (error, retryable) => {
+      if (retryable) {
+        setStatusMessage(t("ジョブの進捗を再確認できるまで、追跡を保持します。"));
+        return;
+      }
       setIsSubmitting(false);
       setErrorMessage(error instanceof Error ? error.message : t("ジョブの状態を読み込めませんでした。"));
     },
   });
 
+  // A reload (or a closed desktop window) must not lose a job that can take
+  // minutes: pick the last tracked one up again as soon as the API answers.
+  const jobToResume = useRef(readActiveJobId());
+  useEffect(() => {
+    if (activeJobId) {
+      jobToResume.current = null;
+      storeActiveJobId(activeJobId);
+    } else if (!jobToResume.current) {
+      storeActiveJobId(null);
+    }
+  }, [activeJobId]);
+  useEffect(() => {
+    const jobId = jobToResume.current;
+    if (!apiReachable || !jobId) {
+      return;
+    }
+    void requestJson<JobResponse>(`/jobs/${jobId}`)
+      .then((job) => {
+        // Someone may have started another job while this was loading.
+        if (jobToResume.current !== jobId) {
+          return;
+        }
+        jobToResume.current = null;
+        setLatestJob(job);
+        if (terminalStatuses.has(job.status)) {
+          storeActiveJobId(null);
+          return;
+        }
+        setIsSubmitting(true);
+        setActiveJobId(job.id);
+        setStatusMessage(t("{status}…", { status: t(jobStatusLabel(job.status)) }));
+      })
+      .catch((error: unknown) => {
+        if (jobToResume.current !== jobId) {
+          return;
+        }
+        // Forget a job the API no longer has.
+        if (error instanceof StudioHttpError && error.status === 404) {
+          jobToResume.current = null;
+          storeActiveJobId(null);
+          return;
+        }
+        // Anything else may pass: polling retries and reports it from here.
+        setIsSubmitting(true);
+        setActiveJobId(jobId);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiReachable]);
+
+  // Generation can take minutes, so the browser tab says how it is going.
+  const runningProgress =
+    latestJob && !terminalStatuses.has(latestJob.status)
+      ? Math.round(Math.min(1, Math.max(0, latestJob.progress)) * 100)
+      : null;
+  useEffect(() => {
+    document.title =
+      runningProgress === null
+        ? "Creative AI Studio"
+        : `${t("生成中 {percent}%", { percent: runningProgress })} - Creative AI Studio`;
+  }, [runningProgress, t]);
+
+  const isSpeechModel = (modelId: string): boolean =>
+    modelOptionsByMedia.audio.some(
+      (model) => model.id === modelId && model.taskType === "text-to-speech",
+    );
   const activeModels = modelOptionsByMedia[mediaType];
   const readinessByMedia: Record<MediaType, MediaReadiness> = {
     image: getMediaReadiness(modelLoadState.image, modelOptionsByMedia.image),
@@ -322,7 +426,9 @@ function App() {
           : readinessState === "models-error"
             ? t("{media}モデルの一覧を読み込めません。再試行してください。", { media: t(mediaKindLabels[mediaType]) })
             : readinessState === "offline"
-              ? t("API に接続できません。./scripts/start_studio.sh の起動状態を確認してください。")
+              ? isDesktopRuntime
+                ? t("API に接続できません。API が起動しているか、接続先の設定を確認してから「再試行」を押してください。このアプリは API を自動では起動しません。")
+                : t("API に接続できません。./scripts/start_studio.sh の起動状態を確認してください。")
               : t("API とローカルモデルを確認しています。");
   const generationGateMessage =
     readinessState !== "ready"
@@ -422,8 +528,23 @@ function App() {
     } catch {
       setApiReachable(false);
       return false;
+    } finally {
+      setLastHealthCheckAt(new Date());
     }
   }
+
+  /** Re-read where requests go (on desktop: the shell's current config). */
+  async function refreshBackendInfo(): Promise<void> {
+    try {
+      setBackendInfo(await describeBackendConnection());
+    } catch {
+      // Keep the last known endpoint; the health check reports the outage.
+    }
+  }
+
+  useEffect(() => {
+    void refreshBackendInfo();
+  }, []);
 
   useEffect(() => {
     if (!apiReachable) {
@@ -443,9 +564,6 @@ function App() {
     if (!apiReachable) {
       return;
     }
-    // A batch belongs to one media type; carrying its filter across a media
-    // type switch would just leave the gallery looking empty.
-    setGalleryBatchFilter(null);
     void loadModels(mediaType);
     void refreshStudio(mediaType);
   }, [apiReachable, mediaType]);
@@ -455,7 +573,7 @@ function App() {
       return;
     }
     void refreshStudio(mediaType);
-  }, [apiReachable, selectedProjectId, gallerySearch, galleryBatchFilter]);
+  }, [apiReachable, selectedProjectId, savedAssetRevision]);
 
   useEffect(() => {
     setProjectStatusDraft(selectedProject?.status ?? "active");
@@ -546,10 +664,21 @@ function App() {
 
   async function handleReadinessRetry(): Promise<void> {
     setReadinessError(null);
+    // A manual retry also picks up an edited `.env` or saved URL on desktop.
+    await refreshBackendInfo();
     const isReachable = await loadReadiness();
     if (isReachable) {
       await Promise.all(startingMediaOrder.map((media) => loadModels(media)));
     }
+  }
+
+  /** A new endpoint was saved: reload everything from the new backend. */
+  async function handleBackendSaved(info: BackendConnectionInfo): Promise<void> {
+    setBackendInfo(info);
+    // Passing through `null` makes the reachable effects run again even when
+    // the old and new backends are both up, so lists come from the new one.
+    setApiReachable(null);
+    await handleReadinessRetry();
   }
 
   async function loadAssetDetail(assetId: string): Promise<void> {
@@ -673,7 +802,7 @@ function App() {
   }
 
   async function handleCancelLatestJob(): Promise<void> {
-    if (!latestJob || terminalStatuses.has(latestJob.status)) {
+    if (!latestJob || latestJob.status === "cancel_requested" || terminalStatuses.has(latestJob.status)) {
       return;
     }
 
@@ -687,9 +816,24 @@ function App() {
       startTransition(() => {
         setLatestJob(payload);
       });
+      if (!terminalStatuses.has(payload.status)) {
+        // Running jobs stop cooperatively; keep tracking until the worker
+        // actually reaches a terminal state and releases its resources.
+        setActiveJobId(payload.id);
+        setStatusMessage(t("{status}…", { status: t(jobStatusLabel(payload.status)) }));
+        return;
+      }
       setActiveJobId(null);
       setIsSubmitting(false);
-      setStatusMessage(t("ジョブを中断しました。"));
+      setStatusMessage(
+        payload.status === "cancelled"
+          ? t("ジョブを中断しました。")
+          : payload.status === "succeeded"
+            ? t("生成が終わりました。")
+            : payload.error_message
+              ? friendlyError(payload.error_message, t)
+              : t("ジョブは{status}になりました。", { status: t(jobStatusLabel(payload.status)) }),
+      );
       await refreshStudio(payload.media_type);
       await loadProjects();
     } catch (error) {
@@ -716,12 +860,14 @@ function App() {
     setAssetMessage(null);
 
     try {
-      const created = await requestJson<CreateJobResponse>(`/generate/${values.mediaType}`, {
+      const speech = values.mediaType === "audio" && isSpeechModel(values.modelId);
+      const route = speech ? "speech" : values.mediaType;
+      const created = await requestJson<CreateJobResponse>(`/generate/${route}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(buildGeneratePayload(values, selectedProjectId || null)),
+        body: JSON.stringify(buildGeneratePayload(values, selectedProjectId || null, { speech })),
       });
 
       setActiveJobId(created.job_id);
@@ -887,7 +1033,7 @@ function App() {
   }
 
   async function handleQuickReview(
-    kind: "accept" | "revise" | "rerun",
+    kind: "accept" | "revise" | "rerun" | "prepare",
     issueTags: QuickReviewIssueTag[] = [],
   ): Promise<boolean> {
     if (!selectedAssetDetail) {
@@ -915,7 +1061,9 @@ function App() {
           export_ready: kind === "accept",
           issue_tags: applicableIssueTags,
           comments: kind === "accept" ? t("採用") : kind === "rerun" ? t("作り直す") : t("少し直す"),
-          metadata: { source: "quick-review", decision: kind },
+          metadata: kind === "prepare"
+            ? { source: "quick-review", decision: "revise", next_step: "composer" }
+            : { source: "quick-review", decision: kind },
         }),
       });
       if (kind === "accept") {
@@ -923,6 +1071,11 @@ function App() {
         await refreshStudio(toComposerMediaType(reviewedAsset.media_type), {
           preferredAssetId: reviewedAsset.asset_id,
         });
+        return true;
+      }
+
+      if (kind === "prepare") {
+        loadAssetIntoComposer(reviewedAsset, applicableIssueTags, { openCreate: true });
         return true;
       }
 
@@ -941,29 +1094,42 @@ function App() {
   }
 
   function loadSelectedAssetIntoComposer(): void {
-    if (!selectedAssetDetail) {
-      return;
+    if (selectedAssetDetail) {
+      loadAssetIntoComposer(selectedAssetDetail);
     }
+  }
 
-    const nextDraft = createDraftFromRequestSnapshot(selectedAssetDetail.request_snapshot);
-    const composerMediaType = toComposerMediaType(selectedAssetDetail.media_type);
-    startTransition(() => {
-      setDrafts((current) => ({
-        ...current,
-        [composerMediaType]: {
-          ...defaultSubmitValues[composerMediaType],
-          ...nextDraft,
-        },
-      }));
-      setComposerAssetIds((current) => ({
-        ...current,
-        [composerMediaType]: selectedAssetDetail.asset_id,
-      }));
-      setSelectedProjectId(selectedAssetDetail.project_id ?? "");
-      setMediaType(composerMediaType);
-      setComposerRevision((current) => current + 1);
-      setAssetMessage(t("入力欄に読み込みました。直してから生成すると別案として作ります。"));
-    });
+  function loadAssetIntoComposer(
+    asset: GalleryAssetDetailResponse,
+    issueTags: QuickReviewIssueTag[] = [],
+    options: { openCreate?: boolean } = {},
+  ): void {
+    const nextDraft = createDraftFromRequestSnapshot(asset.request_snapshot);
+    const composerMediaType = toComposerMediaType(asset.media_type);
+    if (nextDraft.prompt !== undefined) {
+      nextDraft.prompt = buildQuickReviewPrompt(nextDraft.prompt, issueTags);
+    }
+    // Keep view navigation and draft initialization in one React event batch.
+    if (options.openCreate) {
+      setView("create");
+    }
+    setDrafts((current) => ({
+      ...current,
+      [composerMediaType]: {
+        ...defaultSubmitValues[composerMediaType],
+        ...nextDraft,
+      },
+    }));
+    setComposerAssetIds((current) => ({
+      ...current,
+      [composerMediaType]: asset.asset_id,
+    }));
+    setSelectedProjectId(asset.project_id ?? "");
+    setMediaType(composerMediaType);
+    setComposerRevision((current) => current + 1);
+    setAssetMessage(issueTags.length > 0
+      ? t("指摘を保存しました。モデルと設定を確認してから生成できます。")
+      : t("入力欄に読み込みました。直してから生成すると別案として作ります。"));
   }
 
   async function handleAssetReuse(options: AssetReuseOptions = {}): Promise<boolean> {
@@ -984,12 +1150,13 @@ function App() {
 
     const sourceMediaType = toComposerMediaType(sourceAsset.media_type);
     const useSourceSnapshot = basis === "source-snapshot";
-    const projectId = useSourceSnapshot
+    const sameSeed = options.sameSeed === true;
+    const projectId = useSourceSnapshot || sameSeed
       ? sourceAsset.project_id
       : selectedProjectId || sourceAsset.project_id || null;
     let requestBody: Record<string, unknown>;
     if (basis === "source-request") {
-      requestBody = { action, project_id: projectId };
+      requestBody = { action, project_id: projectId, ...(sameSeed ? { seed_mode: "same" } : {}) };
     } else {
       const snapshotValues = mergeDraftWithDefaults(
         sourceMediaType,
@@ -1006,6 +1173,7 @@ function App() {
       };
       requestBody = buildReusePayload(reuseValues, projectId, {
         action,
+        speech: sourceMediaType === "audio" && isSpeechModel(reuseValues.modelId),
         params:
           issueTags.length > 0
             ? {
@@ -1034,14 +1202,14 @@ function App() {
       setActiveJobId(payload.job_id);
       setStatusMessage(
         action === "rerun"
-          ? t("同じ条件での作り直しを受け付けました。")
+          ? sameSeed ? t("同じ設定での再試行を受け付けました。") : t("別テイクの生成を受け付けました。")
           : action === "melody"
             ? t("メロディ参照での生成を受け付けました。")
             : t("別案の生成を受け付けました。"),
       );
       setAssetMessage(
         action === "rerun"
-          ? t("選んだ成果物と同じ条件で作り直します。")
+          ? sameSeed ? t("保存されたシードと設定で再試行します。") : t("新しいシードで別テイクを作ります。")
           : action === "melody"
             ? t("選んだ成果物をメロディの参照に使います。")
           : t("判定を反映した別案を作ります。"),
@@ -1161,6 +1329,13 @@ function App() {
         </section>
       </aside>
 
+      <StudioNotices
+        error={errorMessage}
+        message={assetMessage}
+        onDismissError={clearError}
+        onDismissMessage={clearAssetMessage}
+      />
+
       <main className="studio-main">
         <header className="studio-topbar">
           <div className="studio-topbar__identity">
@@ -1205,7 +1380,6 @@ function App() {
               </div>
             </div>
 
-            {errorMessage ? <p className="error-banner" role="alert">{errorMessage}</p> : null}
             {readinessError ? <p className="error-banner" role="alert">{t(readinessError)}</p> : null}
 
             {readinessState === "models-unavailable" ? (
@@ -1276,17 +1450,38 @@ function App() {
                             : t("準備状況を確認中")}
                       </strong>
                       <span>{readinessCopy}</span>
+                      {readinessState === "offline" && backendInfo ? (
+                        <span className="readiness-banner__endpoint">
+                          {lastHealthCheckAt
+                            ? t("接続先 {url} ・ 最終確認 {time}", {
+                                url: formatBackendEndpoint(backendInfo),
+                                time: formatCheckedAt(lastHealthCheckAt, locale),
+                              })
+                            : t("接続先 {url}", { url: formatBackendEndpoint(backendInfo) })}
+                        </span>
+                      ) : null}
                     </span>
-                    <button
-                      type="button"
-                      className="secondary-button readiness-banner__retry"
-                      onClick={() => {
-                        void handleReadinessRetry();
-                      }}
-                      disabled={activeModelLoadState === "loading"}
-                    >
-                      {t("再試行")}
-                    </button>
+                    <span className="readiness-banner__actions">
+                      <button
+                        type="button"
+                        className="secondary-button readiness-banner__retry"
+                        onClick={() => {
+                          void handleReadinessRetry();
+                        }}
+                        disabled={activeModelLoadState === "loading"}
+                      >
+                        {t("再試行")}
+                      </button>
+                      {readinessState === "offline" ? (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => setView("setup")}
+                        >
+                          {isDesktopRuntime ? t("接続先を設定") : t("接続先を見る")}
+                        </button>
+                      ) : null}
+                    </span>
                   </p>
                 ) : null}
 
@@ -1297,6 +1492,15 @@ function App() {
                       <h2>{t("{media}を作る", { media: t(mediaKindLabels[mediaType]) })}</h2>
                     </div>
                   </div>
+                  {mediaType === "video" && activeModels.some(
+                    (model) => model.id === learnedVideoSetup.id && !model.isAvailable,
+                  ) ? (
+                    <div className="preset-row">
+                      <button type="button" className="secondary-button" onClick={() => setView("setup")}>
+                        {t("ローカルAI動画を準備")}
+                      </button>
+                    </div>
+                  ) : null}
                   <PromptForm
                     key={`${mediaType}:${composerRevision}`}
                     formId="studio-prompt-form"
@@ -1305,10 +1509,23 @@ function App() {
                     loraOptions={mediaType === "image" ? loraOptions : []}
                     initialValues={drafts[mediaType]}
                     submitLabel={isSubmitting ? t("生成中...") : t("生成する")}
-                    disabled={isSubmitting}
                     canSubmit={!isSubmitting && generationGateMessage === null}
                     statusMessage={generationGateMessage ?? statusMessage}
                     onDraftChange={handleDraftChange}
+                    resultLink={
+                      latestJob
+                        ? {
+                            label:
+                              terminalStatuses.has(latestJob.status)
+                                ? t("結果を見る")
+                                : t("進み具合を見る"),
+                            onClick: () =>
+                              document
+                                .getElementById("latest-job")
+                                ?.scrollIntoView?.({ block: "start" }),
+                          }
+                        : undefined
+                    }
                     onSubmit={(values) => {
                       void handleSubmit(values);
                     }}
@@ -1337,7 +1554,6 @@ function App() {
                   <p className="eyebrow">{t("選んだ成果物")}</p>
                   <h2>{t("判定・再利用・書き出し")}</h2>
                 </div>
-                {assetMessage ? <p className="section-footnote">{assetMessage}</p> : null}
               </div>
               {selectedAssetDetail ? (
                 <AssetDetailPanel
@@ -1351,17 +1567,17 @@ function App() {
                   onOpenQuickReview={() => setErrorMessage(null)}
                   onQuickReview={handleQuickReview}
                   onReuse={() => {
-                    // Edits made after "Load into composer" go out as a variation;
-                    // otherwise the asset's own saved request reruns with a new seed.
-                    const loadedIntoComposer =
-                      composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
-                      selectedAssetDetail.asset_id;
-                    void handleAssetReuse(
-                      loadedIntoComposer
-                        ? { basis: "composer" }
-                        : { action: "rerun", basis: "source-request" },
-                    );
+                    void handleAssetReuse({ action: "rerun", basis: "source-request", sameSeed: true });
                   }}
+                  onNewTake={() => {
+                    void handleAssetReuse({ action: "rerun", basis: "source-request" });
+                  }}
+                  onEditedTake={
+                    composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
+                    selectedAssetDetail.asset_id
+                      ? () => { void handleAssetReuse({ basis: "composer" }); }
+                      : undefined
+                  }
                   canConditionMelody={canConditionMelody}
                   melodyConditioningMessage={melodyConditioningMessage}
                   onConditionMelody={() => {
@@ -1419,12 +1635,16 @@ function App() {
               </div>
             </div>
 
-            <GalleryPanel
+            <GalleryBrowser
               mediaLabel={mediaTypeLabels[mediaType]}
-              items={galleryItems}
+              key={JSON.stringify([mediaType, selectedProjectId])}
+              media={mediaType}
+              projectId={selectedProjectId}
+              recent={galleryItems}
+              onSaved={item => setSelectedAssetDetail(detail =>
+                detail?.asset_id === item.asset_id ? { ...detail, tags: item.tags ?? [] } : detail
+              )}
               projectName={selectedProject?.name ?? null}
-              search={gallerySearch}
-              onSearchChange={setGallerySearch}
               selectedAssetId={selectedAssetId}
               onSelect={(assetId) => {
                 void loadAssetDetail(assetId).then(() => {
@@ -1432,8 +1652,6 @@ function App() {
                 });
               }}
               disabled={isAssetBusy || isFeedbackBusy}
-              activeBatchId={galleryBatchFilter}
-              onFilterByBatch={setGalleryBatchFilter}
             />
 
             <section className="section-card" id="selected-asset">
@@ -1442,7 +1660,6 @@ function App() {
                   <p className="eyebrow">{t("選んだ成果物")}</p>
                   <h2>{t("判定・再利用・書き出し")}</h2>
                 </div>
-                {assetMessage ? <p className="section-footnote">{assetMessage}</p> : null}
               </div>
               {selectedAssetDetail ? (
                 <AssetDetailPanel
@@ -1456,17 +1673,17 @@ function App() {
                   onOpenQuickReview={() => setErrorMessage(null)}
                   onQuickReview={handleQuickReview}
                   onReuse={() => {
-                    // Edits made after "Load into composer" go out as a variation;
-                    // otherwise the asset's own saved request reruns with a new seed.
-                    const loadedIntoComposer =
-                      composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
-                      selectedAssetDetail.asset_id;
-                    void handleAssetReuse(
-                      loadedIntoComposer
-                        ? { basis: "composer" }
-                        : { action: "rerun", basis: "source-request" },
-                    );
+                    void handleAssetReuse({ action: "rerun", basis: "source-request", sameSeed: true });
                   }}
+                  onNewTake={() => {
+                    void handleAssetReuse({ action: "rerun", basis: "source-request" });
+                  }}
+                  onEditedTake={
+                    composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
+                    selectedAssetDetail.asset_id
+                      ? () => { void handleAssetReuse({ basis: "composer" }); }
+                      : undefined
+                  }
                   canConditionMelody={canConditionMelody}
                   melodyConditioningMessage={melodyConditioningMessage}
                   onConditionMelody={() => {
@@ -1493,16 +1710,19 @@ function App() {
           </>
         ) : null}
 
-        {view !== "create" && errorMessage ? (
-          <p className="error-banner" role="alert">{errorMessage}</p>
-        ) : null}
-
         {view === "story" ? (
           <>
             <StoryPanel
               modelId=""
               projectId={selectedProjectId}
               awaitJob={awaitJobCompletion}
+              initialStoryId={storySync.storyId}
+              onStoryUpdated={handleStoryUpdated}
+              refreshRevision={timelineRevision}
+              onAssetSaved={() => {
+                setSavedAssetRevision((revision) => revision + 1);
+                void loadProjects();
+              }}
               // Empty ids let the API pick each media type's default model, so a
               // scene can be filled without first choosing models by hand.
               sceneModelIds={{ visual: "", narration: "", music: "" }}
@@ -1521,8 +1741,12 @@ function App() {
               }}
               onGenerateSceneNarration={(scene) => {
                 setView("create");
+                const speechModel = modelOptionsByMedia.audio.find(
+                  (model) => model.isAvailable && model.taskType === "text-to-speech",
+                );
                 startTransition(() => {
                   loadDraftIntoComposer("audio", {
+                    ...(speechModel ? { modelId: speechModel.id } : {}),
                     prompt: scene.narration,
                     mood: scene.bgm_mood,
                   });
@@ -1533,7 +1757,14 @@ function App() {
               }}
             />
 
-            <AssemblyTimelinePanel projectId={selectedProjectId} />
+            <AssemblyTimelinePanel
+              projectId={selectedProjectId}
+              follow={storySync}
+              onSceneAssetsChanged={() => {
+                setTimelineRevision((revision) => revision + 1);
+                setSavedAssetRevision((revision) => revision + 1);
+              }}
+            />
           </>
         ) : null}
 
@@ -1541,6 +1772,12 @@ function App() {
           <MatrixPanel
             modelId=""
             projectId={selectedProjectId}
+            missingMedia={{
+              image: readinessByMedia.image === "missing",
+              audio: readinessByMedia.audio === "missing",
+              video: readinessByMedia.video === "missing",
+            }}
+            onOpenSetup={() => setView("setup")}
             onInspectItem={(item) => {
               if (item.job_id) {
                 setView("create");
@@ -1552,6 +1789,18 @@ function App() {
 
         {view === "setup" ? (
           <>
+            <BackendConnectionPanel
+              info={backendInfo}
+              apiReachable={apiReachable}
+              lastCheckedAt={lastHealthCheckAt}
+              isRetrying={Object.values(modelLoadState).includes("loading")}
+              onRetry={() => {
+                void handleReadinessRetry();
+              }}
+              onSaved={(info) => {
+                void handleBackendSaved(info);
+              }}
+            />
             <SetupPanel
               modelsByMedia={modelOptionsByMedia}
               readinessByMedia={readinessByMedia}
@@ -1559,6 +1808,23 @@ function App() {
               galleryStats={galleryStats}
               onRetry={() => {
                 void handleReadinessRetry();
+              }}
+              apiReachable={apiReachable}
+              onUseVideoModel={() => {
+                const model = modelOptionsByMedia.video.find(
+                  (option) => option.id === learnedVideoSetup.id && option.isAvailable,
+                );
+                if (!model || readinessByMedia.video !== "ready" || !apiReachable) {
+                  return;
+                }
+                const params = model.defaultParams;
+                loadDraftIntoComposer("video", {
+                  modelId: model.id,
+                  outputFormat: typeof params.output_format === "string" ? params.output_format : "mp4",
+                  width: typeof params.width === "number" ? params.width : 720,
+                  height: typeof params.height === "number" ? params.height : 480,
+                });
+                setView("create");
               }}
               isRetrying={Object.values(modelLoadState).includes("loading")}
             />

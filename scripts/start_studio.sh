@@ -64,10 +64,13 @@ api_allows_web_origin() {
   '
 }
 
+# Vite only injects `import.meta.env` into modules that read it, so this has to
+# probe the module that resolves the API endpoint (apps/web/src/runtime.ts).
+# grep reads to the end (no -q): with pipefail an early exit would fail curl.
 web_uses_expected_api() {
   curl --silent --fail --connect-timeout 1 --max-time 2 \
-    "${WEB_URL}/src/studioClient.ts" | \
-    grep -Fq "\"VITE_API_BASE_URL\": \"${API_URL}\""
+    "${WEB_URL}/src/runtime.ts" | \
+    grep -F "\"VITE_API_BASE_URL\": \"${API_URL}\"" >/dev/null
 }
 
 create_log() {
@@ -84,8 +87,14 @@ start_api() {
 start_web() {
   WEB_LOG="$(create_log web)"
   chmod 600 "$WEB_LOG"
+  local web_args=(--host localhost --port "$WEB_PORT" --strictPort)
+  # The default bundled config loader can stall on macOS before Vite listens.
+  # Use the runner for this ESM config only on the affected platform.
+  if [[ "$(uname -s)" == Darwin ]]; then
+    web_args+=(--configLoader runner)
+  fi
   VITE_API_BASE_URL="$API_URL" nohup npm --prefix "$ROOT_DIR/apps/web" run dev -- \
-    --host localhost --port "$WEB_PORT" --strictPort >"$WEB_LOG" 2>&1 < /dev/null &
+    "${web_args[@]}" >"$WEB_LOG" 2>&1 < /dev/null &
 }
 
 open_studio() {

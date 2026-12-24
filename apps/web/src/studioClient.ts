@@ -1,4 +1,9 @@
-import { detectStudioRuntime, type StudioRuntime } from "./runtime";
+import {
+  DesktopRuntime,
+  detectStudioRuntime,
+  type BackendConnectionInfo,
+  type StudioRuntime,
+} from "./runtime";
 
 const DEFAULT_LOOPBACK_BASE_URL = "http://127.0.0.1:8000";
 
@@ -34,6 +39,74 @@ function resolveBackendBaseUrl(): Promise<string> {
   return baseUrlPromise;
 }
 
+/** Which runtime this UI runs in ("desktop" inside the Tauri shell). */
+export function activeRuntimeName(): StudioRuntime["name"] {
+  return activeRuntime.name;
+}
+
+/**
+ * Describe where requests go and why. On desktop this also re-reads the
+ * shell's configuration, so an edited `.env` or saved URL takes effect on the
+ * next request without restarting the app. The browser path is untouched.
+ */
+export async function describeBackendConnection(): Promise<BackendConnectionInfo> {
+  const info = await activeRuntime.describeBackend();
+  if (!isBrowserRuntime) {
+    resolvedBaseUrl = info.endpoint;
+    baseUrlPromise = Promise.resolve(info.endpoint);
+  }
+  return info;
+}
+
+/** Save (or clear with `null`) the desktop backend URL and use it at once. */
+export async function saveBackendUrl(url: string | null): Promise<BackendConnectionInfo> {
+  if (!(activeRuntime instanceof DesktopRuntime)) {
+    throw new Error("no-ipc");
+  }
+  const info = await activeRuntime.saveBackendUrl(url);
+  resolvedBaseUrl = info.endpoint;
+  baseUrlPromise = Promise.resolve(info.endpoint);
+  return info;
+}
+
+export type BackendProbeResult =
+  | { ok: true }
+  | { ok: false; reason: "unreachable" | "timeout" | "unexpected"; detail?: string };
+
+/**
+ * Check `<baseUrl>/health` without changing the active endpoint, so a URL can
+ * be tested before it is saved.
+ */
+export async function probeBackendHealth(
+  baseUrl: string,
+  timeoutMs = 5_000,
+): Promise<BackendProbeResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/health`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return { ok: false, reason: "unexpected", detail: `${response.status}` };
+    }
+    const payload = (await response.json().catch(() => null)) as { status?: unknown } | null;
+    return payload?.status === "ok"
+      ? { ok: true }
+      : { ok: false, reason: "unexpected" };
+  } catch (error) {
+    return controller.signal.aborted
+      ? { ok: false, reason: "timeout" }
+      : {
+          ok: false,
+          reason: "unreachable",
+          detail: error instanceof Error ? error.message : undefined,
+        };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function currentBaseUrlSync(): string {
   return resolvedBaseUrl ?? DEFAULT_LOOPBACK_BASE_URL;
 }
@@ -62,6 +135,16 @@ export function formatApiErrorDetail(detail: unknown): string {
     .join("; ");
 }
 
+export class StudioHttpError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "StudioHttpError";
+    this.status = status;
+  }
+}
+
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   // Browser fetch timing must stay identical to the pre-desktop
   // implementation: the endpoint is known synchronously and no IPC await is
@@ -79,7 +162,7 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
     } catch {
       // Keep the raw response text when the API does not return JSON.
     }
-    throw new Error(detail || `${response.status} ${response.statusText}`);
+    throw new StudioHttpError(detail || `${response.status} ${response.statusText}`, response.status);
   }
   return responseText ? (JSON.parse(responseText) as T) : (undefined as T);
 }
