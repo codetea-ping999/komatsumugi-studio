@@ -348,5 +348,7 @@ def _record_from_json(item: Any) -> DeviceToken:
         name=_text_field(item, "name"),
         token_hash=_text_field(item, "token_hash"),
         created_at=ensure_utc(datetime.fromisoformat(_text_field(item, "created_at"))),
-        revoked_at=ensure_utc(datetime.fromisoformat(revoked_at)) if revoked_at is not None else None,
+        revoked_at=(
+            ensure_utc(datetime.fromisoformat(revoked_at)) if revoked_at is not None else None
+        ),
     )
