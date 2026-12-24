@@ -1,6 +1,6 @@
 PYTHON ?= ./venv/bin/python
 
-.PHONY: verify verify-lite setup-check doctor doctor-json web-build test web-test npm-audit lint typecheck test-coverage web-test-coverage api-smoke calibration-report cogvideox-smoke musicgen-smoke download-models release-artifact release-smoke third-party-notices desktop-smoke
+.PHONY: verify verify-lite setup-check doctor doctor-json web-build test web-test npm-audit lint typecheck test-coverage web-test-coverage api-smoke calibration-report cogvideox-smoke cogvideox-i2v-smoke musicgen-smoke download-models release-artifact release-smoke third-party-notices desktop-smoke
 
 verify:
 	$(PYTHON) scripts/verify_local_stack.py --start-api
@@ -52,6 +52,10 @@ download-models:
 
 cogvideox-smoke:
 	$(PYTHON) scripts/smoke_cogvideox.py
+
+# Image-to-video on this machine's GPU: make cogvideox-i2v-smoke IMAGE=path/to/image.png
+cogvideox-i2v-smoke:
+	$(PYTHON) scripts/smoke_cogvideox_i2v.py "$(IMAGE)"
 
 musicgen-smoke:
 	$(PYTHON) scripts/smoke_musicgen.py
