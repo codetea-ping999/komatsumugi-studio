@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OutputThumbnail, StagePreview } from "./MediaPreview";
 import {
   extractJobQualityScore,
@@ -11,6 +11,8 @@ import {
   type JobResponse,
 } from "../studio";
 import { jobStatusLabel } from "../lib/jobStatus";
+import { friendlyError } from "../lib/friendlyError";
+import { formatElapsed } from "../lib/elapsed";
 import { useT } from "../i18n";
 
 type LatestJobPanelProps = {
@@ -20,6 +22,18 @@ type LatestJobPanelProps = {
   selectedAssetId?: string | null;
   onSelectAsset?: (assetId: string) => void;
 };
+
+/** Ticks on its own so the preview below does not re-render every second. */
+function ElapsedTime({ since }: { since: string }) {
+  const t = useT();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const elapsed = formatElapsed(since, now);
+  return elapsed ? <span className="job-elapsed">{t("経過 {time}", { time: elapsed })}</span> : null;
+}
 
 export function LatestJobPanel({
   latestJob,
@@ -66,7 +80,7 @@ export function LatestJobPanel({
   const cancellationPending = isCancelling || latestJob?.status === "cancel_requested";
 
   return (
-    <section className="section-card section-card--monitor">
+    <section className="section-card section-card--monitor" id="latest-job">
       <div className="section-card__header">
         <div>
           <p className="eyebrow">{t("最新のジョブ")}</p>
@@ -79,8 +93,31 @@ export function LatestJobPanel({
             <span className={`status-chip status-chip--${latestJob.status}`} role="status">
               {t(jobStatusLabel(latestJob.status))}
             </span>
+            {terminalStatuses.has(latestJob.status) ? null : (
+              <ElapsedTime since={latestJob.created_at} />
+            )}
             <span className="history-score">{formatPercent(latestJob.progress * 100)}</span>
           </div>
+          {latestJob.status === "failed" ? (
+            <div className="job-failure">
+              <strong>{t("生成できませんでした")}</strong>
+              <p>
+                {latestJob.error_message
+                  ? friendlyError(latestJob.error_message, t)
+                  : t("理由は記録されていません。")}
+              </p>
+              <p className="section-footnote">
+                {t("入力した内容は残っています。直してからもう一度生成できます。")}
+              </p>
+              {latestJob.error_message &&
+              friendlyError(latestJob.error_message, t) !== latestJob.error_message ? (
+                <details>
+                  <summary>{t("元のエラー")}</summary>
+                  <code>{latestJob.error_message}</code>
+                </details>
+              ) : null}
+            </div>
+          ) : null}
           {!terminalStatuses.has(latestJob.status) ? (
             <div className="cast-circle" aria-hidden="true">
               <svg viewBox="0 0 200 200">
@@ -126,20 +163,22 @@ export function LatestJobPanel({
               {cancellationPending ? t("中断しています...") : t("中断する")}
             </button>
           ) : null}
-          <StagePreview
-            mediaType={latestJob.media_type}
-            outputPath={
-              stageVideoPath ??
-              selectedJobAsset?.preview_path ??
-              selectedJobAsset?.output_path ??
-              latestJob.result?.previews[0] ??
-              latestJob.result?.outputs[0] ??
-              null
-            }
-            posterPath={stageVideoPath ? stagePosterPath : null}
-            title={latestJob.request.prompt}
-            subtitle={latestJob.request.model_id || "default"}
-          />
+          {latestJob.status === "failed" ? null : (
+            <StagePreview
+              mediaType={latestJob.media_type}
+              outputPath={
+                stageVideoPath ??
+                selectedJobAsset?.preview_path ??
+                selectedJobAsset?.output_path ??
+                latestJob.result?.previews[0] ??
+                latestJob.result?.outputs[0] ??
+                null
+              }
+              posterPath={stageVideoPath ? stagePosterPath : null}
+              title={latestJob.request.prompt}
+              subtitle={latestJob.request.model_id || "default"}
+            />
+          )}
           {orderedJobAssets.length > 1 ? (
             <div
               className="variation-comparison"
@@ -162,9 +201,14 @@ export function LatestJobPanel({
                         isSelected ? "is-selected" : ""
                       }`}
                       aria-pressed={isSelected}
-                      aria-label={`Select variation ${variationNumber}${
-                        asset.seed === null ? "" : `, seed ${asset.seed}`
-                      }`}
+                      aria-label={
+                        asset.seed === null
+                          ? t("別案 {number} を選ぶ", { number: variationNumber })
+                          : t("別案 {number}（シード {seed}）を選ぶ", {
+                              number: variationNumber,
+                              seed: asset.seed,
+                            })
+                      }
                       onClick={() => onSelectAsset?.(asset.asset_id)}
                     >
                       <OutputThumbnail
