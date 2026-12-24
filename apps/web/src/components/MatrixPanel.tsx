@@ -27,6 +27,34 @@ export type MatrixPanelProps = {
   /** Milliseconds between progress refreshes while a batch is running. */
   pollIntervalMs?: number;
   onInspectItem?: (item: BatchItem) => void;
+  /** Media types with no usable model, so a sweep would only produce failures. */
+  missingMedia?: Record<string, boolean>;
+  onOpenSetup?: () => void;
+};
+
+const templateLabels: Record<string, string> = {
+  "character-sheet": "キャラクターシート",
+  "logline-candidates": "ログラインの候補",
+  "logo-30": "ロゴ 30 案",
+  "thumbnail-tone-grid": "サムネイルの構図とトーン",
+};
+
+const templateDescriptions: Record<string, string> = {
+  "character-sheet":
+    "同じシードで角度 4・表情 2・ポーズ 2 を組み合わせ、どの向きでも同じ人物に見えるか確かめます。",
+  "logline-candidates": "1 つの前提を 5 つのトーンで書き分け、それぞれ 3 案ずつ出します。",
+  "logo-30": "ロゴの組み立て方 30 種類を小さく試し、上位 6 件を仕上げます。",
+  "thumbnail-tone-grid": "構図 6 種類とトーン 5 種類を小さく試し、上位 6 件を仕上げます。",
+};
+
+const axisLabels: Record<string, string> = {
+  angle: "角度",
+  expression: "表情",
+  pose: "ポーズ",
+  tone: "トーン",
+  logo_structure: "ロゴの構造",
+  thumbnail_structure: "構図",
+  tone_and_manner: "トーン",
 };
 
 type LoadState = "loading" | "ready" | "error";
@@ -107,7 +135,7 @@ function MatrixInspector({
           </div>
           {Object.entries(item.axis_values).map(([axis, value]) => (
             <div key={axis}>
-              <dt>{axis}</dt>
+              <dt>{t(axisLabels[axis] ?? axis)}</dt>
               <dd>{value}</dd>
             </div>
           ))}
@@ -195,7 +223,7 @@ function MatrixCell({
         <dl className="matrix-axis-values" aria-label={t("生成軸")}>
           {Object.entries(item.axis_values).map(([axis, value]) => (
             <div key={axis}>
-              <dt>{axis}</dt>
+              <dt>{t(axisLabels[axis] ?? axis)}</dt>
               <dd>{value}</dd>
             </div>
           ))}
@@ -250,6 +278,8 @@ export function MatrixPanel({
   projectId,
   pollIntervalMs = 2500,
   onInspectItem,
+  missingMedia,
+  onOpenSetup,
 }: MatrixPanelProps) {
   const t = useT();
   const { locale } = useLocale();
@@ -269,13 +299,26 @@ export function MatrixPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  // Answers that arrive after the project or the shown comparison changed must
+  // not put the old one back on screen, where Cancel would act on it.
+  const sourcesRequest = useRef(0);
+  const projectIdRef = useRef(projectId);
+  useEffect(() => {
+    projectIdRef.current = projectId;
+  }, [projectId]);
+  const updateShownBatch = useCallback((next: Batch) => {
+    setBatch((current) => (current?.id === next.id ? next : current));
+  }, []);
+
   const loadSources = useCallback(async () => {
+    const request = ++sourcesRequest.current;
     setLoadState("loading");
     setError("");
     const [templateResult, batchResult] = await Promise.allSettled([
       listBatchTemplates(),
       listBatches({ projectId, limit: 12 }),
     ]);
+    if (request !== sourcesRequest.current) return;
     if (templateResult.status === "rejected") {
       setTemplates([]);
       setLoadState("error");
@@ -292,9 +335,11 @@ export function MatrixPanel({
         ? current
         : templateResult.value.find((entry) => !entry.error)?.name ?? "",
     );
-    setRecentBatches(
-      batchResult.status === "fulfilled" ? batchResult.value.items : [],
-    );
+    const batches = batchResult.status === "fulfilled" ? batchResult.value.items : [];
+    setRecentBatches(batches);
+    // Coming back to this screen mid-sweep picks the running one up again.
+    const running = batches.find((entry) => !terminalBatchStatuses.has(entry.status));
+    setBatch((current) => current ?? running ?? null);
     setLoadState("ready");
   }, [projectId]);
 
@@ -308,12 +353,12 @@ export function MatrixPanel({
   const refresh = useCallback(async (batchId: string) => {
     try {
       const next = await getBatch(batchId);
-      setBatch(next);
+      updateShownBatch(next);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
-  }, []);
+  }, [updateShownBatch]);
 
   // A timeout schedules the next read only after the previous response is applied,
   // preventing overlapping requests on slower local inference machines.
@@ -330,6 +375,7 @@ export function MatrixPanel({
     [templates, templateName],
   );
   const items = useMemo(() => currentStageItems(batch), [batch]);
+  const isModelMissing = Boolean(missingMedia?.[selectedTemplate?.media_type ?? ""]);
   const filteredItems = useMemo(
     () =>
       items.filter((item) => {
@@ -365,6 +411,7 @@ export function MatrixPanel({
           ...(projectId ? { project_id: projectId } : {}),
         },
       });
+      if (projectIdRef.current !== projectId) return;
       setBatch(created);
       setRatings({});
       setFilter("all");
@@ -389,7 +436,7 @@ export function MatrixPanel({
     setError("");
     try {
       const next = await cancelBatch(batch.id);
-      setBatch(next);
+      updateShownBatch(next);
       setNotice(t("未完了の生成を中断しました。完了済みの比較結果は残ります。"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -404,7 +451,7 @@ export function MatrixPanel({
     setError("");
     try {
       const next = await advanceBatch(batch.id);
-      setBatch(next);
+      updateShownBatch(next);
       setFilter("all");
       setPreviewItem(null);
       setNotice(
@@ -423,7 +470,7 @@ export function MatrixPanel({
     setError("");
     try {
       const next = await promoteBatchItem(batch.id, item.id);
-      setBatch(next);
+      updateShownBatch(next);
       setNotice(t("「{label}」を採用候補にしました。", { label: item.label }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -490,7 +537,7 @@ export function MatrixPanel({
               >
                 {templates.map((entry) => (
                   <option key={entry.name} value={entry.name} disabled={Boolean(entry.error)}>
-                    {entry.name}{entry.error ? t("（利用不可）") : ""}
+                    {t(templateLabels[entry.name] ?? entry.name)}{entry.error ? t("（利用不可）") : ""}
                   </option>
                 ))}
               </select>
@@ -517,12 +564,12 @@ export function MatrixPanel({
                 <span>{t("生成予定")}</span>
                 <strong>{t("{count} 件", { count: plannedItems || "—" })}</strong>
               </div>
-              <p>{selectedTemplate.description}</p>
+              <p>{t(templateDescriptions[selectedTemplate.name] ?? selectedTemplate.description)}</p>
               {selectedTemplate.axes?.length ? (
                 <dl className="matrix-template-axes" aria-label={t("プリセットの固定軸")}>
                   {selectedTemplate.axes.map((axis) => (
                     <div key={axis.name}>
-                      <dt>{axis.name}</dt>
+                      <dt>{t(axisLabels[axis.name] ?? axis.name)}</dt>
                       <dd>{t("{count} 値", { count: axis.value_count })}</dd>
                     </div>
                   ))}
@@ -551,6 +598,7 @@ export function MatrixPanel({
                 isSubmitting ||
                 !templateName ||
                 !prompt.trim() ||
+                isModelMissing ||
                 Boolean(selectedTemplate?.error)
               }
               aria-busy={isSubmitting}
@@ -562,7 +610,20 @@ export function MatrixPanel({
                   ? t("{count} 件を生成", { count: plannedItems })
                   : t("生成")}
             </button>
-            {!prompt.trim() ? <span>{t("比較したいお題を入力してください。")}</span> : null}
+            {isModelMissing ? (
+              <>
+                <span role="status">
+                  {t("この比較に使うモデルがまだ置かれていないため、生成できません。")}
+                </span>
+                {onOpenSetup ? (
+                  <button type="button" className="secondary-button" onClick={onOpenSetup}>
+                    {t("準備画面で詳しく見る")}
+                  </button>
+                ) : null}
+              </>
+            ) : !prompt.trim() ? (
+              <span>{t("比較したいお題を入力してください。")}</span>
+            ) : null}
           </div>
         </div>
       )}

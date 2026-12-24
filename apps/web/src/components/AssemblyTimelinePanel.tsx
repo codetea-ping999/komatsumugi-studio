@@ -20,6 +20,13 @@ import { useT, type Translate } from "../i18n";
 
 export type AssemblyTimelinePanelProps = {
   projectId?: string;
+  /**
+   * The story being written above. Each new revision selects it here and
+   * re-reads it, so the timeline never lags behind the story panel.
+   */
+  follow?: { storyId: string; revision: number };
+  /** A generation launched from this panel finished. */
+  onSceneAssetsChanged?: () => void;
 };
 
 type LoadState = "loading" | "ready" | "error";
@@ -318,7 +325,11 @@ function AssemblyTimelineScenes({
  * #246 adds the one exception noted on `AssemblyTimelineScenes`: launching
  * generation for a missing or failed role straight from its scene row.
  */
-export function AssemblyTimelinePanel({ projectId }: AssemblyTimelinePanelProps) {
+export function AssemblyTimelinePanel({
+  projectId,
+  follow,
+  onSceneAssetsChanged,
+}: AssemblyTimelinePanelProps) {
   const t = useT();
   const [stories, setStories] = useState<StorySummary[]>([]);
   const [listState, setListState] = useState<LoadState>("loading");
@@ -368,10 +379,12 @@ export function AssemblyTimelinePanel({ projectId }: AssemblyTimelinePanelProps)
     setDetailState("loading");
     try {
       const response = await getStory(storyId);
+      if (selectedStoryIdRef.current !== storyId) return;
       setDetail(response);
       setDetailState("ready");
       setError("");
     } catch (cause) {
+      if (selectedStoryIdRef.current !== storyId) return;
       setDetailState("error");
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -381,6 +394,35 @@ export function AssemblyTimelinePanel({ projectId }: AssemblyTimelinePanelProps)
     setActionError("");
     void loadDetail(selectedStoryId);
   }, [loadDetail, selectedStoryId]);
+
+  const followedStoryId = follow?.storyId ?? "";
+  const followedRevision = follow?.revision ?? 0;
+  useEffect(() => {
+    if (!followedStoryId) {
+      return undefined;
+    }
+    let isCurrent = true;
+    // Quietly, without the loading state: the reader may be looking at it.
+    void Promise.all([listStories({ projectId, limit: 100 }), getStory(followedStoryId)])
+      .then(([list, nextDetail]) => {
+        if (!isCurrent || !list.items.some((entry) => entry.id === followedStoryId)) {
+          return;
+        }
+        setStories(list.items);
+        setListState("ready");
+        if (selectedStoryIdRef.current === followedStoryId) {
+          setDetail(nextDetail);
+        } else {
+          setSelectedStoryId(followedStoryId);
+        }
+      })
+      .catch(() => {
+        // The panel's own list and retry button already cover an outage.
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [followedStoryId, followedRevision, projectId]);
 
   /**
    * Launch (or retry) one scene/role's generation from its timeline row.
@@ -414,6 +456,7 @@ export function AssemblyTimelinePanel({ projectId }: AssemblyTimelinePanelProps)
         if (selectedStoryIdRef.current === storyId) {
           setDetail(await getStory(storyId));
         }
+        onSceneAssetsChanged?.();
         if (finalStatus !== "succeeded") {
           setActionError(
             t("{role}の生成が「{status}」で終了しました（{scene}）。", { role: t(sceneRoleLabels[role]), status: t(jobStatusLabel(finalStatus)), scene: scene.heading || scene.id }),
@@ -429,7 +472,7 @@ export function AssemblyTimelinePanel({ projectId }: AssemblyTimelinePanelProps)
         });
       }
     },
-    [detail, busyRoles, t],
+    [detail, busyRoles, onSceneAssetsChanged, t],
   );
 
   return (
@@ -483,7 +526,7 @@ export function AssemblyTimelinePanel({ projectId }: AssemblyTimelinePanelProps)
             </option>
             {stories.map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.title || entry.id} — {entry.scene_count} scenes
+                {entry.title || entry.id} — {t("{count} シーン", { count: entry.scene_count })}
               </option>
             ))}
           </select>
