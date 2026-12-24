@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -23,7 +24,27 @@ SCRIPT_PATH = REPOSITORY_ROOT / "scripts" / "start_studio.sh"
 
 
 class StartStudioScriptTests(unittest.TestCase):
+    def test_launcher_probes_a_module_that_reads_the_api_endpoint(self) -> None:
+        """Vite omits `import.meta.env` from modules that never use it.
+
+        The other tests fake curl, so only this one notices when the endpoint
+        lookup moves to another file and the launcher would time out for real.
+        """
+
+        probed = re.search(
+            r"\$\{WEB_URL\}/(src/[\w./-]+)", SCRIPT_PATH.read_text(encoding="utf-8")
+        )
+        assert probed is not None
+        module = REPOSITORY_ROOT / "apps" / "web" / probed.group(1)
+        self.assertIn("import.meta.env.VITE_API_BASE_URL", module.read_text(encoding="utf-8"))
+
     def test_launcher_uses_dotenv_ports_for_api_web_and_cors(self) -> None:
+        self._check_launcher_ports_and_loader("Linux", "")
+
+    def test_macos_launcher_uses_runner_for_vite_config(self) -> None:
+        self._check_launcher_ports_and_loader("Darwin", " --configLoader runner")
+
+    def _check_launcher_ports_and_loader(self, platform: str, loader_args: str) -> None:
         """A custom .env port reaches both children through one launcher contract."""
 
         with TemporaryDirectory() as tmp_dir:
@@ -49,7 +70,7 @@ class StartStudioScriptTests(unittest.TestCase):
                 "  printf 'HTTP/1.1 200 OK\\r\\naccess-control-allow-origin: %s\\r\\n\\r\\n' \"$EXPECTED_WEB_URL\"\n"
                 "  exit 0\n"
                 "fi\n"
-                "if [[ \"$*\" == *\"/src/studioClient.ts\"* ]]; then\n"
+                "if [[ \"$*\" == *\"/src/runtime.ts\"* ]]; then\n"
                 "  printf 'import.meta.env = {\"VITE_API_BASE_URL\": \"%s\"};' \"$EXPECTED_API_URL\"\n"
                 "  exit 0\n"
                 "fi\n"
@@ -63,6 +84,10 @@ class StartStudioScriptTests(unittest.TestCase):
             (fake_bin / "nohup").write_text(
                 "#!/usr/bin/env bash\n"
                 "printf '%s|%s|%s\\n' \"${VITE_API_BASE_URL:-}\" \"${WEB_PORT:-}\" \"$*\" >> \"$NOHUP_LOG\"\n",
+                encoding="utf-8",
+            )
+            (fake_bin / "uname").write_text(
+                "#!/usr/bin/env bash\nprintf '%s\\n' \"$FAKE_PLATFORM\"\n",
                 encoding="utf-8",
             )
             (fake_bin / "open").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
@@ -79,6 +104,7 @@ class StartStudioScriptTests(unittest.TestCase):
                     "TMPDIR": str(runtime_dir),
                     "CURL_STATE": str(root / "curl-state"),
                     "NOHUP_LOG": str(nohup_log),
+                    "FAKE_PLATFORM": platform,
                     "EXPECTED_API_URL": "http://127.0.0.1:8123",
                     "EXPECTED_WEB_URL": "http://localhost:5174",
                 },
@@ -105,7 +131,11 @@ class StartStudioScriptTests(unittest.TestCase):
             web_launch = next(line for line in launches if "npm --prefix" in line)
             self.assertIn("|5174|", api_launch)
             self.assertIn("http://127.0.0.1:8123|5174|", web_launch)
-            self.assertIn("--host localhost --port 5174 --strictPort", web_launch)
+            self.assertEqual(
+                web_launch,
+                f"http://127.0.0.1:8123|5174|npm --prefix {web_dir} run dev -- "
+                f"--host localhost --port 5174 --strictPort{loader_args}",
+            )
 
     def test_launcher_rejects_an_existing_api_with_stale_cors(self) -> None:
         with TemporaryDirectory() as tmp_dir:
@@ -125,7 +155,7 @@ class StartStudioScriptTests(unittest.TestCase):
                 "  printf 'HTTP/1.1 200 OK\\r\\naccess-control-allow-origin: http://localhost:5173\\r\\n\\r\\n'\n"
                 "  exit 0\n"
                 "fi\n"
-                "if [[ \"$*\" == *\"/src/studioClient.ts\"* ]]; then\n"
+                "if [[ \"$*\" == *\"/src/runtime.ts\"* ]]; then\n"
                 "  printf 'import.meta.env = {\"VITE_API_BASE_URL\": \"http://127.0.0.1:8123\"};'\n"
                 "  exit 0\n"
                 "fi\n"
@@ -179,7 +209,7 @@ class StartStudioScriptTests(unittest.TestCase):
                 "  printf 'HTTP/1.1 200 OK\\r\\naccess-control-allow-origin: http://localhost:5174\\r\\n\\r\\n'\n"
                 "  exit 0\n"
                 "fi\n"
-                "if [[ \"$*\" == *\"/src/studioClient.ts\"* ]]; then\n"
+                "if [[ \"$*\" == *\"/src/runtime.ts\"* ]]; then\n"
                 "  printf 'import.meta.env = {\"VITE_API_BASE_URL\": \"http://127.0.0.1:8000\"};'\n"
                 "  exit 0\n"
                 "fi\n"

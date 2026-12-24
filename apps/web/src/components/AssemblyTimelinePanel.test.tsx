@@ -81,6 +81,37 @@ describe("AssemblyTimelinePanel", () => {
     expect(await screen.findByText(/表示するストーリーがありません/)).toBeTruthy();
   });
 
+  it("selects a story as soon as the story panel creates it", async () => {
+    stubFetch([["/stories", { items: [], formats: ["short-video"] }]]);
+    const { rerender } = render(<AssemblyTimelinePanel follow={{ storyId: "", revision: 0 }} />);
+    await screen.findByText(/表示するストーリーがありません/);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        new Response(
+          JSON.stringify(
+            String(input).includes("/stories/story_new")
+              ? {
+                  story: { id: "story_new", title: "夏の灯台", scenes: [], beats: [], chapters: [] },
+                  missing_assets: [],
+                }
+              : { items: [{ id: "story_new", title: "夏の灯台", scene_count: 0 }] },
+          ),
+          { status: 200 },
+        ),
+      ),
+    );
+    rerender(<AssemblyTimelinePanel follow={{ storyId: "story_new", revision: 1 }} />);
+
+    await waitFor(() => {
+      expect((screen.getByLabelText("表示するストーリー") as HTMLSelectElement).value).toBe(
+        "story_new",
+      );
+    });
+    expect(screen.getByRole("option", { name: "夏の灯台 — 0 シーン" })).toBeTruthy();
+  });
+
   it("shows an empty state for a story that has no scenes yet", async () => {
     stubFetch([
       ["/stories/story_1", { story: makeStory(), missing_assets: [] }],

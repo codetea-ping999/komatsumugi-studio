@@ -290,6 +290,87 @@ describe("StoryPanel", () => {
     );
   });
 
+  it("keeps an unsaved premise when the timeline refreshes the story", async () => {
+    const calls = stubFetch([
+      ["/stories/story_1", { story: makeStory({ scenes: [makeScene({})] }), missing_assets: [] }],
+      ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 1 }] }],
+    ]);
+    const user = userEvent.setup();
+    const panel = (revision: number) => (
+      <StoryPanel
+        modelId=""
+        awaitJob={async () => "succeeded"}
+        initialStoryId="story_1"
+        refreshRevision={revision}
+      />
+    );
+    const view = render(panel(0));
+    await screen.findByRole("table");
+    const premise = document.querySelectorAll<HTMLTextAreaElement>(
+      ".story-brief-editor textarea",
+    )[0];
+    await waitFor(() => expect(premise.value).toBe("時を巻き戻せる少女"));
+    await user.clear(premise);
+    await user.type(premise, "書きかけの前提");
+    const before = calls.length;
+    view.rerender(panel(1));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(premise.value).toBe("書きかけの前提");
+  });
+
+  it("ignores a refresh of a story that is no longer selected", async () => {
+    const stories = {
+      story_1: makeStory({ id: "story_1", premise: "一つ目", scenes: [makeScene({})] }),
+      story_2: makeStory({ id: "story_2", premise: "二つ目", scenes: [makeScene({})] }),
+    };
+    stubFetch([
+      ["/stories/story_1", { story: stories.story_1, missing_assets: [] }],
+      ["/stories/story_2", { story: stories.story_2, missing_assets: [] }],
+      [
+        "/stories",
+        {
+          items: [
+            { id: "story_1", title: "One", scene_count: 1 },
+            { id: "story_2", title: "Two", scene_count: 1 },
+          ],
+        },
+      ],
+    ]);
+    const base = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let hold = false;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (hold && String(input).includes("/stories/story_1")) await held;
+      return response;
+    });
+    const user = userEvent.setup();
+    const panel = (revision: number) => (
+      <StoryPanel
+        modelId=""
+        awaitJob={async () => "succeeded"}
+        initialStoryId="story_1"
+        refreshRevision={revision}
+      />
+    );
+    const premise = () =>
+      document.querySelector<HTMLTextAreaElement>(".story-brief-editor textarea")?.value;
+    const view = render(panel(0));
+    await waitFor(() => expect(premise()).toBe("一つ目"));
+
+    hold = true;
+    view.rerender(panel(1));
+    await user.selectOptions(screen.getByLabelText("編集中のストーリー"), "story_2");
+    await waitFor(() => expect(premise()).toBe("二つ目"));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(premise()).toBe("二つ目");
+  });
+
   it("generates a scene's visual as a procedural clip and can then assemble without audio", async () => {
     const scene = makeScene({
       narration: "朝の光が街を照らしていた。",
@@ -558,6 +639,53 @@ describe("MatrixPanel", () => {
     expect(await screen.findByRole("button", { name: "30 件を生成" })).toBeTruthy();
     expect(screen.getByText(/1 段階目は 30 件/)).toBeTruthy();
     expect(screen.getByText(/比較グリッドが表示されます/)).toBeTruthy();
+  });
+
+  it("does not start a sweep whose model is not installed", async () => {
+    stubFetch([["/batches/templates", [{ ...templates[0], media_type: "image" }]]]);
+    const user = userEvent.setup();
+    const onOpenSetup = vi.fn();
+    render(
+      <MatrixPanel modelId="" missingMedia={{ image: true }} onOpenSetup={onOpenSetup} />,
+    );
+
+    await user.type(await screen.findByLabelText("お題"), "acme logo");
+    expect(screen.getByRole("button", { name: "30 件を生成" }).hasAttribute("disabled")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "準備画面で詳しく見る" }));
+    expect(onOpenSetup).toHaveBeenCalled();
+  });
+
+  it("does not restore a sweep of a project that is no longer selected", async () => {
+    stubFetch([
+      ["/batches/templates", templates],
+      ["project_id=project_b", { items: [] }],
+      ["/batches", { items: [makeBatch()] }],
+    ]);
+    const base = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (String(input).includes("project_id=project_a")) await held;
+      return response;
+    });
+    const view = render(<MatrixPanel modelId="" projectId="project_a" />);
+    view.rerender(<MatrixPanel modelId="" projectId="project_b" />);
+    await screen.findByRole("button", { name: "30 件を生成" });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/probe: 1\/2 完了/)).toBeNull();
+  });
+
+  it("resumes a sweep that is still running when the screen is reopened", async () => {
+    stubFetch([
+      ["/batches/templates", templates],
+      ["/batches", { items: [makeBatch()] }],
+    ]);
+    render(<MatrixPanel modelId="" pollIntervalMs={100000} />);
+    expect(await screen.findByText(/probe: 1\/2 完了/)).toBeTruthy();
   });
 
   it("requires a prompt before submitting", async () => {

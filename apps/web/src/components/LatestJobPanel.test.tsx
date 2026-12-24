@@ -127,7 +127,7 @@ describe("LatestJobPanel", () => {
     );
 
     await user.click(
-      screen.getByRole("button", { name: "Select variation 2, seed 43" }),
+      screen.getByRole("button", { name: "別案 2（シード 43）を選ぶ" }),
     );
 
     expect(onSelectAsset).toHaveBeenCalledWith("asset-second");
@@ -142,7 +142,7 @@ describe("LatestJobPanel", () => {
     );
     expect(
       screen
-        .getByRole("button", { name: "Select variation 2, seed 43" })
+        .getByRole("button", { name: "別案 2（シード 43）を選ぶ" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
   });
@@ -191,5 +191,18 @@ describe("LatestJobPanel", () => {
       />,
     );
     expectAssemblyVideo();
+  });
+
+  it("says why a job failed and keeps the original error at hand", () => {
+    const raw = "VOICEVOX engine is not running at http://127.0.0.1:50021.";
+    render(
+      <LatestJobPanel
+        latestJob={{ ...runningJob, status: "failed", progress: 1, error_message: raw }}
+        onCancel={async () => {}}
+      />,
+    );
+    expect(screen.getByText("生成できませんでした")).toBeTruthy();
+    expect(screen.getByText(/VOICEVOX を起動してから/)).toBeTruthy();
+    expect(screen.getByText(raw)).toBeTruthy();
   });
 });
