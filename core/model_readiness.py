@@ -428,7 +428,7 @@ _COGVIDEOX_I2V_COMPONENTS = {
 
 
 def cogvideox_i2v_readiness(pipeline_path: Path) -> ModelReadiness:
-    """Accept only the official I2V component layout and a usable CUDA runtime."""
+    """Accept only the official I2V component layout and a usable GPU runtime."""
 
     index = _read_model_index(pipeline_path)
     if index is None:
@@ -476,14 +476,21 @@ def cogvideox_i2v_readiness(pipeline_path: Path) -> ModelReadiness:
         importlib.import_module("imageio_ffmpeg")
         if not callable(getattr(diffusers, "CogVideoXImageToVideoPipeline", None)):
             raise RuntimeError("Diffusers lacks CogVideoXImageToVideoPipeline")
-        if not torch.cuda.is_available():
-            raise RuntimeError("a CUDA-enabled NVIDIA GPU is required")
+        if not torch.cuda.is_available() and not _mps_supports_bfloat16(torch):
+            raise RuntimeError(
+                "a CUDA-enabled NVIDIA GPU, or Apple Silicon with macOS 14 or later, is required"
+            )
     except (ImportError, RuntimeError, OSError) as exc:
         return ModelReadiness(
             STATUS_INVALID_CONFIGURATION,
             f"CogVideoX-5B-I2V runtime unavailable: {exc}",
         )
-    return ModelReadiness(STATUS_READY, "CogVideoX-5B-I2V local files and CUDA runtime are ready.")
+    return ModelReadiness(STATUS_READY, "CogVideoX-5B-I2V local files and GPU runtime are ready.")
+
+
+def _mps_supports_bfloat16(torch: Any) -> bool:
+    mps = getattr(torch.backends, "mps", None)
+    return bool(mps and mps.is_available() and mps.is_macos_or_newer(14, 0))
 
 
 def _read_model_index(pipeline_path: Path) -> dict[str, Any] | None:

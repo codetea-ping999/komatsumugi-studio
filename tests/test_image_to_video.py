@@ -17,6 +17,7 @@ from core.jobs.context import GenerationContext
 from core.model_readiness import (
     _COGVIDEOX_I2V_COMPONENTS,
     cogvideox_i2v_readiness,
+    _mps_supports_bfloat16,
     ModelReadiness,
 )
 from core.reference_capabilities import MissingReferenceAssetError, UnsupportedReferenceError
@@ -130,11 +131,17 @@ def test_generator_rejects_storyboard_instead_of_falling_back(tmp_path, monkeypa
     assert not list(tmp_path.glob("*.mp4"))
 
 
-def test_adapter_uses_local_diffusers_i2v_pipeline_with_image(tmp_path, monkeypatch):
+def _load_adapter():
     path = Path(__file__).resolve().parents[1] / "models/video/image-to-video-runtime/runtime.py"
     spec = importlib.util.spec_from_file_location("test_i2v_adapter", path)
     adapter = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(adapter)
+    return adapter
+
+
+@pytest.mark.parametrize("device", ["cuda", "mps"])
+def test_adapter_uses_local_diffusers_i2v_pipeline_with_image(tmp_path, monkeypatch, device):
+    adapter = _load_adapter()
     monkeypatch.setattr(adapter, "cogvideox_i2v_readiness", lambda _: ModelReadiness("ready", "ok"))
     image = Image.new("RGB", (720, 480), "lime")
     calls = {}
@@ -150,12 +157,17 @@ def test_adapter_uses_local_diffusers_i2v_pipeline_with_image(tmp_path, monkeypa
         def enable_sequential_cpu_offload(self):
             calls["offload"] = True
 
+        def to(self, target):
+            calls["moved_to"] = target
+
         def __call__(self, **kwargs):
             calls["infer"] = kwargs
             return SimpleNamespace(frames=[[image, image]])
 
     torch = ModuleType("torch")
-    torch.cuda = SimpleNamespace(is_bf16_supported=lambda: True)
+    torch.cuda = SimpleNamespace(
+        is_available=lambda: device == "cuda", is_bf16_supported=lambda: device == "cuda",
+    )
     torch.bfloat16 = "torch.bfloat16"
     diffusers = ModuleType("diffusers")
     diffusers.CogVideoXImageToVideoPipeline = Pipeline
@@ -164,6 +176,12 @@ def test_adapter_uses_local_diffusers_i2v_pipeline_with_image(tmp_path, monkeypa
     monkeypatch.setitem(sys.modules, "torch", torch)
     monkeypatch.setitem(sys.modules, "diffusers", diffusers)
     monkeypatch.setitem(sys.modules, "diffusers.utils", utils)
+    shared = adapter._load_shared_runtime()
+    monkeypatch.setattr(adapter, "_load_shared_runtime", lambda: shared)
+    monkeypatch.setattr(
+        shared, "_use_query_chunked_attention_on_mps",
+        lambda _: calls.setdefault("chunked", True),
+    )
     loaded = adapter.load_runtime({"default_params": {
         "pipeline_path": str(tmp_path), "pipeline_id": "zai-org/CogVideoX-5b-I2V",
     }})
@@ -172,12 +190,37 @@ def test_adapter_uses_local_diffusers_i2v_pipeline_with_image(tmp_path, monkeypa
     )
     assert calls["setup"][1]["local_files_only"] is True
     assert calls["setup"][1]["use_safetensors"] is True
-    assert calls["offload"]
+    assert calls["setup"][1]["torch_dtype"] == "torch.bfloat16"
+    if device == "cuda":
+        assert calls["offload"] and "moved_to" not in calls and "chunked" not in calls
+    else:
+        assert calls["moved_to"] == "mps" and calls["chunked"] and "offload" not in calls
+    assert result["metadata"]["device"] == loaded["device"] == device
     assert calls["infer"]["image"] is image
     assert calls["infer"]["prompt"] == "Move softly."
     assert result["metadata"]["frame_count"] == 2
     assert Path(result["output_path"]).is_file()
     assert not list(tmp_path.glob(".*.partial.mp4"))
+
+
+def test_adapter_refuses_unchunked_attention_on_mps():
+    """Metal aborts the API process on unchunked attention, so loading must stop first."""
+    pipeline = SimpleNamespace(to=lambda _: None, transformer=None)
+    with pytest.raises(RuntimeError, match="not supported .* Apple Silicon"):
+        _load_adapter()._place_on_mps(ModuleType("torch"), pipeline)
+
+
+@pytest.mark.parametrize(
+    ("available", "macos_14", "expected"),
+    [(True, True, True), (True, False, False), (False, True, False)],
+)
+def test_mps_needs_macos_14_for_bfloat16(available, macos_14, expected):
+    mps = SimpleNamespace(
+        is_available=lambda: available,
+        is_macos_or_newer=lambda major, minor: macos_14 and (major, minor) == (14, 0),
+    )
+    assert _mps_supports_bfloat16(SimpleNamespace(backends=SimpleNamespace(mps=mps))) is expected
+    assert not _mps_supports_bfloat16(SimpleNamespace(backends=SimpleNamespace()))
 
 
 def test_project_api_enqueues_i2v_and_preserves_gallery_lineage(tmp_path, monkeypatch):

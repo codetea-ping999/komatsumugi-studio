@@ -1,7 +1,7 @@
 {
   "id": "cogvideox-i2v-local",
   "public_id": "cogvideox-i2v",
-  "display_name": "CogVideoX-5B Image to Video (CUDA Pilot)",
+  "display_name": "CogVideoX-5B Image to Video (Pilot)",
   "media_type": "video",
   "task_type": "image-to-video",
   "provider": "local",
@@ -22,6 +22,6 @@
     "fps": 8,
     "output_format": "mp4"
   },
-  "tags": ["video", "image-to-video", "experimental", "cuda"],
+  "tags": ["video", "image-to-video", "experimental", "cuda", "mps"],
   "enabled": true
 }
