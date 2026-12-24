@@ -45,7 +45,8 @@
     ],
     "resources": {
       "../installer/windows/bootstrap.ps1": "bootstrap/bootstrap.ps1",
-      "../installer/README.md": "bootstrap/README.md"
+      "../installer/README.md": "bootstrap/README.md",
+      "../../../VERSION": "bootstrap/VERSION"
     },
     "windows": {
       "webviewInstallMode": {

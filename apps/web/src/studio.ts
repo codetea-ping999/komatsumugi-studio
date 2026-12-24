@@ -4,12 +4,14 @@ import type {
   ModelOption,
   PromptFormSubmitValues,
 } from "./components/promptFormTypes";
+import { readStoredLocale } from "./i18n";
 
 export type JobStatus =
   | "queued"
   | "preparing"
   | "running"
   | "postprocessing"
+  | "cancel_requested"
   | "succeeded"
   | "failed"
   | "cancelled";
@@ -49,6 +51,7 @@ export type JobResponse = {
 export type ModelSummary = {
   id: string;
   display_name: string;
+  task_type?: string;
   default_params: Record<string, unknown>;
   tags: string[];
   is_available: boolean;
@@ -78,6 +81,7 @@ export type LoraCatalogResponse = {
 export type GalleryMediaType = MediaType | "text";
 
 export type GalleryItemResponse = {
+  tags?: string[];
   asset_id: string;
   job_id: string;
   project_id: string | null;
@@ -108,6 +112,7 @@ export type GalleryItemResponse = {
 };
 
 export type GalleryAssetDetailResponse = GalleryItemResponse & {
+  seed_decimal?: string | null;
   quality_report: Record<string, unknown>;
   request_snapshot: GenerationRequestSnapshot;
   metadata: Record<string, unknown>;
@@ -338,6 +343,7 @@ export function normalizeModelOption(item: ModelSummary): ModelOption {
     displayName: item.display_name,
     defaultParams: item.default_params,
     tags: item.tags,
+    taskType: item.task_type,
     isAvailable: item.is_available,
     isDefault: item.is_default,
     runtimeStatus: item.runtime_status ?? (item.is_available ? "ready" : "missing_files"),
@@ -363,7 +369,9 @@ export function formatDate(value: string | null | undefined): string {
   }
 
   const parsed = new Date(value);
-  return Number.isNaN(parsed.valueOf()) ? value : parsed.toLocaleString();
+  return Number.isNaN(parsed.valueOf())
+    ? value
+    : parsed.toLocaleString(readStoredLocale() === "en" ? "en-US" : "ja-JP");
 }
 
 export function formatScore(value: number | null | undefined): string {

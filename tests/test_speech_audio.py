@@ -1924,3 +1924,12 @@ def test_fake_tts_loader_completes_a_speech_job_through_the_api(tmp_path: Path):
     persisted = client.get(f"/jobs/{created.json()['job_id']}").json()
     assert persisted["status"] == "succeeded"
     assert persisted["result"]["metadata"]["generator"] == "SpeechGenerator"
+
+
+def test_voicevox_connection_failure_says_what_to_start() -> None:
+    """A stopped engine is the usual cause, and the raw errno does not say so."""
+
+    # Port 9 (discard) refuses connections on the loopback of a normal machine.
+    runtime = build_voicevox_runtime(base_url="http://127.0.0.1:9", timeout_seconds=2)
+    with pytest.raises(RuntimeError, match="VOICEVOX engine is not running at"):
+        runtime["synthesize"]("こんにちは")

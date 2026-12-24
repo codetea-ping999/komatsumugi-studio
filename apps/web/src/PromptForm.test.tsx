@@ -40,6 +40,86 @@ afterEach(() => {
 });
 
 describe("PromptForm", () => {
+  it("points at the empty prompt instead of submitting it", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    render(
+      <PromptForm mediaType="video" modelOptions={[storyboardModel]} onSubmit={handleSubmit} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    const prompt = screen.getByLabelText("プロンプト");
+    expect(handleSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("プロンプトを入力してください。");
+    expect(document.activeElement).toBe(prompt);
+    expect(prompt.getAttribute("aria-invalid")).toBe("true");
+
+    await user.type(prompt, "海");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not generate an image from the purpose and mood alone", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    render(<PromptForm mediaType="image" onSubmit={handleSubmit} />);
+
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(handleSubmit).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByLabelText("1. 主役・内容"));
+  });
+
+  it("explains an empty prompt in advanced mode even with a quick-mode subject", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    render(<PromptForm mediaType="image" onSubmit={handleSubmit} />);
+
+    await user.type(screen.getByLabelText("1. 主役・内容"), "夕暮れの花束");
+    await user.click(screen.getByRole("tab", { name: "詳細" }));
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(handleSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("プロンプトを入力してください。");
+  });
+
+  it("generates with Ctrl+Enter, but not while generation is blocked", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    const props = {
+      mediaType: "video" as const,
+      modelOptions: [storyboardModel],
+      onSubmit: handleSubmit,
+    };
+    const { rerender } = render(<PromptForm {...props} canSubmit={false} />);
+
+    await user.type(screen.getByLabelText("プロンプト"), "海{Control>}{Enter}{/Control}");
+    expect(handleSubmit).not.toHaveBeenCalled();
+
+    rerender(<PromptForm {...props} />);
+    await user.type(screen.getByLabelText("プロンプト"), "{Control>}{Enter}{/Control}");
+    expect(handleSubmit).toHaveBeenCalledTimes(1);
+    expect(handleSubmit.mock.calls[0][0].prompt).toBe("海");
+  });
+
+  it("offers no music controls for a narration model", async () => {
+    render(
+      <PromptForm
+        mediaType="audio"
+        modelOptions={[
+          {
+            ...storyboardModel,
+            id: "voicevox",
+            displayName: "VOICEVOX",
+            taskType: "text-to-speech",
+            defaultParams: {},
+          },
+        ]}
+        initialValues={{ mediaType: "audio", modelId: "voicevox", prompt: "こんにちは" }}
+      />,
+    );
+    expect(screen.getByText("ナレーションの下書き")).toBeTruthy();
+    expect(screen.queryByLabelText("BPM")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "詳細" })).toBeNull();
+  });
+
   it("builds a 3D request from the shape and detail controls", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();
@@ -532,59 +612,55 @@ describe("PromptForm", () => {
     );
   });
 
-  it("offers model setup without mistaking storyboard for local AI video", async () => {
-    const user = userEvent.setup();
-    const onOpenSetup = vi.fn();
-    render(
-      <PromptForm
-        mediaType="video"
-        modelOptions={[storyboardModel]}
-        initialValues={{ modelId: storyboardModel.id }}
-        onOpenSetup={onOpenSetup}
-      />,
-    );
-
-    expect(screen.getByText(/ローカルAI動画は未準備/)).toBeTruthy();
-    expect(screen.getByText(/Storyboard Video（AI動画ではありません）/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "風景サンプルを入力" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "モデルの準備を確認" }));
-    expect(onOpenSetup).toHaveBeenCalledOnce();
-  });
-
-  it("loads one landscape sample for a ready local AI model without starting a job", async () => {
+  it("distinguishes the selected storyboard and learned video without generating on selection", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     const learned: ModelOption = {
       ...storyboardModel,
       id: "learned-video",
       displayName: "CogVideoX-2B Local",
-      defaultParams: { output_format: "mp4", width: 720, height: 480 },
       tags: ["video", "learned"],
+      defaultParams: { output_format: "mp4", width: 720, height: 480 },
       isDefault: false,
     };
     render(
       <PromptForm
         mediaType="video"
         modelOptions={[storyboardModel, learned]}
-        initialValues={{ modelId: storyboardModel.id }}
+        initialValues={{ modelId: storyboardModel.id, prompt: "quiet river" }}
         onSubmit={onSubmit}
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "ローカルAI動画を選ぶ" }));
-    expect(screen.getByText(/選択中：ローカルAI動画（CogVideoX-2B Local）/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "風景サンプルを入力" }));
+    const prompt = screen.getByLabelText("プロンプト") as HTMLTextAreaElement;
+    const model = screen.getByLabelText("モデル");
+    expect(screen.getByText("選択中：絵コンテ（AI動画ではありません）。構図とカメラの動きを確認します。")).toBeTruthy();
+    expect(prompt.placeholder).toBe("作りたい動画（絵コンテ）の場面を書いてください");
+
+    await user.selectOptions(model, learned.id);
+    expect(screen.getByText("選択中：ローカルAI動画（CogVideoX-2B Local）。プロンプトから動画を生成します。")).toBeTruthy();
+    expect(prompt.placeholder).toBe("ローカルAI動画にしたい場面と動きを書いてください");
+    expect(screen.getByText("以下は絵コンテ用の設定です。ローカルAI動画で使える設定はモデルによって異なります。")).toBeTruthy();
+    expect(prompt.value).toBe("quiet river");
     expect(onSubmit).not.toHaveBeenCalled();
+
     await user.click(screen.getByRole("button", { name: "生成する" }));
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        modelId: "learned-video",
-        outputFormat: "mp4",
-        width: 720,
-        height: 480,
-        prompt: expect.stringContaining("Fixed camera beside a quiet river"),
-      }),
-    );
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      modelId: learned.id,
+      prompt: "quiet river",
+      outputFormat: "mp4",
+    }));
+    onSubmit.mockClear();
+    await user.selectOptions(model, storyboardModel.id);
+    expect(screen.getByText("選択中：絵コンテ（AI動画ではありません）。構図とカメラの動きを確認します。")).toBeTruthy();
+    expect(prompt.placeholder).toBe("作りたい動画（絵コンテ）の場面を書いてください");
+    expect(screen.getByText("長さ、カメラの動き、絵コンテの見た目を決めます")).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("uses neutral video guidance when no model is available", () => {
+    render(<PromptForm mediaType="video" modelOptions={[]} />);
+    expect(screen.getByText("動画モデルを選び、見せたい場面を書きます。")).toBeTruthy();
   });
 
   it("names an unavailable runtime and points to the setup screen", () => {
@@ -627,6 +703,7 @@ describe("PromptForm", () => {
           {
             ...storyboardModel,
             id: "missing-video",
+            tags: ["video", "learned"],
             isAvailable: false,
             isDefault: true,
             runtimeStatus: "missing_files",
@@ -644,6 +721,7 @@ describe("PromptForm", () => {
         "storyboard-video",
       );
     });
+    expect(screen.getByText("選択中：絵コンテ（AI動画ではありません）。構図とカメラの動きを確認します。")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Create video" }));
 
     expect(handleSubmit).toHaveBeenCalledWith(

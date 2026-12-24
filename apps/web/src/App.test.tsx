@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { LOCALE_STORAGE_KEY } from "./i18n";
 import { LocaleProvider } from "./i18n/LocaleProvider";
-import type { GalleryAssetDetailResponse } from "./studio";
+import type { GalleryAssetDetailResponse, JobStatus } from "./studio";
 
 const SOURCE_PROMPT = "時を巻き戻せる少女が雨の駅に立つ";
 
@@ -63,7 +63,13 @@ type RecordedRequest = { method: string; path: string; body: unknown };
  * render its gallery and asset detail. The Story and Matrix panels get empty
  * lists; anything else gets `[]`, which no panel reads during this flow.
  */
-function stubStudioApi(asset: GalleryAssetDetailResponse): RecordedRequest[] {
+function stubStudioApi(
+  asset: GalleryAssetDetailResponse,
+  learnedVideoReady?: () => boolean,
+  cancelStatus?: () => JobStatus,
+  imageReady = false,
+): RecordedRequest[] {
+  let cancelRequested = false;
   const requests: RecordedRequest[] = [];
   const json = (value: unknown) =>
     new Response(JSON.stringify(value), {
@@ -101,6 +107,17 @@ function stubStudioApi(asset: GalleryAssetDetailResponse): RecordedRequest[] {
                     runtime_status: "ready",
                     availability_message: "",
                   },
+                  ...(learnedVideoReady ? [{
+                    id: "learned-video",
+                    display_name: "CogVideoX-2B Local",
+                    media_type: "video",
+                    default_params: { output_format: "mp4", width: 720, height: 480 },
+                    tags: ["learned"],
+                    is_default: false,
+                    is_available: learnedVideoReady(),
+                    runtime_status: learnedVideoReady() ? "ready" : "missing_files",
+                    availability_message: learnedVideoReady() ? "" : "Video weights are missing",
+                  }] : []),
                 ]
               : mediaType === "image"
                 ? [
@@ -111,9 +128,9 @@ function stubStudioApi(asset: GalleryAssetDetailResponse): RecordedRequest[] {
                       default_params: {},
                       tags: [],
                       is_default: true,
-                      is_available: false,
-                      runtime_status: "missing_files",
-                      availability_message: "Diffusers model files are missing",
+                      is_available: imageReady,
+                      runtime_status: imageReady ? "ready" : "missing_files",
+                      availability_message: imageReady ? "" : "Diffusers model files are missing",
                     },
                   ]
                 : mediaType === "3d"
@@ -175,12 +192,18 @@ function stubStudioApi(asset: GalleryAssetDetailResponse): RecordedRequest[] {
           project_id: asset.project_id,
         });
       }
-      if (url.pathname === "/jobs/job_rerun") {
+      if (
+        url.pathname === "/jobs/job_rerun" ||
+        (cancelStatus && url.pathname === "/jobs/job_rerun/cancel" && method === "POST")
+      ) {
+        if (url.pathname.endsWith("/cancel")) {
+          cancelRequested = true;
+        }
         return json({
           id: "job_rerun",
           media_type: asset.media_type,
           project_id: asset.project_id,
-          status: "queued",
+          status: cancelRequested && cancelStatus ? cancelStatus() : "queued",
           progress: 0,
           error_message: null,
           request: asset.request_snapshot,
@@ -215,6 +238,28 @@ describe("Gallery Reuse and rerun", () => {
     window.localStorage.clear();
   });
 
+  it("keeps following an accepted cancellation until the worker actually stops", async () => {
+    let cancelStatus: JobStatus = "cancel_requested";
+    const requests = stubStudioApi(makeVideoAsset(), undefined, () => cancelStatus);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "動画" }));
+    await user.click(await screen.findByRole("button", { name: "別テイクを作る" }));
+    await user.click(await screen.findByRole("button", { name: "中断する" }));
+
+    const pending = await screen.findByRole("button", { name: "中断しています..." });
+    expect((pending as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText("ジョブを中断しました。")).toBeNull();
+    expect(requests.filter(request => request.path.endsWith("/cancel"))).toHaveLength(1);
+
+    cancelStatus = "cancelled";
+    await waitFor(() => {
+      expect(screen.getByText("ジョブを中断しました。")).toBeDefined();
+      expect(screen.queryByRole("button", { name: "中断しています..." })).toBeNull();
+    }, { timeout: 4000 });
+  });
+
   it("re-runs the selected asset's own request, not the composer's empty draft", async () => {
     // RC1 blocker: with the composer on the asset's media lane and its prompt
     // still empty (a Story-driven journey never touches the composer), the
@@ -226,20 +271,104 @@ describe("Gallery Reuse and rerun", () => {
     render(<App />);
 
     await user.click(await screen.findByRole("button", { name: "動画" }));
-    await user.click(await screen.findByRole("button", { name: "同じ条件で作り直す" }));
+    await user.click(await screen.findByRole("button", { name: "同じ設定でもう一度" }));
 
     await waitFor(() => {
       expect(findReuseRequest(requests, asset)).toBeDefined();
     });
     // No generation fields travel: the API fills prompt, params, model and
-    // format from the asset's saved request and draws a fresh seed.
+    // format and exact seed from the asset's saved request.
+    expect(requests.some((request) => request.path === "/feedback" && request.method === "POST")).toBe(false);
     expect(findReuseRequest(requests, asset)?.body).toEqual({
       action: "rerun",
       project_id: asset.project_id,
+      seed_mode: "same",
     });
     expect(
-      await screen.findByText("選んだ成果物と同じ条件で作り直します。"),
+      await screen.findByText("保存されたシードと設定で再試行します。"),
     ).toBeTruthy();
+  });
+
+  it("offers a new take while preventing exact retries without a saved seed", async () => {
+    const asset = makeVideoAsset();
+    asset.seed = null;
+    asset.request_snapshot = { ...asset.request_snapshot, seed: null };
+    const requests = stubStudioApi(asset);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "動画" }));
+    const repeat = await screen.findByRole("button", { name: "同じ設定でもう一度" });
+    expect((repeat as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/元のシードが保存されていない/)).toBeTruthy();
+    expect(findReuseRequest(requests, asset)).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "別テイクを作る" }));
+    await waitFor(() => expect(findReuseRequest(requests, asset)?.body).toEqual({
+      action: "rerun",
+      project_id: asset.project_id,
+    }));
+  });
+
+  it("records the review before making an alternate take from the original request", async () => {
+    const asset = makeVideoAsset();
+    const requests = stubStudioApi(asset);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "動画" }));
+    await user.click(await screen.findByRole("button", { name: "少し直す" }));
+    await user.click(screen.getByRole("button", { name: "判定を保存して作り直す" }));
+    await waitFor(() => expect(findReuseRequest(requests, asset)).toBeDefined());
+    const posts = requests.filter((request) => request.method === "POST");
+    expect(posts.map((request) => request.path)).toEqual(["/feedback", `/gallery/${asset.asset_id}/reuse`]);
+    expect(posts[0].body).toMatchObject({ asset_id: asset.asset_id, metadata: { decision: "rerun" } });
+    expect(posts[1].body).toMatchObject({ action: "rerun", prompt: SOURCE_PROMPT, seed: null });
+  });
+
+  it("saves revision feedback in an editable draft without queuing a job", async () => {
+    const asset = makeVideoAsset();
+    const requests = stubStudioApi(asset);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "動画" }));
+    await user.click(await screen.findByRole("button", { name: "少し直す" }));
+    await user.click(screen.getByRole("checkbox", { name: "色・光" }));
+    await user.click(screen.getByRole("button", { name: "設定とモデルを見直す" }));
+    await waitFor(() => {
+      expect(requests.find(request => request.path === "/feedback" && request.method === "POST")?.body)
+        .toMatchObject({ asset_id: asset.asset_id, issue_tags: ["color_lighting"] });
+    });
+    const prompt = await screen.findByRole("textbox", { name: "プロンプト" });
+    await waitFor(() => {
+      expect((prompt as HTMLTextAreaElement).value).toContain("Improve the color and lighting.");
+    });
+    expect(findReuseRequest(requests, asset)).toBeUndefined();
+    expect(requests.some(request => request.method === "POST" && request.path.startsWith("/generate")))
+      .toBe(false);
+  });
+
+  it("keeps the revision draft when opening the image creation view", async () => {
+    const source = makeVideoAsset();
+    const asset: GalleryAssetDetailResponse = { ...source, media_type: "image", request_snapshot: { ...source.request_snapshot!, media_type: "image", model_id: "sdxl", output_format: "png" } };
+    const requests = stubStudioApi(asset, undefined, undefined, true);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "画像" }));
+    await user.click(await screen.findByRole("button", { name: "少し直す" }));
+    await user.click(screen.getByRole("checkbox", { name: "色・光" }));
+    await user.click(screen.getByRole("button", { name: "設定とモデルを見直す" }));
+    await waitFor(() => {
+      expect(requests.find(request => request.path === "/feedback" && request.method === "POST")?.body)
+        .toMatchObject({ asset_id: asset.asset_id, issue_tags: ["color_lighting"] });
+    });
+    const prompt = await screen.findByRole("textbox", { name: "プロンプト" });
+    await waitFor(() => {
+      expect((prompt as HTMLTextAreaElement).value).toContain("Improve the color and lighting.");
+    });
+    expect(findReuseRequest(requests, asset)).toBeUndefined();
+    expect(requests.some(request => request.method === "POST" && request.path.startsWith("/generate")))
+      .toBe(false);
   });
 
   it("sends composer edits as a variation once the asset was loaded into the composer", async () => {
@@ -256,7 +385,7 @@ describe("Gallery Reuse and rerun", () => {
     });
     await user.clear(promptField);
     await user.type(promptField, "雨上がりの駅");
-    await user.click(screen.getByRole("button", { name: "同じ条件で作り直す" }));
+    await user.click(screen.getByRole("button", { name: "編集内容で別案を作る" }));
 
     await waitFor(() => {
       expect(findReuseRequest(requests, asset)).toBeDefined();
@@ -400,6 +529,29 @@ describe("Model readiness", () => {
     expect(window.localStorage.getItem("creative-ai-studio.media-type")).toBe("video");
   });
 
+  it("guides video model setup, rechecks, and selects the installed model without generating", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    let ready = false;
+    const requests = stubStudioApi(makeVideoAsset(), () => ready);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "ローカルAI動画を準備" }));
+    expect(await screen.findByRole("heading", { name: "ローカルAI動画の準備" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "公式配布元を開く" }).getAttribute("href"))
+      .toBe("https://huggingface.co/zai-org/CogVideoX-2b");
+    expect(screen.getByText("約 12.8 GiB")).toBeTruthy();
+    expect(screen.getByText("models/video/cogvideox-2b")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "CogVideoX-2Bで作成画面へ" })).toBeNull();
+
+    ready = true;
+    await user.click(screen.getByRole("button", { name: "動画モデルを再確認" }));
+    await user.click(await screen.findByRole("button", { name: "CogVideoX-2Bで作成画面へ" }));
+    const model = await screen.findByLabelText("モデル") as HTMLSelectElement;
+    expect(model.value).toBe("learned-video");
+    expect(requests.some(({ method }) => method === "POST")).toBe(false);
+  });
+
   it("lists every media type's readiness on the setup screen", async () => {
     window.location.hash = "#/setup";
     stubStudioApi(makeVideoAsset());
@@ -431,7 +583,7 @@ describe("Library screen", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "判定・再利用・書き出し" })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "同じ条件で作り直す" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "同じ設定でもう一度" })).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "プロンプト" })).toBeNull();
   });
 });
@@ -538,6 +690,219 @@ describe("Project scope of the gallery", () => {
     window.location.hash = "#/library";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     expect(await screen.findByRole("heading", { name: "判定・再利用・書き出し" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "同じ条件で作り直す" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "同じ設定でもう一度" })).toBeNull();
+  });
+
+  it("shows an exported story MP4 in the library without a manual reload", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.location.hash = "#/story";
+    const asset = makeVideoAsset();
+    stubStudioApi(asset);
+    const studioFetch = globalThis.fetch as unknown as (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => Promise<Response>;
+    const json = (value: unknown) =>
+      new Response(JSON.stringify(value), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    const summary = { id: "story_1", title: "雪の港", project_id: null, format: "short-video" };
+    const detail = {
+      story: {
+        ...summary,
+        logline: "小舟が星を拾う。",
+        premise: "雪の港の小舟。",
+        language: "ja",
+        structure: "three-act",
+        characters: [],
+        beats: [],
+        scenes: [
+          {
+            id: "scene_01",
+            order: 0,
+            heading: "雪の港",
+            summary: "",
+            narration: "",
+            dialogue: [],
+            image_prompt: "",
+            image_negative: "",
+            bgm_mood: "",
+            duration_seconds: 4,
+            camera: "static",
+            bible_refs: [],
+            asset_ids: { visual: "asset_visual" },
+            job_ids: [],
+          },
+        ],
+        chapters: [],
+        metadata: {},
+        source_job_ids: [],
+      },
+      missing_assets: [],
+    };
+    let exported = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const { pathname } = new URL(String(input), "http://studio.test");
+        if (pathname === "/stories") return json({ items: [summary], formats: ["short-video"] });
+        if (pathname === "/stories/story_1") return json(detail);
+        if (pathname === "/stories/story_1/assemble") return json({ job_id: "job_export", status: "queued" });
+        if (pathname === "/jobs/job_export") {
+          exported = true;
+          return json({ id: "job_export", status: "succeeded", media_type: "video" });
+        }
+        // The library is empty until the export has finished.
+        if (pathname === "/gallery" && !exported) return json([]);
+        return studioFetch(input, init);
+      }),
+    );
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.selectOptions(await screen.findByRole("combobox", { name: "編集中のストーリー" }), "story_1");
+    const exportButton = await screen.findByRole("button", { name: "動画を書き出す" });
+    await waitFor(() => expect((exportButton as HTMLButtonElement).disabled).toBe(false));
+    await user.click(exportButton);
+    await screen.findByText("動画を書き出しました。ギャラリーで確認できます。");
+
+    window.location.hash = "#/library";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(document.querySelector('video[src*="scene_1.mp4"]')).not.toBeNull());
+  });
+});
+
+describe("Composer across a reload", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    window.location.hash = "";
+    window.localStorage.clear();
+  });
+
+  it("keeps the prompt that was being written", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    stubStudioApi(makeVideoAsset());
+    const user = userEvent.setup();
+    const first = render(<App />);
+    await user.type(await screen.findByRole("textbox", { name: "プロンプト" }), "夕暮れの海辺");
+    first.unmount();
+
+    render(<App />);
+    const prompt = await screen.findByRole("textbox", { name: "プロンプト" });
+    expect((prompt as HTMLTextAreaElement).value).toBe("夕暮れの海辺");
+  });
+
+  it("follows the running job again, with the form still editable", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.localStorage.setItem("creative-ai-studio.active-job", "job_rerun");
+    stubStudioApi(makeVideoAsset(), undefined, () => "cancelled");
+    const user = userEvent.setup();
+    render(<App />);
+
+    const cancel = await screen.findByRole("button", { name: "中断する" });
+    const submit = screen.getByRole("button", { name: "生成中..." });
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    const prompt = screen.getByRole("textbox", { name: "プロンプト" });
+    expect((prompt as HTMLTextAreaElement).disabled).toBe(false);
+    expect(document.title).toContain("生成中 0%");
+
+    await user.click(cancel);
+    await waitFor(() => {
+      expect(window.localStorage.getItem("creative-ai-studio.active-job")).toBeNull();
+    });
+    await waitFor(() => expect(document.title).toBe("Creative AI Studio"));
+  });
+
+  it("keeps the saved model while the model list is still loading", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.localStorage.setItem(
+      "creative-ai-studio.composer-drafts.v1",
+      JSON.stringify({ video: { prompt: "海辺", modelId: "learned-video" } }),
+    );
+    stubStudioApi(makeVideoAsset(), () => true);
+    render(<App />);
+
+    await screen.findByRole("option", { name: /CogVideoX-2B Local/ });
+    const model = document.querySelector<HTMLSelectElement>("select[name=modelId]");
+    expect(model?.value).toBe("learned-video");
+  });
+
+  it("retries the running job when the first request after a reload fails", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "video");
+    window.localStorage.setItem("creative-ai-studio.active-job", "job_rerun");
+    stubStudioApi(makeVideoAsset());
+    const base = globalThis.fetch;
+    let failures = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/jobs/job_rerun") && failures === 0) {
+          failures += 1;
+          return new Response("busy", { status: 503 });
+        }
+        return base(input, init);
+      }),
+    );
+    render(<App />);
+
+    expect(
+      await screen.findByRole("button", { name: "中断する" }, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect(failures).toBe(1);
+  });
+
+  it("sends narration to the speech endpoint without music settings", async () => {
+    window.localStorage.setItem("creative-ai-studio.media-type", "audio");
+    const requests = stubStudioApi(makeVideoAsset());
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://studio.test");
+        if (url.pathname === "/models" && url.searchParams.get("media_type") === "audio") {
+          return new Response(
+            JSON.stringify({
+              models: [
+                {
+                  id: "voicevox",
+                  display_name: "VOICEVOX",
+                  task_type: "text-to-speech",
+                  default_params: {},
+                  tags: ["tts"],
+                  is_default: true,
+                  is_available: true,
+                },
+              ],
+            }),
+          );
+        }
+        const response = await base(input, init);
+        return url.pathname === "/generate/speech"
+          ? new Response(JSON.stringify({ job_id: "job_rerun", status: "queued" }))
+          : response;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByRole("textbox", { name: "プロンプト" }), "こんにちは");
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    await waitFor(() => {
+      expect(requests.find((request) => request.method === "POST")).toEqual({
+        method: "POST",
+        path: "/generate/speech",
+        body: {
+          prompt: "こんにちは",
+          model_id: "voicevox",
+          seed: null,
+          project_id: null,
+          output_format: "wav",
+          params: {},
+        },
+      });
+    });
   });
 });

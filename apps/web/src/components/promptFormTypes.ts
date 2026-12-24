@@ -5,6 +5,8 @@ export type ModelOption = {
   displayName: string;
   defaultParams: Record<string, unknown>;
   tags: string[];
+  /** Manifest task, e.g. "text-to-music" or "text-to-speech". */
+  taskType?: string;
   isAvailable: boolean;
   isDefault: boolean;
   runtimeStatus: string;
@@ -95,9 +97,10 @@ export type PromptFormProps = {
   disabled?: boolean;
   canSubmit?: boolean;
   statusMessage?: string | null;
-  onOpenSetup?: () => void;
   onSubmit?: (values: PromptFormSubmitValues) => void;
   onDraftChange?: (values: Partial<PromptFormSubmitValues>) => void;
+  /** Jump from the action bar to the running or finished job. */
+  resultLink?: { label: string; onClick: () => void };
 };
 
 export type ImagePreset = {

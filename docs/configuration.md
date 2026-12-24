@@ -69,6 +69,7 @@ cp apps/web/.env.example apps/web/.env
 | --- | --- | --- | --- |
 | `API_HOST` | `127.0.0.1` | `scripts/run_api_dev.sh`, `verify_local_stack.py` | bind address |
 | `API_PORT` | `8000` | `scripts/run_api_dev.sh`, `verify_local_stack.py` | bind port |
+| `API_ALLOWED_HOSTS` | (空) | API | loopback 名と `API_HOST` 以外で受け付ける Host 名（カンマ区切り、port なし。例: Tailscale の名前、LAN の IP）。それ以外の Host は 400 で拒否します（DNS rebinding 対策）。`ALLOW_UNSAFE_API_BIND=1` で LAN に公開する場合は、接続に使う名前をここに入れてください |
 | `WEB_PORT` | `5173` | `scripts/start_studio.sh`, API CORS | ローカル Vite の port |
 
 ### 例
