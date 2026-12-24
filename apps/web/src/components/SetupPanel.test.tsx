@@ -28,7 +28,9 @@ function renderPanel(
       readinessByMedia={{ image: "missing", audio: "missing", video: "missing", "3d": "missing" }}
       metrics={null}
       galleryStats={null}
+      apiReachable
       onRetry={() => {}}
+      onUseVideoModel={() => {}}
       isRetrying={false}
       onInstallLocalModel={onInstallLocalModel}
     />,

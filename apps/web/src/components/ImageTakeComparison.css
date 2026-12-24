@@ -1,0 +1,20 @@
+.take-comparison > summary { cursor: pointer; }
+.take-comparison__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.take-comparison__card { min-width: 0; margin: 0; }
+.take-comparison__card figcaption { margin-bottom: 6px; font-weight: 600; }
+.take-comparison__card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+.take-comparison__card dl { margin: 8px 0 0; font-size: .85em; }
+.take-comparison__card dl div { display: flex; gap: 8px; flex-wrap: wrap; }
+.take-comparison__card dd { margin: 0; overflow-wrap: anywhere; }

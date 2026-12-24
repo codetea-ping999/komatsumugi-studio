@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from bootstrap import ApplicationServices, create_application_services
 from core.jobs.startup_recovery import run_startup_recovery
 from core.model_install import local_install_destination, remove_stale_staging
+from apps.api.host_check import HostCheckMiddleware
 from apps.api.routes.agent import router as agent_router
 from apps.api.routes.batches import router as batches_router
 from apps.api.routes.bible import router as bible_router
@@ -114,6 +115,34 @@ def _tauri_webview_origins() -> list[str]:
         "tauri://localhost",
         "http://tauri.localhost",
     ]
+
+
+# Host names the unauthenticated API answers to. Checking the Host header
+# blocks DNS rebinding: a web page on attacker.example can make its own name
+# resolve to 127.0.0.1, and the browser then treats requests to this API as
+# same-origin, so the CORS allowlist alone does not stop it from reading
+# outputs or starting jobs. TestClient-only names are opted in by tests/conftest.py.
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _allowed_hosts() -> list[str]:
+    """Return the Host header values the API accepts.
+
+    Loopback names are always allowed. A non-loopback ``API_HOST`` (which the
+    launch scripts only accept with ``ALLOW_UNSAFE_API_BIND=1``) is added so an
+    explicit LAN bind keeps working, and ``API_ALLOWED_HOSTS`` (comma-separated)
+    adds more names, such as a Tailscale MagicDNS name for a remote client.
+    """
+
+    hosts: list[str] = list(_LOOPBACK_HOSTS)
+    api_host = os.getenv("API_HOST", "").strip()
+    if api_host and api_host not in {"0.0.0.0", "::"} and api_host not in hosts:
+        hosts.append(api_host)
+    for raw in os.getenv("API_ALLOWED_HOSTS", "").split(","):
+        name = raw.strip()
+        if name and name not in hosts:
+            hosts.append(name)
+    return hosts
 
 
 def _default_web_dist_dir() -> Path:
@@ -271,6 +300,7 @@ def create_app(
         app.state.services = resolved_services
     app.state.agent_protocol = AgentProtocol()
 
+    app.add_middleware(HostCheckMiddleware, allowed_hosts=_allowed_hosts())
     allowed_origins = [*_local_web_origins(), *_tauri_webview_origins()]
     # Routes that act on the API host's files check Origin against the same list.
     app.state.allowed_origins = tuple(allowed_origins)

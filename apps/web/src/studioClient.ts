@@ -111,14 +111,23 @@ function currentBaseUrlSync(): string {
   return resolvedBaseUrl ?? DEFAULT_LOOPBACK_BASE_URL;
 }
 
-export class ApiError extends Error {
+export class StudioHttpError extends Error {
   readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "StudioHttpError";
+    this.status = status;
+  }
+}
+
+/** A failed API call, with the machine-readable `code` the API sent, if any. */
+export class ApiError extends StudioHttpError {
   readonly code: string | null;
 
   constructor(message: string, status: number, code: string | null = null) {
-    super(message);
+    super(message, status);
     this.name = "ApiError";
-    this.status = status;
     this.code = code;
   }
 }
