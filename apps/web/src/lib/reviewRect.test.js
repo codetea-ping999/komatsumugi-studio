@@ -42,3 +42,35 @@ describe("preview-only optical layer", () => {
     expect(probe(geometry, optics)).toHaveLength(22);
   });
 });
+
+function probeNative(rectmod){
+  const {bindReviewRect}=rectmod, checks=[];
+  const check=(ok,label)=>{if(!ok)throw Error(label);checks.push(label)};
+  const emitter=()=>{const m=new Map();return {addEventListener(k,f){if(!m.has(k))m.set(k,new Set());m.get(k).add(f)},removeEventListener(k,f){m.get(k)?.delete(f)},fire(k){for(const f of m.get(k)??[])f({type:k})},count(){return [...m.values()].reduce((a,s)=>a+s.size,0)}}};
+  const win={...emitter(),getComputedStyle(){return {}}};
+  const doc={...emitter(),defaultView:win,fullscreenElement:null,pictureInPictureElement:null};
+  const stage={getBoundingClientRect(){return {left:0,top:0}},clientLeft:0,clientTop:0,scrollLeft:0,scrollTop:0};
+  const v={...emitter(),ownerDocument:doc,getBoundingClientRect(){return {left:0,top:0,width:1280,height:720}},readyState:1,videoWidth:9,videoHeight:16,currentTime:2.1,volume:.6,src:'local.mp4',paused:false,webkitPresentationMode:'inline'};
+  const c={parentElement:stage,style:{},width:320,height:180};let sub,calls=0;
+  const stop=bindReviewRect(v,c,()=>{calls++;return true},()=>{throw Error('unexpected fallback')},x=>{sub=x});
+  check(calls===1&&!sub&&c.style.visibility==='visible','native inline draws');
+  v.webkitPresentationMode='fullscreen';v.fire('webkitpresentationmodechanged');check(sub&&calls===1&&c.style.visibility==='hidden','native fullscreen hides with no document fullscreen element');
+  v.webkitPresentationMode='picture-in-picture';v.fire('webkitpresentationmodechanged');check(sub&&calls===1&&c.style.visibility==='hidden','native fullscreen to PiP remains hidden');
+  v.webkitPresentationMode='inline';v.fire('webkitpresentationmodechanged');check(!sub&&calls===2&&c.style.visibility==='visible','native inline recovery draws exactly once');
+  v.webkitPresentationMode='picture-in-picture';v.fire('webkitpresentationmodechanged');check(sub&&calls===2&&c.style.visibility==='hidden','native PiP suspends');
+  v.webkitPresentationMode='inline';v.fire('webkitpresentationmodechanged');check(!sub&&calls===3&&c.style.visibility==='visible','native PiP exit draws exactly once');
+  delete v.webkitPresentationMode;v.webkitDisplayingFullscreen=true;v.fire('webkitbeginfullscreen');check(sub&&calls===3&&c.style.visibility==='hidden','legacy begin fullscreen suspends');
+  v.webkitDisplayingFullscreen=false;v.fire('webkitendfullscreen');check(!sub&&calls===4&&c.style.visibility==='visible','legacy exit redraws');
+  check(v.currentTime===2.1&&v.volume===.6&&v.src==='local.mp4'&&!v.paused,'native transitions preserve media state');
+  stop();v.webkitDisplayingFullscreen=true;v.fire('webkitbeginfullscreen');check(win.count()+doc.count()+v.count()===0&&calls===4,'all native listeners removed');
+  v.webkitPresentationMode='picture-in-picture';let initial;
+  const stop2=bindReviewRect(v,c,()=>{calls++;return true},()=>{throw Error('unexpected fallback')},x=>{initial=x});
+  check(initial&&calls===4&&c.style.visibility==='hidden','already-in-PiP mount suspends before first draw');stop2();
+  return checks;
+}
+
+describe("native video presentation", () => {
+  it("suspends across Safari native fullscreen / PiP and cleans up", () => {
+    expect(probeNative(geometry)).toHaveLength(11);
+  });
+});

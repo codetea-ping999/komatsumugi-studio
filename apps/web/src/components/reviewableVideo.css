@@ -17,6 +17,7 @@
   color: var(--text-primary);
 }
 .preview-review-tools button { min-height: 44px; }
+.preview-review-tools button[aria-disabled="true"] { cursor: not-allowed; border-style: dashed; }
 .preview-review-tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .preview-review-tools button[aria-pressed="true"] { border-color: var(--accent); }
 @supports (backdrop-filter: blur(6px)) {

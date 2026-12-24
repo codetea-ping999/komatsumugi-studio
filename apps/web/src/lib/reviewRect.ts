@@ -9,12 +9,17 @@ export function containRect(x:number,y:number,w:number,h:number,vw:number,vh:num
 export function bindReviewRect(video:HTMLVideoElement, canvas:HTMLCanvasElement,
   draw:()=>boolean, failed:()=>void, suspended:(value:boolean)=>void) {
   const stage=canvas.parentElement, doc=video.ownerDocument,win=doc.defaultView;
+  // Native Safari video fullscreen/PiP need not have a document fullscreen element.
+  const webkitVideo=video as HTMLVideoElement & {webkitPresentationMode?:string;webkitDisplayingFullscreen?:boolean};
   if(!stage || !win) return ()=>{};
   let ended=false,dirty=true,pip=doc.pictureInPictureElement===video;
   const sync=()=>{
     if(ended) return;
     const hide=()=>{canvas.style.visibility="hidden";dirty=true;};
-    const outsideStage=!!doc.fullscreenElement || pip || doc.pictureInPictureElement===video;
+    const mode=webkitVideo.webkitPresentationMode;
+    const nativePresentation=mode==="fullscreen" || mode==="picture-in-picture" ||
+      (mode===undefined && webkitVideo.webkitDisplayingFullscreen===true);
+    const outsideStage=!!doc.fullscreenElement || pip || doc.pictureInPictureElement===video || nativePresentation;
     suspended(outsideStage);
     if(video.readyState<1 || outsideStage){hide();return;}
     const v=video.getBoundingClientRect(),p=stage.getBoundingClientRect(),c=win.getComputedStyle(video);
@@ -40,9 +45,13 @@ export function bindReviewRect(video:HTMLVideoElement, canvas:HTMLCanvasElement,
   ro?.observe(stage,{box:"border-box"});ro?.observe(video,{box:"border-box"});
   video.addEventListener("loadedmetadata",sync);video.addEventListener("resize",sync);video.addEventListener("emptied",empty);
   video.addEventListener("enterpictureinpicture",entering);video.addEventListener("leavepictureinpicture",leaving);
+  video.addEventListener("webkitpresentationmodechanged",sync);
+  video.addEventListener("webkitbeginfullscreen",sync);video.addEventListener("webkitendfullscreen",sync);
   doc.addEventListener("fullscreenchange",sync);win.addEventListener("resize",sync);sync();
   return ()=>{ended=true;ro?.disconnect();video.removeEventListener("loadedmetadata",sync);
     video.removeEventListener("resize",sync);video.removeEventListener("emptied",empty);
     video.removeEventListener("enterpictureinpicture",entering);video.removeEventListener("leavepictureinpicture",leaving);
+    video.removeEventListener("webkitpresentationmodechanged",sync);
+    video.removeEventListener("webkitbeginfullscreen",sync);video.removeEventListener("webkitendfullscreen",sync);
     doc.removeEventListener("fullscreenchange",sync);win.removeEventListener("resize",sync);};
 }

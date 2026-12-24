@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { mountReviewLight } from "../lib/reviewLight";
 import { bindReviewRect } from "../lib/reviewRect";
@@ -9,6 +9,7 @@ type Phase = keyof typeof phaseLabels;
 
 export function ReviewableVideo({src, poster, title, onError}: {src:string;poster:string|null;title:string;onError:()=>void}) {
   const t = useT();
+  const hintId = useId();
   const media = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<Phase>("ready");
@@ -35,10 +36,10 @@ export function ReviewableVideo({src, poster, title, onError}: {src:string;poste
       {active && <canvas aria-hidden="true" ref={canvas} width={320} height={180} className="preview-review-light"/>}
     </div>
     <div className="preview-review-tools">
-      <button type="button" className="secondary-button" aria-pressed={active} disabled={!supported}
-        onClick={() => setActive(value => !value)}>{t("光の比較")}</button>
+      <button type="button" className="secondary-button" aria-pressed={active} aria-disabled={!supported} aria-describedby={hintId}
+        onClick={() => { if (supported) setActive(value => !value); }}>{t("光の比較")}</button>
       <span data-testid="review-phase">{t(phaseLabels[phase])}</span>
-      <small>{t(!supported ? "この端末では光の比較を使えません。元の動画を表示しています。" : active && suspended ? "全画面・ピクチャーインピクチャーでは光の比較を休止します。" : "プレビューのみ。書き出しには反映しません。")}</small>
+      <small id={hintId} role="status">{t(!supported ? "この端末では光の比較を使えません。元の動画を表示しています。" : active && suspended ? "全画面・ピクチャーインピクチャーでは光の比較を休止します。" : "プレビューのみ。書き出しには反映しません。")}</small>
     </div>
   </>;
 }
