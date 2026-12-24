@@ -131,6 +131,11 @@ class DeviceTokenStoreTests(unittest.TestCase):
             "name is empty": {"version": 1, "tokens": [{**good, "name": ""}]},
             "bad date": {"version": 1, "tokens": [{**good, "created_at": "yesterday"}]},
             "revoked_at is a number": {"version": 1, "tokens": [{**good, "revoked_at": 7}]},
+            "revoked_at is empty": {"version": 1, "tokens": [{**good, "revoked_at": ""}]},
+            "revoked_at is absent": {
+                "version": 1,
+                "tokens": [{key: value for key, value in good.items() if key != "revoked_at"}],
+            },
             "duplicate id": {"version": 1, "tokens": [good, {**good, "token_hash": "1" * 64}]},
             "duplicate hash": {"version": 1, "tokens": [good, {**good, "id": "ffffffff"}]},
         }
@@ -142,6 +147,28 @@ class DeviceTokenStoreTests(unittest.TestCase):
                     self.store.verify("cas_anything")
                 with self.assertRaises(DeviceTokenError):
                     DeviceTokenStore(self.path).create("iPhone")
+
+    def test_malformed_revocation_cannot_restore_token_or_be_overwritten(self) -> None:
+        record, plaintext = self.store.create("iPhone")
+        self.store.revoke(record.id)
+        revoked = json.loads(self.path.read_text(encoding="utf-8"))
+        for malformed in ("empty", "missing"):
+            with self.subTest(malformed=malformed):
+                payload = json.loads(json.dumps(revoked))
+                if malformed == "empty":
+                    payload["tokens"][0]["revoked_at"] = ""
+                else:
+                    del payload["tokens"][0]["revoked_at"]
+                raw = json.dumps(payload)
+                self.path.write_text(raw, encoding="utf-8")
+                fresh = DeviceTokenStore(self.path)
+                with self.assertRaises(DeviceTokenError):
+                    fresh.verify(plaintext)
+                with self.assertRaises(DeviceTokenError):
+                    fresh.create("iPad")
+                with self.assertRaises(DeviceTokenError):
+                    fresh.revoke(record.id)
+                self.assertEqual(self.path.read_text(encoding="utf-8"), raw)
 
     def test_a_valid_file_still_loads_after_the_validation_rules(self) -> None:
         record, plaintext = self.store.create("iPhone")
@@ -487,6 +514,60 @@ class DeviceTokenMiddlewareTests(unittest.TestCase):
                 self.assertEqual(
                     response.json()["detail"]["code"], "device_token_store_unavailable"
                 )
+
+    def test_host_check_and_device_auth_share_one_boundary(self) -> None:
+        from unittest import mock
+
+        # Explicit allowlist intentionally removes pytest's testserver opt-in.
+        with mock.patch.dict(
+            "os.environ",
+            {"API_HOST": "127.0.0.1", "API_ALLOWED_HOSTS": "studio.example.invalid"},
+        ):
+            app = self._app(require_device_token=True, device_token_store=self.store)
+        local = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
+        remote = TestClient(
+            app, base_url="http://studio.example.invalid", client=("100.64.0.9", 50000)
+        )
+        proxy = {"Host": "studio.example.invalid", "X-Forwarded-For": "100.64.0.9"}
+        auth = {"Authorization": f"Bearer {self.token}"}
+        self.assertEqual(local.get("/health").status_code, 200)
+        for path in ("/health", "/outputs/images/a.txt"):
+            self.assertEqual(remote.get(path).status_code, 401)
+            self.assertEqual(remote.get(path, headers=auth).status_code, 200)
+            self.assertEqual(local.get(path, headers=proxy).status_code, 401)
+            self.assertEqual(local.get(path, headers={**proxy, **auth}).status_code, 200)
+            self.assertEqual(
+                local.get(path, headers={**auth, "Host": "unlisted.example.invalid"}).status_code,
+                400,
+            )
+            self.assertEqual(
+                local.get(
+                    path,
+                    headers=[
+                        ("Host", "127.0.0.1"),
+                        ("Host", "127.0.0.1"),
+                        ("Authorization", f"Bearer {self.token}"),
+                    ],
+                ).status_code,
+                400,
+            )
+        self.store.revoke(self.record.id)
+        self.assertEqual(remote.get("/health", headers=auth).status_code, 401)
+
+    def test_malformed_revocation_returns_503_for_the_actual_token(self) -> None:
+        self.store.revoke(self.record.id)
+        payload = json.loads(self.store.path.read_text(encoding="utf-8"))
+        payload["tokens"][0]["revoked_at"] = ""
+        self.store.path.write_text(json.dumps(payload), encoding="utf-8")
+        with self.subTest(malformed="empty"):
+            client = TestClient(
+                self._app(require_device_token=True, device_token_store=self.store),
+                base_url="http://127.0.0.1:8000",
+                client=("100.64.0.9", 50000),
+            )
+            response = client.get("/health", headers={"Authorization": f"Bearer {self.token}"})
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.json()["detail"]["code"], "device_token_store_unavailable")
 
     def test_error_responses_still_carry_cors_headers_for_the_web_ui(self) -> None:
         client = self._remote()
