@@ -10,7 +10,7 @@ from bootstrap import ApplicationServices
 from core.jobs import JobRecord, JobService
 from core.projects import ProjectRepository
 from core.reference_capabilities import MissingReferenceAssetError, UnsupportedReferenceError
-from core.schemas import GenerationRequest
+from core.schemas import GenerationRequest, GenerationStatus
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -21,7 +21,7 @@ class CreateJobResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     job_id: str = Field(min_length=1)
-    status: str = Field(min_length=1)
+    status: GenerationStatus
 
 
 class RerunJobRequest(BaseModel):
