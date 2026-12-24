@@ -52,7 +52,8 @@ export function TagManager({ counts, done }: {
   }
 
   async function run(dryRun: boolean) {
-    if (busy || invalid()) return;
+    if (busy || invalid() || (!dryRun && (!preview?.dry_run || preview.operation !== operation))) return;
+    if (dryRun) setPreview(null);
     setBusy(true);
     setError("");
     try {
@@ -118,11 +119,17 @@ export function TagManager({ counts, done }: {
         </div>
         {operation === "rename" && <label className="field-group">
           <span>{t("変更後のタグ")}</span>
-          <input autoComplete="off" value={renameTo} disabled={busy} onChange={event => setRenameTo(event.target.value)} />
+          <input autoComplete="off" value={renameTo} disabled={busy} onChange={event => {
+            setRenameTo(event.target.value);
+            setPreview(null);
+          }} />
         </label>}
         {operation === "merge" && <label className="field-group">
           <span>{t("統合先のタグ")}</span>
-          <input autoComplete="off" value={mergeTo} disabled={busy} onChange={event => setMergeTo(event.target.value)} />
+          <input autoComplete="off" value={mergeTo} disabled={busy} onChange={event => {
+            setMergeTo(event.target.value);
+            setPreview(null);
+          }} />
         </label>}
         <p className="gallery-confirm">
           {t("選択: {tags}", { tags: selected.join(", ") || t("なし") })}
@@ -139,7 +146,7 @@ export function TagManager({ counts, done }: {
         <div className="gallery-actions">
           <button type="button" className="secondary-button" disabled={busy || invalid()}
             onClick={() => void run(true)}>{t("影響を確認")}</button>
-          <button type="button" className="primary-button danger" disabled={busy || invalid() || !preview}
+          <button type="button" className="primary-button danger" disabled={busy || invalid() || !preview?.dry_run || preview.operation !== operation}
             onClick={() => void run(false)}>
             {busy ? t("処理中…") : t("{count}件を実行", { count: preview?.affected_count ?? 0 })}
           </button>

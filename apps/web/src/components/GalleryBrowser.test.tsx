@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 import { requestJson } from "../studioClient";
 import { GalleryBrowser } from "./GalleryBrowser";
+import { TagManager } from "./TagManager";
 
 vi.mock("../studioClient", () => ({ requestJson: vi.fn(), createOutputUrl: () => null }));
 const request = vi.mocked(requestJson);
@@ -140,4 +141,69 @@ it("applies the search dialog only on submit", async () => {
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   const params = new URL(request.mock.lastCall![0], "http://test").searchParams;
   expect(Object.fromEntries(params)).toMatchObject({ q: "アオ", target: "exact", days: "7", order: "oldest" });
+});
+
+it.each(["rename", "merge"] as const)("requires a fresh %s preview after changing the target", async operation => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const done = vi.fn();
+  const response = { operation, dry_run: true, affected_count: 1, updated_count: 0, affected_asset_ids: ["fixture-1"] };
+  request.mockResolvedValueOnce(response).mockResolvedValueOnce({ ...response, affected_count: 2 })
+    .mockResolvedValueOnce({ ...response, dry_run: false, affected_count: 2, updated_count: 2 });
+  render(<TagManager counts={{ A: 1, D: 1 }} done={done} />);
+  fireEvent.click(screen.getByRole("button", { name: "タグを管理" }));
+  const modal = within(screen.getByRole("dialog"));
+  fireEvent.change(modal.getByLabelText("操作"), { target: { value: operation } });
+  fireEvent.click(modal.getByRole("checkbox", { name: /^A/ }));
+  if (operation === "merge") fireEvent.click(modal.getByRole("checkbox", { name: /^D/ }));
+  const target = modal.getByLabelText(operation === "rename" ? "変更後のタグ" : "統合先のタグ");
+  const previewButton = modal.getByRole("button", { name: "影響を確認" });
+  fireEvent.change(target, { target: { value: "B" } });
+  fireEvent.click(previewButton);
+  expect(target.hasAttribute("disabled")).toBe(true);
+  expect(modal.getByRole("checkbox", { name: /^A/ }).hasAttribute("disabled")).toBe(true);
+  await modal.findByRole("status");
+  expect(modal.getByRole("button", { name: "1件を実行" }).hasAttribute("disabled")).toBe(false);
+
+  fireEvent.change(target, { target: { value: "C" } });
+  expect(modal.queryByRole("status")).toBeNull();
+  const execute = modal.getByRole("button", { name: "0件を実行" });
+  expect(execute.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(execute);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect((modal.getByRole("checkbox", { name: /^A/ }) as HTMLInputElement).checked).toBe(true);
+  if (operation === "merge") expect((modal.getByRole("checkbox", { name: /^D/ }) as HTMLInputElement).checked).toBe(true);
+  expect(done).not.toHaveBeenCalled();
+
+  fireEvent.click(previewButton);
+  await modal.findByText("2件を実行");
+  fireEvent.click(modal.getByRole("button", { name: "2件を実行" }));
+  await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  const body = (target: string, dry_run: boolean) => operation === "rename"
+    ? { old_tag: "A", new_tag: target, dry_run }
+    : { source_tags: ["A", "D"], target_tag: target, dry_run };
+  expect(request).toHaveBeenNthCalledWith(1, `/gallery/tags/${operation}`, expect.objectContaining({ body: JSON.stringify(body("B", true)) }));
+  expect(request).toHaveBeenNthCalledWith(2, `/gallery/tags/${operation}`, expect.objectContaining({ body: JSON.stringify(body("C", true)) }));
+  expect(request).toHaveBeenNthCalledWith(3, `/gallery/tags/${operation}`, expect.objectContaining({ body: JSON.stringify(body("C", false)) }));
+});
+
+it("does not reuse the previous confirmation when a new preview fails", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  request.mockResolvedValueOnce({ operation: "rename", dry_run: true, affected_count: 1, updated_count: 0, affected_asset_ids: ["fixture-1"] })
+    .mockRejectedValueOnce(new Error("synthetic failure"));
+  const done = vi.fn();
+  render(<TagManager counts={{ A: 1 }} done={done} />);
+  fireEvent.click(screen.getByRole("button", { name: "タグを管理" }));
+  const modal = within(screen.getByRole("dialog"));
+  fireEvent.click(modal.getByRole("checkbox", { name: /^A/ }));
+  fireEvent.change(modal.getByLabelText("変更後のタグ"), { target: { value: "B" } });
+  fireEvent.click(modal.getByRole("button", { name: "影響を確認" }));
+  await modal.findByRole("status");
+  fireEvent.click(modal.getByRole("button", { name: "影響を確認" }));
+  await modal.findByRole("alert");
+  expect(modal.queryByRole("status")).toBeNull();
+  expect(modal.getByRole("button", { name: "0件を実行" }).hasAttribute("disabled")).toBe(true);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(done).not.toHaveBeenCalled();
 });
