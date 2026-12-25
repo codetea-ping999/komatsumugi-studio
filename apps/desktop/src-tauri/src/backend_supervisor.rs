@@ -21,11 +21,11 @@
 //! - "is it already running" is a bare TCP-connect probe, not an HTTP
 //!   `/health` call, so this module needs no HTTP client dependency; the
 //!   Studio UI's own `/health` polling is the authoritative readiness check;
-//! - graceful shutdown is implemented for Windows (`CTRL_BREAK_EVENT`, which
-//!   uvicorn's Windows signal handling treats like `SIGBREAK`/graceful
-//!   stop); non-Windows platforms fall straight to the bounded force-kill
-//!   below (tracked as a follow-up in `docs/next-tasks.md` — Windows is this
-//!   milestone's verified target platform per the runbook).
+//! - graceful shutdown asks first and kills only after a bounded wait:
+//!   `CTRL_BREAK_EVENT` on Windows (uvicorn's Windows signal handling treats
+//!   it like `SIGBREAK`/graceful stop) and `SIGTERM` on macOS/Linux (uvicorn's
+//!   graceful-shutdown signal), so a job that is writing its output gets the
+//!   grace period to finish before the forced kill.
 
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
@@ -307,11 +307,24 @@ fn request_graceful_stop(child: &Child) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+fn request_graceful_stop(child: &Child) {
+    let Ok(pid) = libc::pid_t::try_from(child.id()) else {
+        return;
+    };
+    // Safety: `kill` takes plain integers and only signals the child this
+    // supervisor spawned and still owns (it has not been waited on, so the
+    // pid cannot have been reused). A failure (already exited) is harmless:
+    // `shutdown()` falls back to the bounded force-kill either way.
+    unsafe {
+        libc::kill(pid, libc::SIGTERM);
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
 fn request_graceful_stop(_child: &Child) {
-    // See the module doc comment: graceful (SIGTERM-style) shutdown on
-    // non-Windows platforms is deferred past v1; the bounded force-kill in
-    // `shutdown()` still guarantees no orphaned process.
+    // No graceful signal on this platform; `shutdown()` force-kills after
+    // the grace period, which still leaves no orphaned process.
 }
 
 fn socket_addr(host: &str, port: u16) -> Option<SocketAddr> {
@@ -475,6 +488,49 @@ mod tests {
             !process_is_alive(pid),
             "expected pid {pid} to have exited after shutdown()"
         );
+    }
+
+    /// On macOS/Linux, `shutdown()` must ask with SIGTERM first: a child that
+    /// exits cleanly on SIGTERM is gone well before the forced-kill deadline.
+    #[cfg(unix)]
+    #[test]
+    fn shutdown_sends_sigterm_first_on_unix() {
+        use super::SHUTDOWN_GRACE_PERIOD;
+        use std::time::Instant;
+
+        let marker = std::env::temp_dir().join(format!(
+            "cas-desktop-sigterm-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let script = format!(
+            "trap 'touch \"{}\"; exit 0' TERM; while :; do sleep 0.05; done",
+            marker.display()
+        );
+        let child = Command::new("sh")
+            .args(["-c", &script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn trap script");
+        // Let the shell install its trap before signalling it.
+        std::thread::sleep(Duration::from_millis(300));
+        let supervisor = BackendSupervisor::running(child);
+
+        let started = Instant::now();
+        supervisor.shutdown();
+        let elapsed = started.elapsed();
+
+        assert!(
+            elapsed < SHUTDOWN_GRACE_PERIOD,
+            "shutdown took {elapsed:?}, so the child was force-killed instead of stopping on SIGTERM"
+        );
+        assert!(marker.exists(), "the child never saw SIGTERM");
+        let _ = fs::remove_file(&marker);
     }
 
     #[test]
