@@ -74,6 +74,39 @@ Ollama / LM Studio / vLLM をすでに動かしている場合は、weight を�
 
 ## ダウンロード方法
 
+### 準備画面からダウンロードする
+
+Studio の **準備** 画面では、まだ使えないモデルがカードで並びます。配布元が決まっているモデルには
+**「ダウンロード…」** ボタンがあります。
+
+1. 「ダウンロード…」を押すと、配布元、利用条件、おおよそのサイズ、配置先が表示されます
+2. 利用条件を読んで「利用条件を読み、同意します」にチェックを入れると、「同意してダウンロード」を押せます
+3. ダウンロード中は進み具合が表示され、「ダウンロードを中止」で止められます。止めると途中のファイルは削除されます
+4. ダウンロードが終わると、「手元のモデルを配置…」と同じ確認と置き換えを通って配置されます。
+   ファイルが揃わなかった場合は配置せず、もとのファイルもそのまま残ります
+
+ダウンロードは一度に 1 つです。準備画面を離れても API 側で続き、戻ると進み具合が表示されます。
+API を止めると途中のファイルは次の起動時に削除されます。
+
+ダウンロードできるのは、manifest の `download` に書かれた Hugging Face のリポジトリの、
+固定したコミットの、`allow_patterns` に合うファイルだけです。`safetensors` と設定ファイルだけを
+取得し、読み込み時にコードを実行できる形式（`.bin` / `.pt` / `.ckpt` など）は取得しません。
+そのため `.bin` でしか配られていないモデル（MusicGen Medium / Large）や、配布元が決まっていない
+モデル（Anime SDXL）には「ダウンロード…」は出ず、「取得先を開く」と「手元のモデルを配置…」を使います。
+
+| モデル | 目安 | 利用条件 |
+|---|---|---|
+| SSD-1B | 約 4.2 GiB | Apache-2.0 |
+| SDXL Base 1.0（fp16） | 約 6.5 GiB | CreativeML Open RAIL++-M |
+| CogVideoX-2B | 約 12.8 GiB | Apache-2.0 |
+| MusicGen Small | 約 2.2 GiB | CC BY-NC 4.0（商用利用不可） |
+| MusicGen Melody | 約 5.8 GiB | CC BY-NC 4.0（商用利用不可） |
+| FLUX.1 [dev] | 約 31.4 GiB | FLUX.1 [dev] Non-Commercial License（商用利用不可） |
+
+FLUX.1 [dev] は配布元での同意が必要です。先に
+[配布元のページ](https://huggingface.co/black-forest-labs/FLUX.1-dev) で利用条件に同意し、
+この端末で `hf auth login` を実行してからダウンロードしてください。
+
 ### まとめて取得するスクリプト
 
 `learned-video` (CogVideoX-2B) と `musicgen-small` の weight は
@@ -301,6 +334,25 @@ manifest は「モデルの宣言情報」です。実体ファイルの場所�
 3. `public_id` を API/UI で使う ID にする
 4. `is_default` を切り替える
 5. `curl http://127.0.0.1:8000/models` で認識を確認する
+6. 準備画面からダウンロードできるようにする場合は、manifest に `download` を書く
+
+```json
+"download": {
+  "source": "huggingface",
+  "repo_id": "owner/model",
+  "revision": "<40 桁のコミットハッシュ>",
+  "allow_patterns": ["model_index.json", "*/config.json", "unet/diffusion_pytorch_model.fp16.safetensors"],
+  "approx_size_bytes": 4468829801,
+  "license_name": "Apache-2.0",
+  "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+  "commercial_use": true,
+  "requires_login": false
+}
+```
+
+`revision` はブランチ名ではなくコミットハッシュにします。`allow_patterns` に `.bin` などを含めると
+manifest の読み込みで拒否されます。`approx_size_bytes` は表示用の目安で、実際のサイズは
+ダウンロード前に配布元から取得し、空き容量（サイズの 2 倍 + 1 GiB）を確認します。
 
 audio 用の確認:
 

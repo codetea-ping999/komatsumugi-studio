@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SetupPanel } from "./SetupPanel";
 import type { ModelOption } from "./promptFormTypes";
+import type { ModelDownloadClient, ModelDownloadJob } from "../lib/modelDownloads";
 
 const missingSsd: ModelOption = {
   id: "ssd-1b",
@@ -242,5 +243,174 @@ describe("SetupPanel local model install", () => {
     expect(screen.getByRole("status").textContent).toBe(copying);
     await act(async () => finish?.({ status: "installed", message: "置き換えました。" }));
     expect(screen.getByRole("status").textContent).toContain("置き換えました。");
+  });
+});
+
+const ssdOffer = {
+  repoId: "segmind/SSD-1B",
+  pageUrl: "https://huggingface.co/segmind/SSD-1B",
+  approxSizeBytes: 4468829801,
+  licenseName: "Apache-2.0",
+  licenseUrl: "https://www.apache.org/licenses/LICENSE-2.0",
+  commercialUse: true,
+  requiresLogin: false,
+};
+
+function job(overrides: Partial<ModelDownloadJob> = {}): ModelDownloadJob {
+  return {
+    id: "job1",
+    modelId: "ssd-1b",
+    mediaType: "image",
+    status: "downloading",
+    totalBytes: 4468829801,
+    downloadedBytes: 1073741824,
+    message: "Downloading.",
+    errorCode: null,
+    isAvailable: false,
+    restartRequired: false,
+    ...overrides,
+  };
+}
+
+function fakeClient(overrides: Partial<ModelDownloadClient> = {}): ModelDownloadClient {
+  return {
+    active: vi.fn().mockResolvedValue(null),
+    get: vi.fn().mockResolvedValue(job()),
+    start: vi.fn().mockResolvedValue(job({ status: "preparing", downloadedBytes: 0 })),
+    cancel: vi.fn().mockResolvedValue(job({ status: "cancelled" })),
+    ...overrides,
+  };
+}
+
+function renderDownloadPanel(
+  client: ModelDownloadClient,
+  model: ModelOption = { ...missingSsd, download: ssdOffer },
+  onModelsChanged = vi.fn(),
+) {
+  render(
+    <SetupPanel
+      modelsByMedia={{ image: [model], audio: [], video: [], "3d": [] }}
+      readinessByMedia={{ image: "missing", audio: "missing", video: "missing", "3d": "missing" }}
+      metrics={null}
+      galleryStats={null}
+      apiReachable
+      onRetry={() => {}}
+      onUseVideoModel={() => {}}
+      isRetrying={false}
+      onInstallLocalModel={vi.fn()}
+      downloadClient={client}
+      onModelsChanged={onModelsChanged}
+    />,
+  );
+  return onModelsChanged;
+}
+
+describe("SetupPanel licence-gated download", () => {
+  afterEach(cleanup);
+
+  it("shows the size and licence and keeps placing a folder as a second way", () => {
+    renderDownloadPanel(fakeClient());
+
+    expect(screen.getByText("約 4.2 GiB")).toBeTruthy();
+    expect(screen.getByText(/Apache-2.0 · 商用利用可/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "ダウンロード…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "手元のモデルを配置…" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "取得先を開く" })).toBeNull();
+  });
+
+  it("starts only after the licence is accepted, with that licence's name", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    renderDownloadPanel(client);
+
+    await user.click(screen.getByRole("button", { name: "ダウンロード…" }));
+    const confirm = screen.getByRole("button", { name: "同意してダウンロード" }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    expect(screen.getByRole("link", { name: "Apache-2.0" }).getAttribute("href")).toBe(
+      "https://www.apache.org/licenses/LICENSE-2.0",
+    );
+    expect(client.start).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("checkbox", { name: "利用条件を読み、同意します" }));
+    await user.click(confirm);
+
+    expect(client.start).toHaveBeenCalledWith("image", "ssd-1b", "Apache-2.0", false);
+    expect(await screen.findByText("配布元を確認しています…")).toBeTruthy();
+  });
+
+  it("follows progress, then reloads the models when the files are placed", async () => {
+    const user = userEvent.setup();
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce(job())
+      .mockResolvedValue(job({ status: "done", downloadedBytes: 4468829801, isAvailable: true }));
+    const onModelsChanged = renderDownloadPanel(fakeClient({ get }));
+
+    await user.click(screen.getByRole("button", { name: "ダウンロード…" }));
+    await user.click(screen.getByRole("checkbox", { name: "利用条件を読み、同意します" }));
+    await user.click(screen.getByRole("button", { name: "同意してダウンロード" }));
+
+    expect(await screen.findByText("1.0 / 4.2 GiB（24%）", undefined, { timeout: 3000 })).toBeTruthy();
+    expect(
+      await screen.findByText(/SSD-1B Local をダウンロードして配置しました/, undefined, {
+        timeout: 3000,
+      }),
+    ).toBeTruthy();
+    expect(onModelsChanged).toHaveBeenCalledWith("image");
+  });
+
+  it("picks up a download that was already running and can stop it", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({ active: vi.fn().mockResolvedValue(job()) });
+    renderDownloadPanel(client);
+
+    await user.click(await screen.findByRole("button", { name: "ダウンロードを中止" }));
+
+    expect(client.cancel).toHaveBeenCalledWith("job1");
+    expect(await screen.findByText(/途中のファイルは削除しました/)).toBeTruthy();
+  });
+
+  it("warns about non-commercial and sign-in licences before downloading", async () => {
+    const user = userEvent.setup();
+    renderDownloadPanel(fakeClient(), {
+      ...missingSsd,
+      id: "flux-1-dev",
+      displayName: "FLUX.1 dev",
+      download: { ...ssdOffer, licenseName: "FLUX.1 [dev] Non-Commercial License", commercialUse: false, requiresLogin: true },
+    });
+
+    expect(screen.getByText(/商用利用不可/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "ダウンロード…" }));
+    expect(screen.getByText(/商用利用を認めていません/)).toBeTruthy();
+    expect(screen.getByText(/hf auth login/)).toBeTruthy();
+  });
+
+  it("offers to replace existing files when the install location is not empty", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({
+      start: vi
+        .fn()
+        .mockRejectedValueOnce(
+          Object.assign(new Error("The install location already has files."), {
+            code: "destination_not_empty",
+          }),
+        )
+        .mockResolvedValue(job({ status: "preparing", downloadedBytes: 0 })),
+    });
+    renderDownloadPanel(client);
+
+    await user.click(screen.getByRole("button", { name: "ダウンロード…" }));
+    await user.click(screen.getByRole("checkbox", { name: "利用条件を読み、同意します" }));
+    await user.click(screen.getByRole("button", { name: "同意してダウンロード" }));
+    await user.click(await screen.findByRole("button", { name: "置き換えてダウンロード" }));
+
+    expect(client.start).toHaveBeenLastCalledWith("image", "ssd-1b", "Apache-2.0", true);
+  });
+
+  it("keeps a model without a download source on the source link", () => {
+    renderDownloadPanel(fakeClient(), { ...missingSsd, id: "anime-sdxl", displayName: "Anime SDXL", download: null });
+
+    expect(screen.queryByRole("button", { name: "ダウンロード…" })).toBeNull();
+    expect(screen.getByRole("link", { name: "取得先を開く" })).toBeTruthy();
   });
 });

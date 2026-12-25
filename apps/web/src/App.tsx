@@ -38,6 +38,7 @@ import {
   type ModelLoadState,
 } from "./lib/mediaReadiness";
 import { getInstallGuide, learnedVideoSetup } from "./lib/modelInstallGuide";
+import { apiDownloadClient } from "./lib/modelDownloads";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import {
   buildQuickReviewPrompt,
@@ -1906,6 +1907,10 @@ function App() {
               }}
               isRetrying={Object.values(modelLoadState).includes("loading")}
               onInstallLocalModel={handleInstallLocalModel}
+              downloadClient={apiDownloadClient}
+              onModelsChanged={(media) => {
+                void loadModels(media);
+              }}
             />
 
             <section className="section-card section-card--projects">
