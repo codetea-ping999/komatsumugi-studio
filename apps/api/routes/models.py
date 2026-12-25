@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
 from bootstrap import ApplicationServices
+from core.model_download import offered_download
 from core.model_install import install_destination
 from core.model_readiness import supports_local_install
 from core.models import ModelManifest, evaluate_manifest_readiness
@@ -14,6 +15,20 @@ from core.models.image_pipelines import resolve_image_pipeline_family
 from core.schemas.generation import MediaType
 
 router = APIRouter(prefix="/models", tags=["models"])
+
+
+class ModelDownloadInfo(BaseModel):
+    """What the Setup screen shows before the user agrees to download a model."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repo_id: str
+    page_url: str
+    approx_size_bytes: int
+    license_name: str
+    license_url: str
+    commercial_use: bool
+    requires_login: bool
 
 
 class ModelSummary(BaseModel):
@@ -47,6 +62,13 @@ class ModelSummary(BaseModel):
         ),
     )
     supports_negative_prompt: bool = True
+    download: ModelDownloadInfo | None = Field(
+        default=None,
+        description=(
+            "Present when POST /models/{model_id}/download can fetch the files after the "
+            "user accepts the licence."
+        ),
+    )
 
 
 class ModelsResponse(BaseModel):
@@ -86,6 +108,22 @@ def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
             if manifest.media_type == "image"
             else True
         ),
+        download=_download_info(manifest),
+    )
+
+
+def _download_info(manifest: ModelManifest) -> ModelDownloadInfo | None:
+    spec = offered_download(manifest)
+    if spec is None:
+        return None
+    return ModelDownloadInfo(
+        repo_id=spec.repo_id,
+        page_url=spec.page_url,
+        approx_size_bytes=spec.approx_size_bytes,
+        license_name=spec.license_name,
+        license_url=spec.license_url,
+        commercial_use=spec.commercial_use,
+        requires_login=spec.requires_login,
     )
 
 

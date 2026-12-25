@@ -5,6 +5,10 @@ import type {
   PromptFormSubmitValues,
 } from "./components/promptFormTypes";
 import { readStoredLocale } from "./i18n";
+import {
+  normalizeDownloadOffer,
+  type ModelDownloadOfferPayload,
+} from "./lib/modelDownloads";
 
 export type JobStatus =
   | "queued"
@@ -61,6 +65,7 @@ export type ModelSummary = {
   install_path?: string | null;
   supports_local_install?: boolean;
   supports_negative_prompt?: boolean;
+  download?: ModelDownloadOfferPayload | null;
 };
 
 export type ModelsResponse = {
@@ -369,6 +374,7 @@ export function normalizeModelOption(item: ModelSummary): ModelOption {
     installPath: item.install_path ?? "",
     supportsLocalInstall: item.supports_local_install ?? false,
     supportsNegativePrompt: item.supports_negative_prompt ?? true,
+    download: normalizeDownloadOffer(item.download),
   };
 }
 

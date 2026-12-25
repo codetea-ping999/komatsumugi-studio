@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from bootstrap import ApplicationServices, create_application_services
 from core.jobs.startup_recovery import run_startup_recovery
+from core.model_download import remove_stale_downloads
 from core.model_install import local_install_destination, remove_stale_staging
 from apps.api.host_check import HostCheckMiddleware
 from apps.api.routes.agent import router as agent_router
@@ -23,6 +24,7 @@ from apps.api.routes.generate import router as generate_router
 from apps.api.routes.health import router as health_router
 from apps.api.routes.jobs import router as jobs_router
 from apps.api.routes.metrics import router as metrics_router
+from apps.api.routes.model_download import router as model_download_router
 from apps.api.routes.model_install import router as model_install_router
 from apps.api.routes.models import router as models_router
 from apps.api.routes.projects import router as projects_router
@@ -80,6 +82,8 @@ def _remove_stale_model_import_staging(services: ApplicationServices) -> None:
         ]
         for stale in remove_stale_staging(destinations):
             logger.info("Removed an interrupted model import: %s", stale)
+        # A download is never resumed across restarts: its folder is only partial.
+        remove_stale_downloads(destinations)
     except Exception:  # cleanup must never stop the API from starting
         logger.exception("Could not clean up interrupted model imports")
 
@@ -322,6 +326,7 @@ def create_app(
     app.include_router(projects_router)
     app.include_router(models_router)
     app.include_router(model_install_router)
+    app.include_router(model_download_router)
     app.include_router(metrics_router)
     app.include_router(catalog_router)
     app.include_router(gallery_router)

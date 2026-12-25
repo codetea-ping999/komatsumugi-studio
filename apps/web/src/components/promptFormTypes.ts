@@ -1,3 +1,5 @@
+import type { ModelDownloadOffer } from "../lib/modelDownloads";
+
 export type MediaType = "image" | "audio" | "video" | "3d";
 
 export type ModelOption = {
@@ -15,6 +17,8 @@ export type ModelOption = {
   supportsLocalInstall: boolean;
   /** False when the model's pipeline (e.g. FLUX) cannot apply a negative prompt. */
   supportsNegativePrompt?: boolean;
+  /** Present when the Setup screen can download the model after the user accepts its licence. */
+  download?: ModelDownloadOffer | null;
 };
 
 export type LoraOption = {
