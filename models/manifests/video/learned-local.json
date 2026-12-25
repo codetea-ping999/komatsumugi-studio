@@ -32,5 +32,23 @@
     "experimental",
     "cogvideox-2b"
   ],
-  "enabled": true
+  "enabled": true,
+  "download": {
+    "source": "huggingface",
+    "repo_id": "zai-org/CogVideoX-2b",
+    "revision": "1137dacfc2c9c012bed6a0793f4ecf2ca8e7ba01",
+    "allow_patterns": [
+      "model_index.json",
+      "scheduler/*",
+      "tokenizer/*",
+      "text_encoder/*",
+      "transformer/*",
+      "vae/*"
+    ],
+    "approx_size_bytes": 13775527819,
+    "license_name": "Apache-2.0",
+    "license_url": "https://huggingface.co/zai-org/CogVideoX-2b/blob/main/LICENSE",
+    "commercial_use": true,
+    "requires_login": false
+  }
 }
