@@ -960,6 +960,7 @@ export function PromptForm({
               type="number"
               inputMode="numeric"
               min="2"
+              max="60"
               step="1"
               name="durationSeconds"
               value={formValues.durationSeconds}

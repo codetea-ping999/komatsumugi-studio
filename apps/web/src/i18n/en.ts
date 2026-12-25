@@ -934,4 +934,6 @@ export const en: Record<string, string> = {
   "ダウンロードを中止しました。途中のファイルは削除しました。": "Download stopped. The partial files were deleted.",
   "置き換えてダウンロード": "Replace and download",
   "まだ使えないモデルは、「ダウンロード…」で利用条件を確認して取得するか、手元にあるフォルダを「手元のモデルを配置…」で置けます。": "For a model that is not ready, use \"Download…\" to review its licence and fetch it, or \"Place a model from this computer…\" for a folder you already have.",
+  "長さかサイズが大きすぎて作れません。秒数を短くするか、サイズを小さくしてください。": "Too long or too large to make. Use fewer seconds or a smaller size.",
+  "ログラインの候補を増やしました。今のログラインはそのままです。使いたい案があれば「この案を採用」を押してください。": "Added logline candidates. Your current logline is unchanged; press \"Use this one\" on any you prefer.",
 };
