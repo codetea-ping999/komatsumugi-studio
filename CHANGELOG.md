@@ -4,36 +4,16 @@
 
 ## [Unreleased]
 
-### Fixed
-
-- macOS のデスクトップ版を Finder や Dock から開くと、Studio フォルダの場所が分からず API が自動で
-  起動しなかった問題を直しました。アプリ設定フォルダの `.env`
-  （`~/Library/Application Support/com.creativeaistudio.desktop/.env`）に
-  `CREATIVE_AI_STUDIO_ROOT="Studio フォルダのパス"` を書くと、起動時に API も立ち上がります。
-  Windows のセットアップもこの行を書くので、セットアップ前から開いていた画面からアプリを起動しても
-  API が立ち上がります。
-- Windows のセットアップが書いた `.env` の先頭に BOM が付くと、デスクトップ版が `API_PORT` を
-  読めなかった問題を直しました。
-- デスクトップ版の未接続時の案内が Windows で動かない `./scripts/run_api_dev.sh` だけを案内していたので、
-  Windows ではスタートメニューの「Creative AI Studio Backend」を案内するようにしました。
-- macOS のデスクトップ版を終了すると、自動で起動した API を 5 秒待ってから強制終了していたので、
-  先に正常終了（SIGTERM）を頼むようにしました。Windows と同じく、書き出し中のジョブが猶予の間に
-  終わるようになります。
-- デスクトップ版が自動で起動した API は、Studio フォルダの `.env` を読んでいなかったので、
-  `DB_PATH`・`OUTPUT_DIR`・`MODELS_ROOT` などが既定値に戻り、作品やモデルが見えなくなることが
-  ありました。`./scripts/run_api_dev.sh` やスタートメニューの「Creative AI Studio Backend」と同じく、
-  `.env` の設定で起動するようにしました。
-
-## [1.1.0] - 未公開（v1.1.0-rc.5）
+## [1.1.0] - 未公開（v1.1.0-rc.6）
 
 v1.1.0 は Studio の画面を用途ごとに分け直したリリースです。v1.0.0 から持ち越した残りの項目は
 [#458](https://github.com/codetea-ping999/Creative_AI_Studio/issues/458) で引き続き扱います。
 
-`v1.1.0-rc.1` から `v1.1.0-rc.4` までの候補版で実機確認した内容に、rc.5 で入る起動スクリプトの修正と
-API の Host 検査を加えたものです。テーマ、創作レベル、画像プリセット、FLUX.1-dev、3D、
+`v1.1.0-rc.1` から `v1.1.0-rc.5` までの候補版で確認した内容に、rc.6 で入るデスクトップ版の修正などを
+加えたものです。テーマ、創作レベル、画像プリセット、FLUX.1-dev、3D、
 CogVideoX の MPS 対応、3D ビューア、Desktop Shell のバックエンド自動起動と Windows インストーラー、
 使い心地・ライブラリの改善もこの節にまとめました。
-v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.5`（tag `v1.1.0-rc.5`）までの変更です。
+v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.6`（tag `v1.1.0-rc.6`）までの変更です。
 
 ### Added
 
@@ -175,6 +155,23 @@ v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.
 - macOS で `./scripts/start_studio.sh` が、Vite の設定の読み込みで止まり起動を終えられないことがあったため、
   macOS では Vite の `--configLoader runner` を使うようにしました。配布物の `run_studio.sh` は
   Vite を使わないので影響しません（#571）。
+- macOS のデスクトップ版を Finder や Dock から開くと、Studio フォルダの場所が分からず API が自動で
+  起動しなかった問題を直しました。アプリ設定フォルダの `.env`
+  （`~/Library/Application Support/com.creativeaistudio.desktop/.env`）に
+  `CREATIVE_AI_STUDIO_ROOT="Studio フォルダのパス"` を書くと、起動時に API も立ち上がります。
+  Windows のセットアップもこの行を書くので、セットアップ前から開いていた画面からアプリを起動しても
+  API が立ち上がります（#559）。
+- Windows のセットアップが書いた `.env` の先頭に BOM が付くと、デスクトップ版が `API_PORT` を
+  読めなかった問題を直しました（#559）。
+- デスクトップ版の未接続時の案内が Windows で動かない `./scripts/run_api_dev.sh` だけを案内していたので、
+  Windows ではスタートメニューの「Creative AI Studio Backend」を案内するようにしました（#559）。
+- macOS のデスクトップ版を終了すると、自動で起動した API を 5 秒待ってから強制終了していたので、
+  先に正常終了（SIGTERM）を頼むようにしました。Windows と同じく、書き出し中のジョブが猶予の間に
+  終わるようになります（#560）。
+- デスクトップ版が自動で起動した API は、Studio フォルダの `.env` を読んでいなかったので、
+  `DB_PATH`・`OUTPUT_DIR`・`MODELS_ROOT` などが既定値に戻り、作品やモデルが見えなくなることが
+  ありました。`./scripts/run_api_dev.sh` やスタートメニューの「Creative AI Studio Backend」と同じく、
+  `.env` の設定で起動するようにしました（#561）。
 
 ### 既知の制限
 
