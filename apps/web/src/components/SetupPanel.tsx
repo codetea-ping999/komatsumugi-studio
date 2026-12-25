@@ -1,4 +1,10 @@
 import type { MediaType, ModelOption } from "./PromptForm";
+import { ModelInstallCard, type ModelInstallCardDownload } from "./ModelInstallCard";
+import type {
+  LocalModelInstallOptions,
+  LocalModelInstallOutcome,
+  LocalModelInstallPhase,
+} from "./promptFormTypes";
 import { getInstallGuide, learnedVideoSetup } from "../lib/modelInstallGuide";
 import {
   formatPercent,
@@ -8,6 +14,8 @@ import {
 } from "../studio";
 import { mediaKindLabels, type MediaReadiness } from "../lib/mediaReadiness";
 import { useT } from "../i18n";
+import { useModelDownloads, type ModelDownloads } from "../hooks/useModelDownloads";
+import type { ModelDownloadClient } from "../lib/modelDownloads";
 
 type SetupPanelProps = {
   modelsByMedia: Record<MediaType, ModelOption[]>;
@@ -18,6 +26,16 @@ type SetupPanelProps = {
   onRetry: () => void;
   onUseVideoModel: () => void;
   isRetrying: boolean;
+  onInstallLocalModel?: (
+    media: MediaType,
+    modelId: string,
+    options?: LocalModelInstallOptions,
+    onPhase?: (phase: LocalModelInstallPhase) => void,
+  ) => Promise<LocalModelInstallOutcome>;
+  /** Licence-gated downloads; without it the cards only offer placing a folder. */
+  downloadClient?: ModelDownloadClient;
+  /** Reload one media type's models after a download placed new files. */
+  onModelsChanged?: (media: MediaType) => void;
 };
 
 const setupOrder: MediaType[] = ["video", "image", "audio", "3d"];
@@ -50,8 +68,31 @@ export function SetupPanel({
   onRetry,
   onUseVideoModel,
   isRetrying,
+  onInstallLocalModel,
+  downloadClient,
+  onModelsChanged,
 }: SetupPanelProps) {
   const t = useT();
+  const downloads = useModelDownloads(downloadClient, (job) => {
+    if (job.status === "done") {
+      onModelsChanged?.(job.mediaType);
+    }
+  });
+  const cardFor = (media: MediaType, model: ModelOption) => (
+    <ModelInstallCard
+      key={model.id}
+      model={model}
+      guide={getInstallGuide(media, model)}
+      onInstallLocalModel={
+        onInstallLocalModel
+          ? (modelId, options, onPhase) => onInstallLocalModel(media, modelId, options, onPhase)
+          : undefined
+      }
+      download={downloadClient ? cardDownload(downloads, media, model.id) : undefined}
+    />
+  );
+  // A model stays listed after its download finishes, so the result stays readable.
+  const needsCard = (model: ModelOption) => !model.isAvailable || model.id in downloads.jobsByModel;
   const learnedVideo = modelsByMedia.video.find((model) => model.id === learnedVideoSetup.id);
   const canUseLearnedVideo = Boolean(
     learnedVideo?.isAvailable && readinessByMedia.video === "ready" && apiReachable && !isRetrying,
@@ -76,13 +117,8 @@ export function SetupPanel({
                     : t("準備が必要")}
             </span>
           </div>
-          <dl className="setup-stats">
-            <div><dt>{t("取得サイズの目安")}</dt><dd>{t("約 {size} GiB", { size: learnedVideoSetup.sizeGiB })}</dd></div>
-            <div><dt>{t("既定の配置先")}</dt><dd><code>{learnedVideoSetup.directory}</code></dd></div>
-            <div><dt>{t("利用条件")}</dt><dd><a href={learnedVideoSetup.licenseUrl} target="_blank" rel="noreferrer">Apache-2.0</a></dd></div>
-          </dl>
-          {!canUseLearnedVideo ? (
-            <p className="section-footnote">{t("公式配布元で取得するか、手元にあるDiffusers形式の一式を配置してから「再確認」を押してください。この画面はダウンロードを自動で始めません。")}</p>
+          {needsCard(learnedVideo) ? (
+            <ul className="setup-missing">{cardFor("video", learnedVideo)}</ul>
           ) : null}
           <div className="preset-row">
             {canUseLearnedVideo ? (
@@ -90,19 +126,11 @@ export function SetupPanel({
                 {t("CogVideoX-2Bで作成画面へ")}
               </button>
             ) : (
-              <>
-                <a className="secondary-button" href={learnedVideoSetup.url} target="_blank" rel="noreferrer">
-                  {t("公式配布元を開く")}
-                </a>
-                <button type="button" className="secondary-button" onClick={onRetry} disabled={isRetrying}>
-                  {isRetrying ? t("確認中...") : t("動画モデルを再確認")}
-                </button>
-              </>
+              <button type="button" className="secondary-button" onClick={onRetry} disabled={isRetrying}>
+                {isRetrying ? t("確認中...") : t("動画モデルを再確認")}
+              </button>
             )}
           </div>
-          {!learnedVideo.isAvailable && learnedVideo.availabilityMessage ? (
-            <p className="setup-missing__files">{learnedVideo.availabilityMessage}</p>
-          ) : null}
         </section>
       ) : null}
       <section className="section-card" aria-labelledby="setup-models-heading">
@@ -110,6 +138,9 @@ export function SetupPanel({
           <div>
             <p className="eyebrow">{t("モデル")}</p>
             <h2 id="setup-models-heading">{t("この端末で使えるもの")}</h2>
+            <p>
+              {t("まだ使えないモデルは、「ダウンロード…」で利用条件を確認して取得するか、手元にあるフォルダを「手元のモデルを配置…」で置けます。")}
+            </p>
           </div>
           <button
             type="button"
@@ -125,7 +156,7 @@ export function SetupPanel({
             const readiness = readinessByMedia[media];
             const models = modelsByMedia[media];
             const available = models.filter((model) => model.isAvailable);
-            const missing = models.filter((model) => !model.isAvailable && model !== learnedVideo);
+            const missing = models.filter((model) => needsCard(model) && model !== learnedVideo);
             return (
               <li key={media} className="setup-row">
                 <div className="setup-row__head">
@@ -147,38 +178,9 @@ export function SetupPanel({
                   </span>
                 </div>
                 {missing.length > 0 ? (
-                  <details className="setup-row__details">
-                    <summary>
-                      {t("未配置のモデル {count} 件と配置先", { count: missing.length })}
-                    </summary>
-                    <ul className="setup-missing">
-                      {missing.map((model) => {
-                        const guide = getInstallGuide(media, model);
-                        return (
-                          <li key={model.id}>
-                            <div>
-                              <strong>{model.displayName}</strong>
-                              {guide ? <p>{t(guide.note)}</p> : null}
-                              <p className="setup-missing__files">
-                                {model.availabilityMessage ||
-                                  t("必要なモデルファイルが見つかりません。")}
-                              </p>
-                            </div>
-                            {guide ? (
-                              <a
-                                className="secondary-button"
-                                href={guide.url}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {t("取得先を開く")}
-                              </a>
-                            ) : null}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </details>
+                  <ul className="setup-missing">
+                    {missing.map((model) => cardFor(media, model))}
+                  </ul>
                 ) : null}
               </li>
             );
@@ -225,6 +227,28 @@ export function SetupPanel({
       </section>
     </>
   );
+}
+
+function cardDownload(
+  downloads: ModelDownloads,
+  media: MediaType,
+  modelId: string,
+): ModelInstallCardDownload {
+  const job = downloads.jobsByModel[modelId] ?? null;
+  const ownActive =
+    job !== null && (job.status === "preparing" || job.status === "downloading" || job.status === "placing");
+  return {
+    job,
+    startError: downloads.startError[modelId] ?? null,
+    otherBusy: downloads.busy && !ownActive,
+    start: (licenseName, replace) => {
+      void downloads.start(media, modelId, licenseName, replace);
+    },
+    cancel: (jobId) => {
+      void downloads.cancel(jobId);
+    },
+    dismiss: () => downloads.dismiss(modelId),
+  };
 }
 
 export default SetupPanel;

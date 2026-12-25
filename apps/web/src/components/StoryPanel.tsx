@@ -24,7 +24,9 @@ import {
   type StorySummary,
 } from "../lib/storyApi";
 import { useT } from "../i18n";
+import { StudioHttpError } from "../studioClient";
 import { jobStatusLabel } from "../lib/jobStatus";
+import { readPendingStage, storePendingStage, type PendingStoryStage } from "../lib/storySession";
 
 /** The scene role (and, for `visual`, how) a generation request is in flight for. */
 type BusyScene = {
@@ -56,7 +58,6 @@ export type StoryPanelProps = {
 };
 
 type LoadState = "loading" | "ready" | "error";
-type PendingStage = { task: string; jobId: string } | null;
 
 const formatLabels: Record<string, string> = {
   "short-video": "ショート動画",
@@ -387,14 +388,28 @@ export function StoryPanel({
   const detailRequest = useRef(0);
   const [isCreating, setIsCreating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [pending, setPending] = useState<PendingStage>(null);
+  const [pending, setPending] = useState<PendingStoryStage | null>(readPendingStage);
   const [busyScene, setBusyScene] = useState<BusyScene | null>(null);
   const [isAssembling, setIsAssembling] = useState(false);
   const [scriptSceneId, setScriptSceneId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   // Only the first load looks at this: later it is this panel that decides.
-  const initialStoryIdRef = useRef(initialStoryId);
+  // A stage that was still being written wins: its result has to be applied.
+  const initialStoryIdRef = useRef(pending?.storyId ?? initialStoryId);
+  const stageToResume = useRef(pending);
+  // Read after an await, when the person may have opened another story or left.
+  const selectedStoryIdRef = useRef("");
+  const isMounted = useRef(true);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    selectedStoryIdRef.current = selectedStoryId;
+  }, [selectedStoryId]);
 
   const refreshStories = useCallback(async () => {
     setListState("loading");
@@ -638,31 +653,71 @@ export function StoryPanel({
             ? { scene_count: 5 }
             : {},
       });
-      setPending({ task, jobId });
+      await finishStage({ storyId: story.id, task, jobId });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
+
+  /**
+   * Wait for a writing job and merge its result into the story.
+   *
+   * The merge happens here, not on the server, so the pending stage is stored:
+   * a reload or a visit to another screen picks it up again instead of losing
+   * the text.
+   */
+  async function finishStage(stage: PendingStoryStage) {
+    const { storyId, task, jobId } = stage;
+    setPending(stage);
+    storePendingStage(stage);
+    try {
       const status = await awaitJob(jobId);
+      // The panel that is mounted next resumes from the stored stage.
+      if (!isMounted.current) return;
       if (status !== "succeeded") {
+        storePendingStage(null);
         setError(
           t("{stage}の生成は「{status}」で終了しました。入力は保持されています。", { stage: t(stageResultLabels[task] ?? task), status: t(jobStatusLabel(status)) }),
         );
         return;
       }
-      const nextDetail = await applyStoryResult(story.id, jobId);
-      setDetail(nextDetail);
+      const before = await getStory(storyId);
+      const next = before.story.source_job_ids?.includes(jobId)
+        ? before
+        : await applyStoryResult(storyId, jobId);
+      storePendingStage(null);
+      if (selectedStoryIdRef.current === storyId) {
+        keepBriefEdits.current = true;
+        setDetail(next);
+      }
+      const targetScene = next.story.scenes.find((scene) => scene.id === scriptTargetId);
       setNotice(
-        sceneScopedStages.has(task)
-          ? t("{stage}を「{scene}」へ反映しました。", {
-              stage: t(stageResultLabels[task] ?? task),
-              scene: scriptTarget?.heading || scriptTargetId,
-            })
-          : t("{stage}をストーリーへ反映しました。", { stage: t(stageResultLabels[task] ?? task) }),
+        task === "logline" && before.story.logline.trim()
+          ? t("ログラインの候補を増やしました。今のログラインはそのままです。使いたい案があれば「この案を採用」を押してください。")
+          : sceneScopedStages.has(task) && targetScene
+            ? t("{stage}を「{scene}」へ反映しました。", {
+                stage: t(stageResultLabels[task] ?? task),
+                scene: targetScene.heading || targetScene.id,
+              })
+            : t("{stage}をストーリーへ反映しました。", { stage: t(stageResultLabels[task] ?? task) }),
       );
       await refreshStories();
     } catch (cause) {
+      // A story or job the API no longer has can never be finished.
+      if (cause instanceof StudioHttpError && cause.status < 500) storePendingStage(null);
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setPending(null);
+      if (isMounted.current) setPending(null);
     }
   }
+
+  useEffect(() => {
+    const stage = stageToResume.current;
+    stageToResume.current = null;
+    if (stage) void finishStage(stage);
+    // Only what was left over when the panel opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function saveStoryBrief(logline = editLogline) {
     if (!story) return;

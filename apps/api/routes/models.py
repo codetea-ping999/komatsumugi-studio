@@ -7,11 +7,28 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
 from bootstrap import ApplicationServices
+from core.model_download import offered_download
+from core.model_install import install_destination
+from core.model_readiness import supports_local_install
 from core.models import ModelManifest, evaluate_manifest_readiness
 from core.models.image_pipelines import resolve_image_pipeline_family
 from core.schemas.generation import MediaType
 
 router = APIRouter(prefix="/models", tags=["models"])
+
+
+class ModelDownloadInfo(BaseModel):
+    """What the Setup screen shows before the user agrees to download a model."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repo_id: str
+    page_url: str
+    approx_size_bytes: int
+    license_name: str
+    license_url: str
+    commercial_use: bool
+    requires_login: bool
 
 
 class ModelSummary(BaseModel):
@@ -31,7 +48,27 @@ class ModelSummary(BaseModel):
     is_available: bool = False
     runtime_status: str = Field(min_length=1)
     availability_message: str = ""
+    install_path: str | None = Field(
+        default=None,
+        description=(
+            "Directory the model files belong in, when the model is served from local files."
+        ),
+    )
+    supports_local_install: bool = Field(
+        default=False,
+        description=(
+            "True when a downloaded folder can be checked and placed with "
+            "POST /models/{model_id}/install."
+        ),
+    )
     supports_negative_prompt: bool = True
+    download: ModelDownloadInfo | None = Field(
+        default=None,
+        description=(
+            "Present when POST /models/{model_id}/download can fetch the files after the "
+            "user accepts the licence."
+        ),
+    )
 
 
 class ModelsResponse(BaseModel):
@@ -44,6 +81,11 @@ class ModelsResponse(BaseModel):
 
 def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
     readiness = evaluate_manifest_readiness(manifest)
+    destination = install_destination(
+        manifest.runtime,
+        manifest.local_path,
+        manifest.default_params,
+    )
     return ModelSummary(
         id=manifest.public_model_id,
         internal_id=manifest.id,
@@ -57,11 +99,31 @@ def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
         is_available=readiness.is_ready,
         runtime_status=readiness.status,
         availability_message=readiness.message,
+        install_path=str(destination) if destination is not None else None,
+        supports_local_install=(
+            destination is not None and supports_local_install(manifest.runtime)
+        ),
         supports_negative_prompt=(
             resolve_image_pipeline_family(manifest.pipeline_class).supports_negative_prompt
             if manifest.media_type == "image"
             else True
         ),
+        download=_download_info(manifest),
+    )
+
+
+def _download_info(manifest: ModelManifest) -> ModelDownloadInfo | None:
+    spec = offered_download(manifest)
+    if spec is None:
+        return None
+    return ModelDownloadInfo(
+        repo_id=spec.repo_id,
+        page_url=spec.page_url,
+        approx_size_bytes=spec.approx_size_bytes,
+        license_name=spec.license_name,
+        license_url=spec.license_url,
+        commercial_use=spec.commercial_use,
+        requires_login=spec.requires_login,
     )
 
 

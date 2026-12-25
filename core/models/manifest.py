@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+import fnmatch
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from core.models.image_pipelines import IMAGE_PIPELINE_FAMILIES
 from core.reference_capabilities import ReferenceCapability
@@ -74,6 +75,73 @@ def reject_literal_credential_fields(
     _walk(default_params, "default_params")
 
 
+#: Weight formats a download never fetches: they can run code when loaded.
+#: ``safetensors`` and plain config/tokenizer files are the only payloads.
+DOWNLOAD_BLOCKED_PATTERNS: tuple[str, ...] = (
+    "*.bin",
+    "*.pt",
+    "*.pth",
+    "*.ckpt",
+    "*.pkl",
+    "*.pickle",
+    "*.joblib",
+    "*.h5",
+    "*.msgpack",
+    "*.onnx",
+    "*.onnx_data",
+    "*.gguf",
+)
+
+
+class ModelDownloadSpec(BaseModel):
+    """Where the Setup screen may fetch a model from after the user accepts its licence.
+
+    Only a pinned commit of a Hugging Face repository is allowed, so a manifest
+    always names exactly the files the user agreed to download.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["huggingface"] = "huggingface"
+    repo_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$")
+    revision: str = Field(
+        pattern=r"^[0-9a-f]{40}$",
+        description="Full commit hash. Branch names are refused so the files cannot change.",
+    )
+    allow_patterns: list[str] = Field(
+        min_length=1,
+        description="Repository paths to fetch (fnmatch globs). Everything else is skipped.",
+    )
+    approx_size_bytes: int = Field(gt=0, description="Size of the selected files.")
+    license_name: str = Field(min_length=1)
+    license_url: str = Field(pattern=r"^https://")
+    commercial_use: bool = Field(description="False when the licence forbids commercial use.")
+    requires_login: bool = Field(
+        default=False,
+        description=(
+            "True for gated repositories: the user must accept the licence on Hugging Face "
+            "and sign in (`hf auth login`) before the download can start."
+        ),
+    )
+
+    @field_validator("allow_patterns")
+    @classmethod
+    def _safe_patterns(cls, patterns: list[str]) -> list[str]:
+        for pattern in patterns:
+            if not pattern or pattern.startswith("/") or ".." in pattern.split("/"):
+                raise ValueError(f"download pattern must be a relative path: {pattern!r}")
+            if any(fnmatch.fnmatch(pattern, blocked) for blocked in DOWNLOAD_BLOCKED_PATTERNS):
+                raise ValueError(
+                    f"download pattern {pattern!r} selects a format that can run code when "
+                    "loaded; only safetensors and config files may be downloaded."
+                )
+        return patterns
+
+    @property
+    def page_url(self) -> str:
+        return f"https://huggingface.co/{self.repo_id}"
+
+
 class ModelManifest(BaseModel):
     """Declarative metadata for a loadable model."""
 
@@ -105,6 +173,13 @@ class ModelManifest(BaseModel):
         description=(
             "Diffusers pipeline class for an image manifest (e.g. FluxPipeline). "
             "Absent means StableDiffusionXLPipeline -- never inferred from the id."
+        ),
+    )
+    download: ModelDownloadSpec | None = Field(
+        default=None,
+        description=(
+            "Pinned source the Setup screen can download from after the user accepts "
+            "the licence. Absent means the files must be placed by hand."
         ),
     )
     reference_capability: ReferenceCapability | None = Field(

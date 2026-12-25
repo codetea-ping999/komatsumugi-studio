@@ -15,6 +15,8 @@ const storyboardModel: ModelOption = {
   isDefault: true,
   runtimeStatus: "ready",
   availabilityMessage: "Ready",
+  installPath: "",
+  supportsLocalInstall: false,
 };
 
 const sdxlModel: ModelOption = {
@@ -26,6 +28,8 @@ const sdxlModel: ModelOption = {
   isDefault: true,
   runtimeStatus: "ready",
   availabilityMessage: "Ready",
+  installPath: "",
+  supportsLocalInstall: false,
 };
 
 const animeModel: ModelOption = {
@@ -694,6 +698,17 @@ describe("studio helpers", () => {
     expect(createOutputUrl("/repo/outputs/issue26/audio/sample.wav")).toBe(
       "http://127.0.0.1:8000/outputs/audio/sample.wav",
     );
+  });
+
+  it.each([
+    ["/Volumes/Work/MyStudio/models3d/a.glb", "models3d/a.glb"],
+    ["D:\\MyStudio\\text\\a.json", "text/a.json"],
+    ["/Users/me/images/studio/models3d/a.glb", "models3d/a.glb"],
+    ["/Users/me/exports/studio/images/a.png", "images/a.png"],
+    ["/Users/me/MyStudio/exports/images/a.png", "exports/images/a.png"],
+    ["/Users/me/MyStudio/exports/3d/a.glb", "exports/3d/a.glb"],
+  ])("finds the served part of %s whatever the output folder is called", (path, served) => {
+    expect(createOutputUrl(path)).toBe(`http://127.0.0.1:8000/outputs/${served}`);
   });
 
   it("builds generate and reuse payloads with project binding", () => {
