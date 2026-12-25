@@ -1,5 +1,5 @@
 import type { MediaType, ModelOption } from "./PromptForm";
-import { ModelInstallCard, type ModelInstallCardDownload } from "./ModelInstallCard";
+import { ModelInstallCard } from "./ModelInstallCard";
 import type {
   LocalModelInstallOptions,
   LocalModelInstallOutcome,
@@ -19,7 +19,8 @@ import {
   placeholderNote,
 } from "../lib/placeholderModels";
 import { useT } from "../i18n";
-import { useModelDownloads, type ModelDownloads } from "../hooks/useModelDownloads";
+import { useModelDownloads } from "../hooks/useModelDownloads";
+import { cardDownload, easiestFirst } from "../lib/modelCards";
 import type { ModelDownloadClient } from "../lib/modelDownloads";
 
 type SetupPanelProps = {
@@ -41,6 +42,8 @@ type SetupPanelProps = {
   downloadClient?: ModelDownloadClient;
   /** Reload one media type's models after a download placed new files. */
   onModelsChanged?: (media: MediaType) => void;
+  /** Open the create screen with a model that has just become usable. */
+  onUseModel?: (media: MediaType, model: ModelOption) => void;
 };
 
 const setupOrder: MediaType[] = ["video", "image", "audio", "3d"];
@@ -76,6 +79,7 @@ export function SetupPanel({
   onInstallLocalModel,
   downloadClient,
   onModelsChanged,
+  onUseModel,
 }: SetupPanelProps) {
   const t = useT();
   const downloads = useModelDownloads(downloadClient, (job) => {
@@ -93,6 +97,7 @@ export function SetupPanel({
           ? (modelId, options, onPhase) => onInstallLocalModel(media, modelId, options, onPhase)
           : undefined
       }
+      onUse={onUseModel && model.isAvailable ? () => onUseModel(media, model) : undefined}
       download={downloadClient ? cardDownload(downloads, media, model.id) : undefined}
     />
   );
@@ -162,7 +167,9 @@ export function SetupPanel({
             const models = modelsByMedia[media];
             const available = models.filter((model) => model.isAvailable);
             const placeholderOnly = readiness === "ready" && hasOnlyPlaceholderModels(models);
-            const missing = models.filter((model) => needsCard(model) && model !== learnedVideo);
+            const missing = easiestFirst(
+              models.filter((model) => needsCard(model) && model !== learnedVideo),
+            );
             return (
               <li key={media} className="setup-row">
                 <div className="setup-row__head">
@@ -247,28 +254,6 @@ export function SetupPanel({
       </section>
     </>
   );
-}
-
-function cardDownload(
-  downloads: ModelDownloads,
-  media: MediaType,
-  modelId: string,
-): ModelInstallCardDownload {
-  const job = downloads.jobsByModel[modelId] ?? null;
-  const ownActive =
-    job !== null && (job.status === "preparing" || job.status === "downloading" || job.status === "placing");
-  return {
-    job,
-    startError: downloads.startError[modelId] ?? null,
-    otherBusy: downloads.busy && !ownActive,
-    start: (licenseName, replace) => {
-      void downloads.start(media, modelId, licenseName, replace);
-    },
-    cancel: (jobId) => {
-      void downloads.cancel(jobId);
-    },
-    dismiss: () => downloads.dismiss(modelId),
-  };
 }
 
 export default SetupPanel;

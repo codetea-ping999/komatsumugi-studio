@@ -1,4 +1,5 @@
 import { placeholderNote } from "../lib/placeholderModels";
+import { hasJapanese } from "../lib/promptLanguage";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyStoryResult,
@@ -44,6 +45,8 @@ export type StoryPanelProps = {
   projectId?: string;
   /** Poll a job until it is terminal; returns the final status. */
   awaitJob: (jobId: string) => Promise<string>;
+  /** Why a failed job failed, already in the reader's language; "" if unknown. */
+  jobFailureReason?: (jobId: string) => Promise<string>;
   /** A scene clip or the exported MP4 was saved, so the library list is stale. */
   onAssetSaved?: () => void;
   /** Story to reopen when the panel is shown again. */
@@ -168,6 +171,11 @@ function StoryScenes({
 
   return (
     <div className="story-scene-table__scroll">
+      {scenes.some((scene) => hasJapanese(scene.image_prompt)) ? (
+        <p className="model-availability-note">
+          {t("画像と音楽のモデルは英語の指示で学習しています。日本語のままでは、場面の内容が絵や曲に出ないことがあります。「画像を入力欄へ」を押すと、英語に書き直してから作れます。")}
+        </p>
+      ) : null}
       <table className="story-scene-table">
         <caption>
           {t("{count} シーン / {seconds} 秒", { count: scenes.length, seconds: totalDuration.toFixed(1) })}
@@ -359,6 +367,7 @@ export function StoryPanel({
   modelId,
   projectId,
   awaitJob,
+  jobFailureReason,
   onAssetSaved,
   onGenerateSceneImage,
   onGenerateSceneNarration,
@@ -604,7 +613,11 @@ export function StoryPanel({
           : t("{label}の生成が「{status}」で終了しました。", { label, status: t(jobStatusLabel(status)) }),
       );
       if (status !== "succeeded") {
-        setError(t("{label}の生成に失敗しました（{status}）。", { label, status: t(jobStatusLabel(status)) }));
+        const reason = (await jobFailureReason?.(jobId)) ?? "";
+        setError(
+          t("{label}の生成に失敗しました（{status}）。", { label, status: t(jobStatusLabel(status)) }) +
+            reason,
+        );
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -630,7 +643,8 @@ export function StoryPanel({
           : t("書き出しが「{status}」で終了しました。", { status: t(jobStatusLabel(status)) }),
       );
       if (status !== "succeeded") {
-        setError(t("書き出しに失敗しました（{status}）。", { status: t(jobStatusLabel(status)) }));
+        const reason = (await jobFailureReason?.(jobId)) ?? "";
+        setError(t("書き出しに失敗しました（{status}）。", { status: t(jobStatusLabel(status)) }) + reason);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -680,8 +694,10 @@ export function StoryPanel({
       if (!isMounted.current) return;
       if (status !== "succeeded") {
         storePendingStage(null);
+        const reason = (await jobFailureReason?.(jobId)) ?? "";
         setError(
-          t("{stage}の生成は「{status}」で終了しました。入力は保持されています。", { stage: t(stageResultLabels[task] ?? task), status: t(jobStatusLabel(status)) }),
+          t("{stage}の生成は「{status}」で終了しました。入力は保持されています。", { stage: t(stageResultLabels[task] ?? task), status: t(jobStatusLabel(status)) }) +
+            reason,
         );
         return;
       }

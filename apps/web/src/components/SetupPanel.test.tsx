@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SetupPanel } from "./SetupPanel";
 import type { ModelOption } from "./promptFormTypes";
+import { easiestFirst } from "../lib/modelCards";
 import type { ModelDownloadClient, ModelDownloadJob } from "../lib/modelDownloads";
 
 const missingSsd: ModelOption = {
@@ -254,6 +255,7 @@ const ssdOffer = {
   licenseUrl: "https://www.apache.org/licenses/LICENSE-2.0",
   commercialUse: true,
   requiresLogin: false,
+  loginCommand: null,
 };
 
 function job(overrides: Partial<ModelDownloadJob> = {}): ModelDownloadJob {
@@ -376,13 +378,13 @@ describe("SetupPanel licence-gated download", () => {
       ...missingSsd,
       id: "flux-1-dev",
       displayName: "FLUX.1 dev",
-      download: { ...ssdOffer, licenseName: "FLUX.1 [dev] Non-Commercial License", commercialUse: false, requiresLogin: true },
+      download: { ...ssdOffer, licenseName: "FLUX.1 [dev] Non-Commercial License", commercialUse: false, requiresLogin: true, loginCommand: "/studio/venv/bin/hf auth login" },
     });
 
     expect(screen.getByText(/商用利用不可/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "ダウンロード…" }));
     expect(screen.getByText(/商用利用を認めていません/)).toBeTruthy();
-    expect(screen.getByText(/hf auth login/)).toBeTruthy();
+    expect(screen.getByText("/studio/venv/bin/hf auth login")).toBeTruthy();
   });
 
   it("offers to replace existing files when the install location is not empty", async () => {
@@ -405,6 +407,34 @@ describe("SetupPanel licence-gated download", () => {
     await user.click(await screen.findByRole("button", { name: "置き換えてダウンロード" }));
 
     expect(client.start).toHaveBeenLastCalledWith("image", "ssd-1b", "Apache-2.0", true);
+  });
+
+  it("explains a failed download in plain words and keeps the original message", async () => {
+    const raw = "Hugging Face could not be reached: timed out";
+    renderDownloadPanel(
+      fakeClient({
+        active: vi.fn().mockResolvedValue(job({ status: "failed", message: raw, errorCode: "download_failed" })),
+      }),
+    );
+
+    expect(await screen.findByText(/配布元（Hugging Face）に接続できませんでした/)).toBeTruthy();
+    expect(screen.getByText(raw)).toBeTruthy();
+  });
+
+  it("lists models the app can fetch before the ones it cannot, lightest first", () => {
+    const model = (id: string, size: number | null, requiresLogin = false): ModelOption => ({
+      ...missingSsd,
+      id,
+      download: size === null ? null : { ...ssdOffer, approxSizeBytes: size, requiresLogin },
+    });
+    const order = easiestFirst([
+      model("anime", null),
+      model("flux", 1, true),
+      model("sdxl", 7),
+      model("ssd", 4),
+    ]).map((entry) => entry.id);
+
+    expect(order).toEqual(["ssd", "sdxl", "flux", "anime"]);
   });
 
   it("keeps a model without a download source on the source link", () => {

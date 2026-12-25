@@ -44,7 +44,6 @@ _FIELD_PHRASES: dict[str, str] = {
     "image_negative": "blurry, low quality, distorted anatomy, watermark",
     "bgm_mood": "{mood}",
     "camera": "ken_burns_in",
-    "text": "{subject}が{mood}に導かれて動き出す物語。",
     "hook": "{subject}の選択が結末を変える",
     "tone": "{mood}",
     "act": "第{index}幕",
@@ -64,6 +63,24 @@ _FIELD_PHRASES: dict[str, str] = {
     "prompt_fragment": "{subject}, {mood}, consistent character design",
     "negative_fragment": "inconsistent features, extra limbs",
 }
+
+# One phrase per logline candidate or script line, so a list never repeats a
+# sentence. As many as the logline task may ask for; the subject is usually a
+# whole sentence, so each phrase starts after a full stop.
+_TEXT_PHRASES: tuple[str, ...] = (
+    "{subject}。{mood}の中で、物語が動き出す。",
+    "{subject}。だが、その願いには代償があった。",
+    "{subject}。残された時間は、あとわずか。",
+    "{subject}。そこで出会った相手が、すべてを変える。",
+    "{subject}。信じていたものが、ひとつずつ崩れていく。",
+    "{subject}。隠してきた秘密が、行く手を阻む。",
+    "{subject}。引き返せる道は、もう残っていない。",
+    "{subject}。守りたいものは、ひとつだけだった。",
+    "{subject}。その選択を、誰も知らない。",
+    "{subject}。失敗すれば、二度と戻れない。",
+    "{subject}。答えは、いちばん近くにあった。",
+    "{subject}。最後に残るのは、{mood}だけだった。",
+)
 
 _DEFAULT_SUBJECT = "主人公"
 _DEFAULT_MOOD = "静かな緊張"
@@ -196,7 +213,8 @@ def _subject(context: dict[str, str]) -> str:
     for key in ("subject", "premise", "logline", "brief", "title", "scene"):
         value = context.get(key, "").strip()
         if value:
-            return _clip_at_boundary(value, _SUBJECT_MAX_CHARS)
+            # The phrases supply their own full stop.
+            return _clip_at_boundary(value, _SUBJECT_MAX_CHARS).rstrip("。") or _DEFAULT_SUBJECT
     return _DEFAULT_SUBJECT
 
 
@@ -413,6 +431,8 @@ def _string_value(
         return _SCENE_ARC_NARRATION[role].format(
             subject=subject, mood=mood, anchor=_subject_anchor(subject)
         )
+    if field_name == "text":
+        template = _TEXT_PHRASES[(index - 1) % len(_TEXT_PHRASES)]
     if template is not None:
         return template.format(subject=subject, mood=mood, index=index)
 
