@@ -819,6 +819,9 @@ output も削除し、部分成功の asset は作成しません。
 }
 ```
 
+`tags` に `song` があるモデル（ACE-Step / ACE Music V1 Flash）は、`params.lyrics`（3,000 文字まで）と
+2〜180 秒の `duration_seconds` を受け付けます。歌詞を省くと歌のない曲になります。
+
 `music` / `speech` とも `params.postprocess`（既定 `true`）で正規化・トリム・フェードの
 共有 chain（`core/audio/postprocess.py`）を制御できます。`false` を指定すると chain は
 実行されず、job 結果 metadata の `audio_postprocess` は `enabled: false` / `chain: []`

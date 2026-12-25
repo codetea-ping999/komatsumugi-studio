@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import math
+import re
 from pathlib import Path
 from typing import Any, Callable
 from uuid import uuid4
@@ -23,6 +24,8 @@ from core.quality import (
 from core.schemas import GenerationRequest, GenerationResult
 from generators.base import BaseGenerator
 
+from .ace_music_flash import MAX_TEXT_CHARACTERS as _FLASH_MAX_TEXT_CHARACTERS
+from .ace_music_flash import run_ace_music_flash
 from .acestep import run_acestep_bridge
 from .providers import (
     AudioProviderCapability,
@@ -40,7 +43,10 @@ _AUDIO_PARAM_RANGES = {
     "inference_steps": (1.0, 200.0),
 }
 _SHORT_DURATION_RANGE = (2.0, 30.0)
+_SONG_DURATION_RANGE = (2.0, 180.0)
 _LONG_DURATION_RANGE = (31.0, 120.0)
+_MAX_LYRICS_CHARACTERS = 3_000
+_KANA = re.compile("[\u3041-\u30ff]")
 _LONG_STRIDE_RANGE = (5.0, 29.0)
 _DEFAULT_LONG_STRIDE_SECONDS = 18.0
 _CANCELLATION_POLL_SECONDS = 0.1
@@ -115,9 +121,12 @@ class AudioGenerator(BaseGenerator):
         is_long_form = "long-form" in manifest.tags
         if manifest.provider == "cloud":
             self._validate_cloud_capabilities(manifest, request, is_long_form=is_long_form)
-        duration_minimum, duration_maximum = (
-            _LONG_DURATION_RANGE if is_long_form else _SHORT_DURATION_RANGE
-        )
+        if is_long_form:
+            duration_minimum, duration_maximum = _LONG_DURATION_RANGE
+        elif "song" in manifest.tags:
+            duration_minimum, duration_maximum = _SONG_DURATION_RANGE
+        else:
+            duration_minimum, duration_maximum = _SHORT_DURATION_RANGE
         duration_value = request.params.get(
             "duration_seconds",
             manifest.default_params.get("duration_seconds"),
@@ -150,6 +159,17 @@ class AudioGenerator(BaseGenerator):
             if value is None:
                 continue
             self._validate_numeric_range(name, value, minimum, maximum)
+
+        lyrics = request.params.get("lyrics")
+        if lyrics:
+            if not isinstance(lyrics, str):
+                raise ValueError("Audio parameter 'lyrics' must be text.")
+            if "song" not in manifest.tags:
+                raise ValueError(f"Model {manifest.public_model_id!r} does not support lyrics.")
+            if len(lyrics) > _MAX_LYRICS_CHARACTERS:
+                raise ValueError(
+                    f"Audio parameter 'lyrics' must be at most {_MAX_LYRICS_CHARACTERS} characters."
+                )
 
         if "postprocess" in request.params:
             _coerce_postprocess_flag(request.params["postprocess"])
@@ -258,8 +278,8 @@ class AudioGenerator(BaseGenerator):
                 progress_callback=progress_callback,
                 cancel_requested=cancel_requested,
             )
-        if manifest.runtime == "acestep-external":
-            return self._generate_acestep(
+        if manifest.runtime in ("acestep-external", "ace-music-flash"):
+            return self._generate_external_song(
                 request,
                 manifest=manifest,
                 requested_model_id=requested_model_id,
@@ -556,7 +576,7 @@ class AudioGenerator(BaseGenerator):
             error_message=None,
         )
 
-    def _generate_acestep(
+    def _generate_external_song(
         self,
         request: GenerationRequest,
         *,
@@ -565,8 +585,9 @@ class AudioGenerator(BaseGenerator):
         torch: Any,
         cancel_requested: CancelRequested | None,
     ) -> GenerationResult:
-        """Generate through ACE-Step's own interpreter (see ``acestep.py``)."""
+        """Generate in the model's own interpreter (see ``external_process.py``)."""
 
+        is_flash = manifest.runtime == "ace-music-flash"
         effective_params = {**manifest.default_params, **request.params}
         lineage_metadata = _extract_lineage_metadata(effective_params)
         if lineage_metadata.get("reuse_action") == "melody":
@@ -577,14 +598,13 @@ class AudioGenerator(BaseGenerator):
         def text_param(name: str) -> str | None:
             return str(effective_params.get(name) or "").strip() or None
 
-        # Only what ACE-Step understands is read and recorded. MusicGen's
+        # Only what the model understands is read and recorded. MusicGen's
         # sampling knobs (temperature, top_k, top_p) have no equivalent here.
         bpm_value = effective_params.get("bpm")
         structure = text_param("structure")
         params: dict[str, Any] = {
             "duration_seconds": max(1, int(effective_params["duration_seconds"])),
-            "guidance_scale": float(effective_params.get("guidance_scale", 7.0)),
-            "inference_steps": int(effective_params.get("inference_steps", 8)),
+            "lyrics": text_param("lyrics"),
             "bpm": int(bpm_value) if bpm_value is not None else None,
             "mood": (text_param("mood") or "").lower() or None,
             "genre": (text_param("genre") or "").lower() or None,
@@ -592,14 +612,40 @@ class AudioGenerator(BaseGenerator):
             "structure": structure.lower() if structure else None,
             "postprocess": _coerce_postprocess_flag(effective_params.get("postprocess", True)),
         }
+        if not is_flash:
+            params["guidance_scale"] = float(effective_params.get("guidance_scale", 7.0))
+            params["inference_steps"] = int(effective_params.get("inference_steps", 8))
         conditioning_prompt = self._build_conditioning_prompt(
             request.prompt,
             mood=params["mood"],
             genre=params["genre"],
             instruments=params["instruments"],
             structure=params["structure"],
-            bpm=None,  # ACE-Step takes the tempo as its own argument.
+            # ACE-Step takes the tempo as its own argument; Flash reads the text.
+            bpm=params["bpm"] if is_flash else None,
         )
+        lyrics = params["lyrics"]
+        payload: dict[str, Any] = {
+            "seed": request.seed,
+            "lyrics": lyrics,
+            "duration_seconds": params["duration_seconds"],
+        }
+        if is_flash:
+            if lyrics is None and "instrumental" not in conditioning_prompt.lower():
+                conditioning_prompt = f"{conditioning_prompt}, instrumental"
+            if len(conditioning_prompt) + len(lyrics or "") > _FLASH_MAX_TEXT_CHARACTERS:
+                raise ValueError(
+                    "The prompt and lyrics together must be at most "
+                    f"{_FLASH_MAX_TEXT_CHARACTERS} characters."
+                )
+        else:
+            payload.update(
+                guidance_scale=params["guidance_scale"],
+                inference_steps=params["inference_steps"],
+                bpm=params["bpm"],
+                vocal_language="ja" if lyrics and _KANA.search(lyrics) else "unknown",
+            )
+        payload["prompt"] = conditioning_prompt
 
         # As in the other paths, a cancellation or a failed cancellation probe
         # is raised only after the lease has exited: stopping the child process
@@ -616,20 +662,8 @@ class AudioGenerator(BaseGenerator):
         with self._acquire_runtime(requested_model_id, cancel_requested) as handle:
             runtime_obj = handle.runtime
             if not should_stop():
-                clip = run_acestep_bridge(
-                    runtime_obj,
-                    {
-                        "prompt": conditioning_prompt,
-                        "seed": request.seed,
-                        **{
-                            key: params[key]
-                            for key in (
-                                "duration_seconds", "guidance_scale", "inference_steps", "bpm"
-                            )
-                        },
-                    },
-                    should_stop=should_stop,
-                )
+                run_song = run_ace_music_flash if is_flash else run_acestep_bridge
+                clip = run_song(runtime_obj, payload, should_stop=should_stop)
         if probe_error is not None:
             raise probe_error
         if cancelled or clip is None:

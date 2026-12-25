@@ -12,6 +12,8 @@ from typing import Any
 
 from core.model_readiness import (
     WEIGHT_PATTERNS,
+    ace_music_flash_paths,
+    ace_music_flash_readiness,
     acestep_interpreter,
     acestep_readiness,
     audiocraft_model_readiness,
@@ -554,6 +556,33 @@ class AceStepExternalLoader(BaseModelLoader):
         }
 
 
+class AceMusicFlashLoader(BaseModelLoader):
+    """Describe a local ACE Music V1 Flash install that runs in its own interpreter."""
+
+    def load(self, manifest: ModelManifest) -> dict[str, Any]:
+        if not manifest.local_path:
+            raise ValueError(f"Manifest {manifest.id!r} is missing local_path.")
+        root = (_REPO_ROOT / manifest.local_path).resolve()
+        readiness = ace_music_flash_readiness(root)
+        if not readiness.is_ready:
+            raise FileNotFoundError(readiness.message)
+
+        paths = ace_music_flash_paths(root)
+        return {
+            "stub": False,
+            "loader": self.__class__.__name__,
+            "manifest_id": manifest.id,
+            "runtime": manifest.runtime,
+            "provider": manifest.provider,
+            "local_path": str(root),
+            "device": "external",
+            "runtime_adapter": "ace_music_flash",
+            "project_root": str(paths.source_root),
+            "models_root": str(paths.models_root),
+            "python_executable": str(paths.python_executable),
+        }
+
+
 class ProceduralVideoLoader(BaseModelLoader):
     """Expose a lightweight local runtime for storyboard-style video output."""
 
@@ -1072,6 +1101,7 @@ def create_default_loader_registry() -> LoaderRegistry:
     )
     registry.register("audiocraft_musicgen_loader", AudioCraftMusicgenLoader())
     registry.register("acestep_external_loader", AceStepExternalLoader())
+    registry.register("ace_music_flash_loader", AceMusicFlashLoader())
     registry.register("procedural_video_loader", ProceduralVideoLoader())
     registry.register("learned_video_loader", LearnedVideoLoader())
     registry.register("procedural_mesh_loader", ProceduralMeshLoader())
@@ -1085,6 +1115,7 @@ def create_default_loader_registry() -> LoaderRegistry:
 
 
 __all__ = [
+    "AceMusicFlashLoader",
     "AceStepExternalLoader",
     "AudioCraftMusicgenLoader",
     "BaseModelLoader",

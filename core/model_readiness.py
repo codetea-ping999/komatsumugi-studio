@@ -64,6 +64,15 @@ _ACESTEP_COMPONENTS: tuple[str, ...] = (
     "Qwen3-Embedding-0.6B",
     "acestep-5Hz-lm-1.7B",
 )
+#: What ``acemusic.generate`` loads on the plain Transformers backend.
+_ACE_MUSIC_FLASH_FILES: tuple[str, ...] = (
+    "lm/model.safetensors",
+    "lm/loop/weights.safetensors",
+    "lm/tokenizer.json",
+    "dit/weights.safetensors",
+    "dit/tokenizer/tokenizer.json",
+    "decoder/weights.safetensors",
+)
 _AUDIOCRAFT_T5_FILES: tuple[str, ...] = (
     "config.json",
     "model.safetensors",
@@ -232,6 +241,8 @@ def evaluate_readiness(
         return audiocraft_model_readiness(model_root)
     if runtime == "acestep-external":
         return acestep_readiness(model_root)
+    if runtime == "ace-music-flash":
+        return ace_music_flash_readiness(model_root)
     if runtime == "learned":
         return _learned_runtime_readiness(model_root, params, repo_root=repo_root)
     if runtime == "llama_cpp":
@@ -603,6 +614,69 @@ def acestep_readiness(project_root: Path) -> ModelReadiness:
             "pythonpath_entries in local-runtime.json.",
         )
     return ModelReadiness(STATUS_READY, "ACE-Step runtime files are ready.")
+
+
+@dataclass(frozen=True)
+class AceMusicFlashPaths:
+    """Where one ACE Music V1 Flash installation keeps its three parts."""
+
+    python_executable: Path
+    source_root: Path
+    models_root: Path
+
+
+def ace_music_flash_paths(root: Path) -> AceMusicFlashPaths:
+    """Read ``local-runtime.json``; anything it leaves out is looked for in ``root``."""
+
+    config: dict[str, Any] = {}
+    config_path = root / "local-runtime.json"
+    if config_path.is_file():
+        loaded = json.loads(config_path.read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            raise ValueError("local-runtime.json must contain a JSON object.")
+        config = loaded
+
+    def configured(key: str, default: Path) -> Path:
+        value = str(config.get(key) or "").strip()
+        return root / value if value else default
+
+    relative = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
+    return AceMusicFlashPaths(
+        python_executable=configured("python_executable", root / ".venv" / relative),
+        source_root=configured("source_root", root),
+        models_root=configured("models_root", root / "models"),
+    )
+
+
+def ace_music_flash_readiness(root: Path) -> ModelReadiness:
+    """Check ACE Music V1 Flash's code, weights and separate interpreter."""
+
+    try:
+        paths = ace_music_flash_paths(root)
+    except (OSError, ValueError) as exc:
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            f"ACE Music V1 Flash local-runtime.json is invalid: {exc}",
+        )
+    if (
+        not paths.python_executable.is_file()
+        or not (paths.source_root / "acemusic" / "generate.py").is_file()
+    ):
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            "ACE Music V1 Flash's program was not found. Update python_executable and "
+            "source_root in local-runtime.json.",
+        )
+    missing = tuple(
+        name for name in _ACE_MUSIC_FLASH_FILES if not (paths.models_root / name).is_file()
+    )
+    if missing:
+        return ModelReadiness(
+            STATUS_MISSING_FILES,
+            "ACE Music V1 Flash model files are missing: " + ", ".join(missing),
+            missing,
+        )
+    return ModelReadiness(STATUS_READY, "ACE Music V1 Flash runtime files are ready.")
 
 
 def _learned_runtime_readiness(

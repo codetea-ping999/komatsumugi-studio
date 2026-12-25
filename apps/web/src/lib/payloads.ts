@@ -49,6 +49,7 @@ function buildGenerationPayload(
         mood: values.mood,
         genre: values.genre,
         instruments: values.instruments,
+        ...(values.lyrics ? { lyrics: values.lyrics } : {}),
         structure: values.structure,
         temperature: values.temperature,
         top_k: values.topK,

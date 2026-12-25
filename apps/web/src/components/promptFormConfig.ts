@@ -28,6 +28,7 @@ export const defaultPromptFormValues: PromptFormSubmitValues = {
   mood: "dreamy",
   genre: "electronic",
   instruments: "warm analog synth, soft percussion",
+  lyrics: "",
   structure: "seamless loop",
   temperature: 1,
   topK: 250,

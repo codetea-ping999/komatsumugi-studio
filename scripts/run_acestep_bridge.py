@@ -59,6 +59,7 @@ def main() -> int:
     guidance_scale = float(payload.get("guidance_scale", 7.0))
     inference_steps = max(1, int(payload.get("inference_steps", 8)))
     bpm = payload.get("bpm")
+    lyrics = str(payload.get("lyrics") or "").strip()
 
     handler = AceStepHandler()
     status_message, ok = handler.initialize_service(
@@ -77,8 +78,9 @@ def main() -> int:
     params = GenerationParams(
         task_type="text2music",
         caption=prompt,
-        lyrics="[Instrumental]",
-        instrumental=True,
+        lyrics=lyrics or "[Instrumental]",
+        instrumental=not lyrics,
+        vocal_language=str(payload.get("vocal_language") or "unknown"),
         bpm=int(bpm) if bpm is not None else None,
         duration=float(duration_seconds),
         guidance_scale=guidance_scale,

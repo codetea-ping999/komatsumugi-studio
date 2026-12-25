@@ -192,6 +192,16 @@ hf download facebook/musicgen-small \
   --local-dir ./models/audio/musicgen-small
 ```
 
+### ACE Music V1 Flash をつなぐ例
+
+Studio は Flash のインストールや重みの取得をしません。公式の手順（<https://acemusic.ai>）で用意し、
+`./vendors/ace-music-flash/local-runtime.json` に場所を書きます。書き方は
+[model-system.md](model-system.md) の「ACE Music V1 Flash Runtime Contract」を参照してください。
+
+- `models_root` には `lm/`（BF16）、`dit/`、`decoder/` が必要です
+- 重みは ACE Music v1 Flash Community License です。使う前に条件を確認してください。Flash を使う製品を
+  他の人に提供する場合は「ACE Music」の表示とリンクが必要で、音楽生成サービスには別の契約が必要です
+
 ### MusicGen long-form を配置する例
 
 長尺モデルは optional です。通常の Transformers checkpoint に加えて、

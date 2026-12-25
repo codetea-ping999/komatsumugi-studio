@@ -22,7 +22,8 @@
     "audio",
     "music",
     "ace-step",
-    "turbo"
+    "turbo",
+    "song"
   ],
   "is_default": false,
   "enabled": true

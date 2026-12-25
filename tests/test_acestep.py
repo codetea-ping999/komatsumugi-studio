@@ -202,3 +202,31 @@ def test_environment_variables_override_the_config(project, monkeypatch) -> None
     _write_config(project, python_executable="Z:/gone/python.exe")
     monkeypatch.setenv("ACESTEP_PYTHON", sys.executable)
     assert acestep_readiness(project).is_ready
+
+
+def test_japanese_lyrics_reach_the_bridge(project, tmp_path) -> None:
+    manifest = _manifest(project).model_copy(update={"tags": ["song"]})
+    seen: dict = {}
+
+    def fake(runtime_obj, payload, *, should_stop):
+        seen.update(payload)
+        return np.zeros((2, 48_000), dtype=np.float32), 48_000, {}
+
+    from generators.audio import generator as module
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(module, "run_acestep_bridge", fake)
+
+        class Resolver:
+            def resolve(self, model_id, media_type, task_type=None):
+                return manifest
+
+        service = ModelService(
+            registry=None,
+            resolver=Resolver(),
+            loader_registry=create_default_loader_registry(),
+            runtime_cache=ModelRuntimeCache(max_entries=1),
+        )
+        AudioGenerator(service, output_dir=tmp_path / "out").run(_request(lyrics="灯台まで走れ"))
+
+    assert (seen["lyrics"], seen["vocal_language"]) == ("灯台まで走れ", "ja")

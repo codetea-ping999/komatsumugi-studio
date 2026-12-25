@@ -50,6 +50,7 @@ export type PromptFormState = {
   mood: string;
   genre: string;
   instruments: string;
+  lyrics: string;
   structure: string;
   temperature: string;
   topK: string;
@@ -83,6 +84,7 @@ export type PromptFormSubmitValues = {
   mood: string;
   genre: string;
   instruments: string;
+  lyrics: string;
   structure: string;
   temperature: number;
   topK: number;

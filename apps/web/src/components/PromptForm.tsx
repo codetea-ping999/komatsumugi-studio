@@ -75,6 +75,7 @@ function createInitialState(
     mood: merged.mood,
     genre: merged.genre,
     instruments: merged.instruments,
+    lyrics: merged.lyrics,
     structure: merged.structure,
     temperature: String(merged.temperature),
     topK: String(merged.topK),
@@ -141,6 +142,7 @@ function serializeDraft(
     mood: formValues.mood,
     genre: formValues.genre,
     instruments: formValues.instruments,
+    lyrics: formValues.lyrics,
     structure: formValues.structure,
     temperature: parseRequiredFloat(
       formValues.temperature,
@@ -220,6 +222,8 @@ export function PromptForm({
   );
   const isLongFormAudio =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
+  const isSongModel =
+    mediaType === "audio" && Boolean(selectedModel?.tags.includes("song"));
   const isSpeech = mediaType === "audio" && selectedModel?.taskType === "text-to-speech";
   const promptErrorId = `${formId ?? "prompt-form"}-prompt-error`;
   const imageFormatValue = resolveImageFormatPreset(
@@ -349,7 +353,7 @@ export function PromptForm({
       instruments: preset.instruments,
       structure: preset.structure,
       bpm: String(preset.bpm),
-      durationSeconds: isLongFormAudio
+      durationSeconds: isLongFormAudio || isSongModel
         ? current.durationSeconds
         : String(preset.durationSeconds),
     }));
@@ -497,6 +501,7 @@ export function PromptForm({
       mood: formValues.mood,
       genre: formValues.genre,
       instruments: formValues.instruments.trim(),
+      lyrics: isSongModel ? formValues.lyrics.trim() : "",
       structure: formValues.structure,
       temperature: parseRequiredFloat(
         formValues.temperature,
@@ -781,7 +786,7 @@ export function PromptForm({
                 type="number"
                 inputMode="numeric"
                 min={isLongFormAudio ? "31" : "2"}
-                max={isLongFormAudio ? "120" : "30"}
+                max={isLongFormAudio ? "120" : isSongModel ? "180" : "30"}
                 step="1"
                 name="durationSeconds"
                 value={formValues.durationSeconds}
@@ -898,9 +903,37 @@ export function PromptForm({
               disabled={disabled}
             />
             <small id="audio-instruments-help" className="field-help">
-              {t("カンマ区切りの楽器指定を、ジャンル・構成・BPMと一緒にMusicGenへ渡します。")}
+              {t("カンマ区切りの楽器指定を、ジャンル・構成・BPMと一緒に音楽モデルへ渡します。")}
             </small>
           </label>
+
+          {isSongModel ? (
+            <label className="field-group field-group--full">
+              <span>{t("歌詞（任意）")}</span>
+              <textarea
+                name="lyrics"
+                rows={6}
+                maxLength={3000}
+                aria-label={t("歌詞（任意）")}
+                aria-describedby="audio-lyrics-help"
+                placeholder={t("例：[Verse]\n灯台まで走れ\n[Chorus]\n朝が来る前に")}
+                value={formValues.lyrics}
+                onChange={(event) => setFieldValue("lyrics", event.target.value)}
+                disabled={disabled}
+              />
+              <small id="audio-lyrics-help" className="field-help">
+                {t("空欄なら歌のない曲になります。[Verse] や [Chorus] の行で区切ると構成が伝わります。")}
+              </small>
+            </label>
+          ) : null}
+          {selectedModel?.tags.includes("ace-music") ? (
+            <small className="field-help">
+              {t("このモデルの提供元：")}
+              <a href="https://acemusic.ai" target="_blank" rel="noreferrer">
+                ACE Music
+              </a>
+            </small>
+          ) : null}
         </section>
       );
     }

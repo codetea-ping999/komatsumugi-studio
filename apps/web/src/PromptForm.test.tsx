@@ -343,6 +343,50 @@ describe("PromptForm", () => {
     expect(screen.getByText("作られる内容の要約")).toBeTruthy();
   });
 
+  it("offers lyrics only for models that can sing", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    const singer: ModelOption = {
+      ...storyboardModel,
+      id: "ace-music-v1-flash",
+      displayName: "ACE Music V1 Flash",
+      tags: ["audio", "music", "ace-music", "song"],
+      defaultParams: { duration_seconds: 60 },
+    };
+    const instrumental: ModelOption = {
+      ...singer,
+      id: "musicgen-small",
+      displayName: "MusicGen Small",
+      tags: ["audio", "music"],
+      defaultParams: { duration_seconds: 8 },
+    };
+
+    render(
+      <PromptForm
+        mediaType="audio"
+        modelOptions={[singer, instrumental]}
+        initialValues={{ modelId: "ace-music-v1-flash", prompt: "J-pop" }}
+        submitLabel="Create music"
+        onSubmit={handleSubmit}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("歌詞（任意）"), "灯台まで走れ");
+    expect(screen.getByLabelText("長さ（秒）").getAttribute("max")).toBe("180");
+    expect(screen.getByRole("link", { name: "ACE Music" }).getAttribute("href")).toBe(
+      "https://acemusic.ai",
+    );
+    await user.click(screen.getByRole("button", { name: "Create music" }));
+    expect(handleSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lyrics: "灯台まで走れ" }),
+    );
+
+    await user.selectOptions(screen.getByLabelText("モデル"), "musicgen-small");
+    expect(screen.queryByLabelText("歌詞（任意）")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create music" }));
+    expect(handleSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ lyrics: "" }));
+  });
+
   it("submits structured MusicGen composition and sampling controls", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();
@@ -735,6 +779,7 @@ describe("studio helpers", () => {
       mood: "dreamy",
       genre: "electronic",
       instruments: "warm analog synth, soft percussion",
+      lyrics: "",
       structure: "seamless loop",
       temperature: 1,
       topK: 250,

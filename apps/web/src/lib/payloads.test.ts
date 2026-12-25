@@ -27,6 +27,7 @@ const baseValues: PromptFormSubmitValues = {
   mood: "dreamy",
   genre: "electronic",
   instruments: "warm analog synth, soft percussion",
+  lyrics: "",
   structure: "seamless loop",
   temperature: 1,
   topK: 250,
@@ -112,6 +113,15 @@ describe("generation payloads", () => {
         top_p: 0,
       },
     });
+  });
+
+  it("sends lyrics only when there are any", () => {
+    const audio = { ...baseValues, mediaType: "audio" as const, modelId: "acestep-v15-turbo" };
+
+    expect(buildGeneratePayload(audio, null).params).not.toHaveProperty("lyrics");
+    expect(
+      buildGeneratePayload({ ...audio, lyrics: "[Verse]\n灯台まで走れ" }, null).params,
+    ).toMatchObject({ lyrics: "[Verse]\n灯台まで走れ" });
   });
 
   it("adds AudioCraft extend stride only for a long-form draft", () => {

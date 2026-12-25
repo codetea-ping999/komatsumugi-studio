@@ -552,9 +552,35 @@ text runtime の `api_key_env` 規約（`core/models/text_runtimes.py`）と同�
 
 - checkpoint や Python 環境が見つからない場合、`/models` は利用不可と表示します
 - 子プロセスには `HF_HUB_OFFLINE=1` を渡し、不足ファイルを Hugging Face から取得させません
+- キャンセル時は、子プロセスが起動した worker も含めて止めます（`generators/audio/external_process.py`）
 
 > ⚠️ セキュリティ注意: checkout 内のコードと `local-runtime.json` が指す Python を実行します。
 > 信頼できる出所のものだけを配置してください。
+
+## ACE Music V1 Flash Runtime Contract
+
+- `ace_music_flash_loader` も専用の Python で 1 曲ごとに子プロセスを起動します
+  （`generators/audio/ace_music_flash.py`）。常駐サービスは使いません
+- 言語モデルは素の Transformers で動かします。Flash が Windows で既定にする vLLM は
+  個人が配布する build のため使いません
+- 言語モデルと音声モデルを順番に読み込む（`--staged`）ため、16GB の GPU で動きます
+- `local_path` 直下の `local-runtime.json` で場所を指定します。相対パスは `local_path` から数えます。
+  省略すると `.venv`、`local_path` 自身、`models/` を使います
+
+```json
+{
+  "python_executable": "D:\\path\\to\\venv\\Scripts\\python.exe",
+  "source_root": "D:\\path\\to\\project",
+  "models_root": "D:\\path\\to\\models"
+}
+```
+
+> ⚠️ セキュリティ注意: `source_root` の `acemusic` パッケージと、指定した Python を実行します。
+
+### `song` タグ
+
+manifest の `tags` に `song` があるモデルは、`params.lyrics`（3,000 文字まで）と 2〜180 秒の
+`duration_seconds` を受け付けます。それ以外の音楽モデルに歌詞を渡すと、読み込む前にエラーにします。
 
 ## Text Runtime Contract
 
