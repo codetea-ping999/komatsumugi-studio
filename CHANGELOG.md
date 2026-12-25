@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- macOS のデスクトップ版を Finder や Dock から開くと、Studio フォルダの場所が分からず API が自動で
+  起動しなかった問題を直しました。アプリ設定フォルダの `.env`
+  （`~/Library/Application Support/com.creativeaistudio.desktop/.env`）に
+  `CREATIVE_AI_STUDIO_ROOT="Studio フォルダのパス"` を書くと、起動時に API も立ち上がります。
+  Windows のセットアップもこの行を書くので、セットアップ前から開いていた画面からアプリを起動しても
+  API が立ち上がります。
+- Windows のセットアップが書いた `.env` の先頭に BOM が付くと、デスクトップ版が `API_PORT` を
+  読めなかった問題を直しました。
+- デスクトップ版の未接続時の案内が Windows で動かない `./scripts/run_api_dev.sh` だけを案内していたので、
+  Windows ではスタートメニューの「Creative AI Studio Backend」を案内するようにしました。
+
 ## [1.1.0] - 未公開（v1.1.0-rc.5）
 
 v1.1.0 は Studio の画面を用途ごとに分け直したリリースです。v1.0.0 から持ち越した残りの項目は

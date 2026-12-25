@@ -46,74 +46,92 @@ fn is_studio_root(dir: &Path) -> bool {
     dir.join("scripts").join("run_api_dev.sh").is_file() && dir.join("apps").join("api").is_dir()
 }
 
-/// Locate the `.env` file the shell reads `API_PORT` from, resolved at
-/// runtime on the user's machine (never a path baked in at build time).
-///
-/// Precedence:
-///
-/// 1. `CREATIVE_AI_STUDIO_ROOT` — explicit checkout root; when set (non-empty)
-///    it is authoritative and `<root>/.env` is the only candidate;
-/// 2. the nearest ancestor of the running executable that is a Studio
-///    checkout (a bundle built and run inside the checkout, e.g. from
-///    `apps/desktop/src-tauri/target/...`);
-/// 3. `<app config dir>/.env` — the per-user location for an installed app
-///    (`~/Library/Application Support/com.creativeaistudio.desktop/.env` on
-///    macOS);
-/// 4. debug builds only: the build-time checkout (`CARGO_MANIFEST_DIR/../../..`),
-///    so `cargo tauri dev` keeps following the developer's root `.env`.
-///
-/// Candidates 2–4 are used only when the `.env` file actually exists.
+/// Resolve the checkout and its port configuration together. For an installed
+/// app the config file may name a checkout without copying its API_PORT.
+/// Prefer that checkout's .env over a stale app-config port; retain the legacy
+/// app-config port when the named checkout has no .env.
+fn locate_backend_config(
+    studio_root_env: Option<String>,
+    current_exe: Option<PathBuf>,
+    app_config_dir: Option<PathBuf>,
+    debug_build_root: Option<PathBuf>,
+) -> (Option<PathBuf>, Option<PathBuf>) {
+    let config = app_config_dir.map(|dir| dir.join(".env"));
+    let config_contents = config
+        .as_deref()
+        .and_then(|path| std::fs::read_to_string(path).ok());
+    let root = locate_studio_root(
+        studio_root_env.clone(),
+        current_exe,
+        config_contents.as_deref(),
+        debug_build_root,
+    );
+
+    // An explicit non-empty root remains authoritative for endpoint lookup,
+    // even when it is not a valid checkout (in which case no child is spawned).
+    if let Some(explicit) = studio_root_env.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        return (root, Some(PathBuf::from(explicit).join(".env")));
+    }
+    let root_env = root.as_ref().map(|dir| dir.join(".env"));
+    // Do not select a stale config port just because an existing checkout
+    // file cannot be read. Only actual absence permits the legacy fallback.
+    let dotenv = root_env
+        .filter(|path| {
+            !matches!(
+                std::fs::symlink_metadata(path),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound
+            )
+        })
+        .or_else(|| config.filter(|path| path.is_file()));
+    (root, dotenv)
+}
+
+#[cfg(test)]
 fn locate_dotenv(
     studio_root_env: Option<String>,
     current_exe: Option<PathBuf>,
     app_config_dir: Option<PathBuf>,
     debug_build_root: Option<PathBuf>,
 ) -> Option<PathBuf> {
-    if let Some(root) = studio_root_env {
-        let trimmed = root.trim();
-        if !trimmed.is_empty() {
-            return Some(PathBuf::from(trimmed).join(".env"));
-        }
-    }
-    let exe_root = current_exe.and_then(|exe| {
-        exe.ancestors()
-            .skip(1)
-            .find(|dir| is_studio_root(dir))
-            .map(Path::to_path_buf)
-    });
-    [
-        exe_root.map(|root| root.join(".env")),
-        app_config_dir.map(|dir| dir.join(".env")),
-        debug_build_root.map(|root| root.join(".env")),
-    ]
-    .into_iter()
-    .flatten()
-    .find(|candidate| candidate.is_file())
+    locate_backend_config(studio_root_env, current_exe, app_config_dir, debug_build_root).1
 }
 
 /// Locate the Studio checkout root itself (not just its `.env`), for the
 /// backend supervisor to spawn `python -m uvicorn ...` from. Unlike
-/// [`locate_dotenv`], the app config directory is never a candidate here: it
-/// only ever holds a `.env` file for an installed app, never the actual
-/// checkout (`apps/api`, `venv`) the supervisor needs to run against.
+/// the dotenv lookup, the app config directory itself is never a candidate:
+/// it only ever holds a `.env` file for an installed app, never the actual
+/// checkout (`apps/api`, `venv`) the supervisor needs to run against. That
+/// `.env` may, however, *name* the checkout with a `CREATIVE_AI_STUDIO_ROOT=`
+/// line.
 ///
-/// Precedence mirrors `locate_dotenv`: an explicit `CREATIVE_AI_STUDIO_ROOT`
-/// (if it really looks like a checkout), then the nearest ancestor of the
-/// running executable that is a checkout, then — debug builds only — the
-/// build-time checkout.
+/// Precedence:
+///
+/// 1. an explicit `CREATIVE_AI_STUDIO_ROOT` in the process environment;
+/// 2. the nearest ancestor of the running executable that is a checkout;
+/// 3. a `CREATIVE_AI_STUDIO_ROOT=` line in `<app config dir>/.env` — the only
+///    route for an installed macOS `.app`, because an app opened from Finder
+///    or the Dock never sees variables exported in `~/.zshrc`, and on
+///    Windows it also covers a shell started before the setup wrote the
+///    user environment variable;
+/// 4. debug builds only: the build-time checkout.
+///
+/// Every candidate must really look like a checkout.
 fn locate_studio_root(
     studio_root_env: Option<String>,
     current_exe: Option<PathBuf>,
+    app_config_dotenv: Option<&str>,
     debug_build_root: Option<PathBuf>,
 ) -> Option<PathBuf> {
-    if let Some(root) = studio_root_env {
-        let trimmed = root.trim();
-        if !trimmed.is_empty() {
-            let path = PathBuf::from(trimmed);
-            if is_studio_root(&path) {
-                return Some(path);
-            }
+    let checkout = |value: &str| {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            return None;
         }
+        let path = PathBuf::from(trimmed);
+        (path.is_absolute() && is_studio_root(&path)).then_some(path)
+    };
+    if let Some(value) = studio_root_env.as_deref().filter(|value| !value.trim().is_empty()) {
+        return checkout(value);
     }
     let exe_root = current_exe.and_then(|exe| {
         exe.ancestors()
@@ -121,7 +139,57 @@ fn locate_studio_root(
             .find(|dir| is_studio_root(dir))
             .map(Path::to_path_buf)
     });
-    exe_root.or_else(|| debug_build_root.filter(|root| is_studio_root(root)))
+    if exe_root.is_some() {
+        return exe_root;
+    }
+    if let Some(value) =
+        app_config_dotenv.and_then(|contents| dotenv_value(contents, STUDIO_ROOT_ENV))
+    {
+        return checkout(&value);
+    }
+    debug_build_root.filter(|root| is_studio_root(root))
+}
+
+/// The value of the last `KEY=value` assignment in a dotenv file, using the
+/// same subset of syntax as [`dotenv_api_port`] (optional leading `export `,
+/// surrounding quotes, a trailing ` # comment` on unquoted values). `None`
+/// when the key is absent or its value is empty.
+fn dotenv_value(contents: &str, key: &str) -> Option<String> {
+    let mut last: Option<&str> = None;
+    // `Set-Content -Encoding UTF8` in Windows PowerShell 5.1 (bootstrap.ps1)
+    // writes a byte-order mark, which would otherwise glue itself to the
+    // first key.
+    for raw in contents.trim_start_matches('\u{feff}').lines() {
+        let trimmed = raw.trim();
+        let line = trimmed
+            .strip_prefix("export ")
+            .map(str::trim_start)
+            .unwrap_or(trimmed);
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
+        if name.trim() == key {
+            last = Some(value);
+        }
+    }
+    let value = last?.trim();
+    let value = if let Some(inner) = value
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .or_else(|| {
+            value
+                .strip_prefix('\'')
+                .and_then(|rest| rest.strip_suffix('\''))
+        }) {
+        inner
+    } else {
+        value
+            .split_once(" #")
+            .map(|(head, _)| head)
+            .unwrap_or(value)
+            .trim()
+    };
+    (!value.is_empty()).then(|| value.to_string())
 }
 
 /// Build-time checkout root, offered as a candidate only in debug builds so a
@@ -158,7 +226,10 @@ enum DotenvPort {
 /// are ignored.
 fn dotenv_api_port(contents: &str) -> DotenvPort {
     let mut last: Option<&str> = None;
-    for raw in contents.lines() {
+    // `Set-Content -Encoding UTF8` in Windows PowerShell 5.1 (bootstrap.ps1)
+    // writes a byte-order mark, which would otherwise glue itself to the
+    // first key.
+    for raw in contents.trim_start_matches('\u{feff}').lines() {
         let trimmed = raw.trim();
         let line = trimmed
             .strip_prefix("export ")
@@ -392,10 +463,10 @@ fn backend_settings_path(app: &tauri::AppHandle) -> Option<PathBuf> {
         .map(|dir| dir.join(BACKEND_SETTINGS_FILE))
 }
 
-fn describe_backend(app: &tauri::AppHandle) -> BackendConnection {
+fn describe_backend_with_root(app: &tauri::AppHandle) -> (BackendConnection, Option<PathBuf>) {
     let settings_path = backend_settings_path(app);
     let saved_url = settings_path.as_deref().and_then(read_saved_backend_url);
-    let dotenv_path = locate_dotenv(
+    let (studio_root, dotenv_path) = locate_backend_config(
         std::env::var(STUDIO_ROOT_ENV).ok(),
         std::env::current_exe().ok(),
         app.path().app_config_dir().ok(),
@@ -408,13 +479,20 @@ fn describe_backend(app: &tauri::AppHandle) -> BackendConnection {
         std::env::var("API_PORT").ok(),
         dotenv.as_deref(),
     );
-    BackendConnection {
-        is_loopback: is_loopback_origin(&endpoint),
-        endpoint,
-        source,
-        saved_url,
-        settings_path: settings_path.map(|path| path.display().to_string()),
-    }
+    (
+        BackendConnection {
+            is_loopback: is_loopback_origin(&endpoint),
+            endpoint,
+            source,
+            saved_url,
+            settings_path: settings_path.map(|path| path.display().to_string()),
+        },
+        studio_root,
+    )
+}
+
+fn describe_backend(app: &tauri::AppHandle) -> BackendConnection {
+    describe_backend_with_root(app).0
 }
 
 #[tauri::command]
@@ -517,12 +595,8 @@ pub fn run() {
                 // network probe or the spawn+ready-poll, so it runs on a
                 // background thread (see `backend_supervisor` for the hard
                 // invariant this intentionally, narrowly relaxes).
-                let endpoint = get_backend_endpoint(app.handle().clone());
-                let studio_root = locate_studio_root(
-                    std::env::var(STUDIO_ROOT_ENV).ok(),
-                    std::env::current_exe().ok(),
-                    debug_build_root(),
-                );
+                let (connection, studio_root) = describe_backend_with_root(app.handle());
+                let endpoint = connection.endpoint;
                 let supervisor = Arc::clone(&supervisor);
                 std::thread::spawn(move || supervisor.ensure_running(&endpoint, studio_root));
 
@@ -564,10 +638,10 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        debug_build_root, dotenv_api_port, is_loopback_origin, is_studio_root, locate_dotenv,
-        locate_studio_root, normalize_backend_url, port_loopback_endpoint, read_saved_backend_url,
-        resolve_backend_endpoint, write_saved_backend_url, DotenvPort, EndpointSource,
-        FALLBACK_BACKEND_ENDPOINT,
+        debug_build_root, dotenv_api_port, dotenv_value, is_loopback_origin, is_studio_root,
+        locate_backend_config, locate_dotenv, locate_studio_root, normalize_backend_url, port_loopback_endpoint,
+        read_saved_backend_url, resolve_backend_endpoint, write_saved_backend_url, DotenvPort,
+        EndpointSource, FALLBACK_BACKEND_ENDPOINT,
     };
     use std::fs;
     use std::path::PathBuf;
@@ -802,6 +876,7 @@ mod tests {
     #[test]
     fn debug_build_root_is_only_a_last_resort() {
         let build_root = scratch("debug-root");
+        make_checkout(&build_root);
         fs::write(build_root.join(".env"), "API_PORT=8123\n").unwrap();
         assert_eq!(
             locate_dotenv(None, None, None, Some(build_root.clone())),
@@ -964,7 +1039,7 @@ mod tests {
         let real = scratch("studio-root-explicit-real");
         make_checkout(&real);
         assert_eq!(
-            locate_studio_root(Some(real.to_string_lossy().into_owned()), None, None),
+            locate_studio_root(Some(real.to_string_lossy().into_owned()), None, None, None),
             Some(real)
         );
 
@@ -975,6 +1050,7 @@ mod tests {
         assert_eq!(
             locate_studio_root(
                 Some(not_a_checkout.to_string_lossy().into_owned()),
+                None,
                 None,
                 None
             ),
@@ -988,20 +1064,20 @@ mod tests {
         make_checkout(&exe_root);
         let exe = exe_root.join("apps/desktop/src-tauri/target/release/bundle/X/bin");
         assert_eq!(
-            locate_studio_root(None, Some(exe), None),
+            locate_studio_root(None, Some(exe), None, None),
             Some(exe_root.clone())
         );
 
         let debug_root = scratch("studio-root-debug");
         make_checkout(&debug_root);
         assert_eq!(
-            locate_studio_root(None, None, Some(debug_root.clone())),
+            locate_studio_root(None, None, None, Some(debug_root.clone())),
             Some(debug_root)
         );
 
         // Neither an executable ancestor nor a debug root that's a real
         // checkout: nothing to spawn against.
-        assert_eq!(locate_studio_root(None, None, None), None);
+        assert_eq!(locate_studio_root(None, None, None, None), None);
     }
 
     #[test]
@@ -1013,5 +1089,119 @@ mod tests {
         let config = scratch("studio-root-app-config-is-not-a-checkout");
         fs::write(config.join(".env"), "API_PORT=8123\n").unwrap();
         assert!(!is_studio_root(&config));
+    }
+
+    #[test]
+    fn studio_root_named_in_app_config_dotenv_is_used_by_an_installed_app() {
+        // An installed macOS .app opened from Finder never sees the shell's
+        // CREATIVE_AI_STUDIO_ROOT and is not inside a checkout, so the line
+        // in <app config dir>/.env is its only way to find the backend.
+        let root = scratch("studio-root-app-config-named");
+        make_checkout(&root);
+        let dotenv = format!(
+            "API_PORT=8000\nCREATIVE_AI_STUDIO_ROOT=\"{}\"\n",
+            root.display()
+        );
+        let installed_exe = PathBuf::from("/Applications/Creative AI Studio.app/Contents/MacOS/x");
+        assert_eq!(
+            locate_studio_root(None, Some(installed_exe), Some(&dotenv), None),
+            Some(root.clone())
+        );
+
+        // The process environment still wins over the file.
+        let env_root = scratch("studio-root-app-config-env-wins");
+        make_checkout(&env_root);
+        assert_eq!(
+            locate_studio_root(
+                Some(env_root.to_string_lossy().into_owned()),
+                None,
+                Some(&dotenv),
+                None
+            ),
+            Some(env_root)
+        );
+
+        // A named directory that is not a checkout is ignored.
+        let fake = scratch("studio-root-app-config-fake");
+        let bad = format!("CREATIVE_AI_STUDIO_ROOT={}\n", fake.display());
+        assert_eq!(locate_studio_root(None, None, Some(&bad), None), None);
+    }
+
+    #[test]
+    fn installed_root_only_config_uses_nondefault_checkout_port() {
+        let root = scratch("studio root 日本語");
+        make_checkout(&root);
+        fs::write(root.join(".env"), "API_PORT=18000\n").unwrap();
+        let config = scratch("installed-config-root-only");
+        fs::write(
+            config.join(".env"),
+            format!("\u{feff}CREATIVE_AI_STUDIO_ROOT=\"{}\"\n", root.display()),
+        )
+        .unwrap();
+        let (resolved_root, dotenv) = locate_backend_config(None, None, Some(config.clone()), None);
+        assert_eq!(resolved_root, Some(root.clone()));
+        assert_eq!(dotenv, Some(root.join(".env")));
+        let contents = fs::read_to_string(dotenv.unwrap()).unwrap();
+        assert_eq!(
+            resolve_with_saved(None, None, None, Some(&contents)),
+            ("http://127.0.0.1:18000".to_string(), EndpointSource::Dotenv)
+        );
+        assert_eq!(
+            resolve_with_saved(None, Some("http://127.0.0.1:8200"), None, Some(&contents)),
+            ("http://127.0.0.1:8200".to_string(), EndpointSource::Saved)
+        );
+        // A stale app-config port must not redirect to an unrelated 8000 server.
+        fs::write(
+            config.join(".env"),
+            format!("API_PORT=8000\nCREATIVE_AI_STUDIO_ROOT=\"{}\"\n", root.display()),
+        )
+        .unwrap();
+        assert_eq!(locate_backend_config(None, None, Some(config.clone()), None).1, Some(root.join(".env")));
+        fs::remove_file(root.join(".env")).unwrap();
+        assert_eq!(locate_backend_config(None, None, Some(config.clone()), None).1, Some(config.join(".env")));
+    }
+
+    #[test]
+    fn invalid_explicit_or_configured_root_does_not_spawn_from_other_checkout() {
+        let actual = scratch("actual-checkout");
+        make_checkout(&actual);
+        let fake = scratch("not-a-checkout");
+        let exe = actual.join("apps/desktop/target/bin");
+        assert_eq!(
+            locate_studio_root(Some(fake.to_string_lossy().into_owned()), Some(exe), None, Some(actual.clone())),
+            None
+        );
+        let config = format!("CREATIVE_AI_STUDIO_ROOT=\"{}\"\n", fake.display());
+        assert_eq!(locate_studio_root(None, None, Some(&config), Some(actual)), None);
+    }
+
+    #[test]
+    fn dotenv_value_reads_the_last_assignment_like_a_shell() {
+        assert_eq!(dotenv_value("", "K"), None);
+        assert_eq!(dotenv_value("K=\n", "K"), None);
+        assert_eq!(dotenv_value("K=a\nK=b\n", "K"), Some("b".to_string()));
+        assert_eq!(
+            dotenv_value("export K='/x y'\n", "K"),
+            Some("/x y".to_string())
+        );
+        assert_eq!(
+            dotenv_value("K=\"C:\\S\"\n", "K"),
+            Some("C:\\S".to_string())
+        );
+        assert_eq!(dotenv_value("K=/x # note\n", "K"), Some("/x".to_string()));
+        assert_eq!(dotenv_value("# K=/x\nKK=/y\n", "K"), None);
+    }
+
+    #[test]
+    fn dotenv_written_by_windows_powershell_with_a_bom_is_read() {
+        let contents = "\u{feff}API_PORT=8123\nCREATIVE_AI_STUDIO_ROOT=\"C:\\R\"\n";
+        assert_eq!(dotenv_api_port(contents), DotenvPort::Port(8123));
+        assert_eq!(
+            dotenv_value(
+                "\u{feff}CREATIVE_AI_STUDIO_ROOT=/r\n",
+                "CREATIVE_AI_STUDIO_ROOT"
+            ),
+            Some("/r".to_string())
+        );
     }
 }
