@@ -41,7 +41,7 @@ Desktop resident != Python resident != CUDA resident != model resident
 
 ### 決定的な事実：バックエンドは大きい
 
-`requirements.txt` は `torch~=2.10.0` / `torchaudio` / `diffusers` /
+`requirements.txt` は `torch~=2.16.0` / `torchaudio` / `diffusers` /
 `transformers` / `accelerate` を含む。Windows の wheel だけで数 GB になる。
 一方、Tauri シェルのバンドルは十数 MB。この 2 桁の差が設計を決める。
 
@@ -142,7 +142,7 @@ Phase 1 の実装は `apps/desktop/src-tauri/src/**.rs` を変更しない。
    `Creative AI Studio Setup` を作成。アンインストール後に自分が作った項目だけを削除し、
    **ユーザーデータは消さない**。
 3. `apps/desktop/installer/windows/bootstrap.ps1` — 冪等な初回セットアップ:
-   Python 3.10–3.14 の検出（`py` ランチャー優先、Microsoft Store のエイリアス
+   Python 3.11–3.15 の検出（`py` ランチャー優先、Microsoft Store のエイリアス
    スタブを除外）→ ランタイム配置（チェックアウト / tarball / GitHub リリース）→
    ディレクトリ作成 → `.env`（`setup.sh` と同内容）→ venv → `pip install` →
    `%APPDATA%\…\.env` と `CREATIVE_AI_STUDIO_ROOT` の書き込み →

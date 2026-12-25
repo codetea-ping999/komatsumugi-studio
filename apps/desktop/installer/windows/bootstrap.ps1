@@ -8,7 +8,7 @@
     per-user directory and points the installed desktop shell at it.
 
     What it does, idempotently:
-      1. locate a supported CPython (3.10 - 3.14);
+      1. locate a supported CPython (3.11 - 3.15);
       2. materialise the Studio runtime tree (from a local checkout, a release
          tarball, or the GitHub release for this version);
       3. create venv/ and install requirements.txt into it;
@@ -48,8 +48,8 @@ $ProgressPreference = 'SilentlyContinue'
 
 $AppIdentifier = 'com.creativeaistudio.desktop'
 $RepoSlug = 'codetea-ping999/komatsumugi-studio'
-$MinPython = [version]'3.10'
-$MaxPythonExclusive = [version]'3.15'
+$MinPython = [version]'3.11'
+$MaxPythonExclusive = [version]'3.16'
 
 # The installer bundles the repository VERSION next to this script
 # (tauri.conf.json bundle.resources). Without -Version, download that release
@@ -307,10 +307,10 @@ Write-Host "-----------------------------------------------"
 Write-Host "インストール先: $Target"
 Write-Host ""
 
-Write-Step "Python を探しています (3.10 - 3.14)"
+Write-Step "Python を探しています (3.11 - 3.15)"
 $python = Find-Python
 if (-not $python) {
-    Stop-WithGuidance "対応する Python (3.10 - 3.14) が見つかりませんでした。" @"
+    Stop-WithGuidance "対応する Python (3.11 - 3.15) が見つかりませんでした。" @"
 Python をインストールしてから、このセットアップをもう一度実行してください。
 
   winget install --id Python.Python.3.12 --source winget

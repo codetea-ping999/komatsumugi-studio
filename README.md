@@ -38,9 +38,9 @@ Windows は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では�
 Windows で試す場合は WSL2 上の Linux を使ってください。
 
 推奨（canonical）バージョンは [`.python-version`](.python-version)（Python 3.12）と
-[`.nvmrc`](.nvmrc)（Node.js 24 LTS）が唯一の定義元です。Python 3.10 / 3.11 と
-Node.js 20.19+ / 22.12+ は移行用に引き続き動作しますが WARN になり、Python 3.10 未満と
-Python 3.15 以降（`torch~=2.10.0` の配布物がない）、Node.js 20.19 未満（および 21.x / 22.12 未満の 22.x）は未対応です。
+[`.nvmrc`](.nvmrc)（Node.js 24 LTS）が唯一の定義元です。Python 3.11 と
+Node.js 20.19+ / 22.12+ は移行用に引き続き動作しますが WARN になり、Python 3.11 未満と
+Python 3.16 以降（`torch~=2.16.0` の配布物がない）、Node.js 20.19 未満（および 21.x / 22.12 未満の 22.x）は未対応です。
 `./setup.sh`、`scripts/check_local_setup.py`、`make doctor` は同じ判定を使い、
 未対応バージョンを開始前に検出します（バージョンだけ確認する場合は
 `python3 scripts/check_local_setup.py --toolchain-only`）。
@@ -361,7 +361,7 @@ loopback port を使います。既存の `data/`、`outputs/`、起動中の 80
 
 #### 前提条件
 
-- Python: 推奨は `.python-version`（3.12）。3.10 / 3.11 は移行用に WARN で継続
+- Python: 推奨は `.python-version`（3.12）。3.11 は移行用に WARN で継続
 - Node.js: 推奨は `.nvmrc`（24 LTS）。20.19+ / 22.12+ は WARN で継続
 - npm
 

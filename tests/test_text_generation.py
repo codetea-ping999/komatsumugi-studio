@@ -284,6 +284,10 @@ class TemplateScenePromptTests(unittest.TestCase):
             )
         except Exception as exc:  # tokenizer files are not vendored
             self.skipTest(f"CLIP tokenizer not available locally: {exc}")
+        # transformers 5 builds an empty tokenizer instead of raising when the
+        # vocabulary files are absent, so check the vocabulary as well.
+        if tokenizer.vocab_size < 1000:
+            self.skipTest("CLIP tokenizer vocabulary not available locally")
         prompts = self._scene_prompts(self._LONG_JA_PREMISE, 5)
         windows = [
             tuple(tokenizer(prompt, truncation=True, max_length=77)["input_ids"])
