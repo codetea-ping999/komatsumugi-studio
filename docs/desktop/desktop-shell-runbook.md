@@ -103,9 +103,25 @@ checkout。`/Applications` に置いた配布版で非既定 port を使うと�
   `env -u STUDIO_BACKEND_URL` で起動するが、`backend.json` が残っていると 8000/8123 の断言が崩れる**ので、
   smoke の前にアプリ設定ディレクトリに `backend.json` が無いことを確認する。
 - 未接続時の案内はランタイムで分ける。デスクトップ版は `start_studio.sh` を出さず「API が起動しているか・接続先設定を確認して再試行。
-  このアプリは API を自動では起動しません」と表示し、接続先と最終確認時刻、「再試行」「接続先を設定」ボタンを出す。
+  このアプリは、Studio フォルダの場所が分かるときだけ API を自動で起動します」と表示し、接続先と最終確認時刻、「再試行」「接続先を設定」ボタンを出す。
   ブラウザ版は従来の `./scripts/start_studio.sh` の案内のまま。10 秒ごとの `/health` 確認も続くので、API が後から起動すれば自動で復帰する。
 - 「再試行」はデスクトップでは接続先も読み直す（`.env` を直した直後でも再起動不要）。
+
+### macOS で配布版から API を自動起動させる
+
+Finder や Dock から開いた `.app` には `~/.zshrc` の環境変数が届かず、`/Applications` の `.app` は
+checkout の中にもないため、そのままでは Studio フォルダの場所が分からず API を自動起動しない。
+アプリ設定ディレクトリの `.env` に checkout の場所を 1 行書く（`venv` を作成済みであること）:
+
+```bash
+mkdir -p "$HOME/Library/Application Support/com.creativeaistudio.desktop"
+printf 'CREATIVE_AI_STUDIO_ROOT="%s"\n' "$PWD" >> "$HOME/Library/Application Support/com.creativeaistudio.desktop/.env"
+# ↑ Studio の checkout で実行する。反映はアプリの再起動後（自動起動の判定は起動時の 1 回）
+```
+
+優先順位: 環境変数 `CREATIVE_AI_STUDIO_ROOT` > 実行ファイルの祖先にある checkout >
+アプリ設定ディレクトリの `.env` の `CREATIVE_AI_STUDIO_ROOT=` > debug ビルドのみ build 時の checkout。
+どれも `scripts/run_api_dev.sh` と `apps/api/` があるフォルダだけを採用する。
 
 
 ### global shortcut 失敗系（非 fatal の実証方法）

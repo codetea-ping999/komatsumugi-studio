@@ -427,7 +427,7 @@ function App() {
             ? t("{media}モデルの一覧を読み込めません。再試行してください。", { media: t(mediaKindLabels[mediaType]) })
             : readinessState === "offline"
               ? isDesktopRuntime
-                ? t("API に接続できません。API が起動しているか、接続先の設定を確認してから「再試行」を押してください。このアプリは API を自動では起動しません。")
+                ? t("API に接続できません。API が起動しているか、接続先の設定を確認してから「再試行」を押してください。このアプリは、Studio フォルダの場所が分かるときだけ API を自動で起動します。")
                 : t("API に接続できません。./scripts/start_studio.sh の起動状態を確認してください。")
               : t("API とローカルモデルを確認しています。");
   const generationGateMessage =
