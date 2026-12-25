@@ -213,6 +213,14 @@ export function PromptForm({
   const availableModelCount = modelOptions.filter((option) => option.isAvailable).length;
   const unavailableModelCount = modelOptions.length - availableModelCount;
   const unavailableModels = modelOptions.filter((option) => !option.isAvailable);
+  const unavailableReason = (status: string) => {
+    switch (status) {
+      case "missing_files": return t("必要なファイルを確認できません");
+      case "invalid_configuration": return t("設定を確認してください");
+      case "scaffold": return t("このモデルの実行はまだ未対応です");
+      default: return t("今は使えません");
+    }
+  };
   const selectedModel = modelOptions.find(
     (option) => option.id === formValues.modelId,
   );
@@ -1499,11 +1507,11 @@ export function PromptForm({
             {modelOptions.length > 0 ? (
               <div className="form-inline-stats" aria-label={t("モデルの配置状況")}>
                 <span className="form-inline-stats__item">
-                  {t("配置済み {count}/{total}", { count: availableModelCount, total: modelOptions.length })}
+                  {t("利用可能 {count}/{total}", { count: availableModelCount, total: modelOptions.length })}
                 </span>
                 {unavailableModelCount > 0 ? (
                   <span className="form-inline-stats__item">
-                    {t("未配置 {count}", { count: unavailableModelCount })}
+                    {t("利用不可 {count}", { count: unavailableModelCount })}
                   </span>
                 ) : null}
               </div>
@@ -1530,7 +1538,7 @@ export function PromptForm({
                       disabled={!option.isAvailable}
                     >
                       {option.displayName}
-                      {option.isAvailable ? "" : " (not installed)"}
+                      {option.isAvailable ? "" : t("（利用不可）")}
                     </option>
                   ))}
                 </select>
@@ -1565,11 +1573,22 @@ export function PromptForm({
           </div>
 
           {unavailableModels.length > 0 ? (
-            <p className="model-availability-note" role="status" aria-live="polite">
-              {t("未配置: {names}。配置先と必要なファイルは「準備」画面で確認できます。", {
-                names: unavailableModels.map((option) => option.displayName).join(t("、")),
-              })}
-            </p>
+            <div className="model-availability-note" role="status">
+              <p>{t("選べないモデルの理由")}</p>
+              <ul>
+                {unavailableModels.map((option) => (
+                  <li key={option.id}>
+                    <strong>{option.displayName}</strong>: {unavailableReason(option.runtimeStatus)}
+                  </li>
+                ))}
+              </ul>
+              <p>{t("配置先と必要なファイルは「準備」画面で確認できます。")}</p>
+            </div>
+          ) : null}
+          {mediaType === "image" ? (
+            <small className="field-help">
+              {t("フォルダに置いただけのモデルは、この一覧には出ません。Studioへの登録が必要です。")}
+            </small>
           ) : null}
         </section>
       </div>
