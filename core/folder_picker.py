@@ -68,6 +68,7 @@ def _windows_command(prompt: str) -> list[str]:
     script = (
         "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;"
         "Add-Type -AssemblyName System.Windows.Forms;"
+        "Add-Type -AssemblyName System.Drawing;"
         "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; "
         "public static class TopWin { [DllImport(\"user32.dll\")] public static extern bool "
         "SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }';"

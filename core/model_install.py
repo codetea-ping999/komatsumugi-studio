@@ -296,14 +296,19 @@ def _allowed_link_roots(model_root: Path) -> tuple[str, ...]:
 
 
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+_IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003  # NTFS junction
+_IO_REPARSE_TAG_SYMLINK = 0xA000000C
+_LINK_REPARSE_TAGS = frozenset({_IO_REPARSE_TAG_MOUNT_POINT, _IO_REPARSE_TAG_SYMLINK})
 
 
 def _is_link_or_junction(entry: Path, *, windows: bool = os.name == "nt") -> bool:
-    """True for symlinks and, on Windows, any reparse point such as an NTFS junction.
+    """True for symlinks and, on Windows, NTFS junctions.
 
     ``Path.is_junction()`` exists only from Python 3.12, and ``is_symlink()``
-    reports a junction as a plain directory. On Windows the reparse-point bit
-    in ``st_file_attributes`` covers junctions on every supported Python.
+    reports a junction as a plain directory. Other reparse points (OneDrive
+    Files On-Demand placeholders, deduplicated files, WSL entries) carry the
+    same reparse-point attribute but hold real data, so only the junction and
+    symlink reparse tags count as links.
     """
 
     if entry.is_symlink():
@@ -311,10 +316,12 @@ def _is_link_or_junction(entry: Path, *, windows: bool = os.name == "nt") -> boo
     if not windows:
         return False
     try:
-        attributes = getattr(entry.lstat(), "st_file_attributes", 0)
+        stat = entry.lstat()
     except OSError:
         return False
-    return bool(attributes & _FILE_ATTRIBUTE_REPARSE_POINT)
+    if not getattr(stat, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT:
+        return False
+    return getattr(stat, "st_reparse_tag", 0) in _LINK_REPARSE_TAGS
 
 
 def _remove_entry(target: Path) -> None:

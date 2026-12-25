@@ -813,25 +813,41 @@ class FollowUpReviewTests(unittest.TestCase):
 class _StubEntry:
     """A stand-in for a Windows reparse point (junction) without needing NTFS."""
 
-    def __init__(self, attributes: int, *, symlink: bool = False) -> None:
+    def __init__(self, attributes: int, *, reparse_tag: int = 0, symlink: bool = False) -> None:
         self._attributes = attributes
+        self._reparse_tag = reparse_tag
         self._symlink = symlink
 
     def is_symlink(self) -> bool:
         return self._symlink
 
     def lstat(self):
+        attributes, reparse_tag = self._attributes, self._reparse_tag
+
         class _Stat:
-            st_file_attributes = self._attributes
+            st_file_attributes = attributes
+            st_reparse_tag = reparse_tag
 
         return _Stat()
 
 
 class LinkDetectionTests(unittest.TestCase):
-    def test_a_reparse_point_counts_as_a_link_on_windows(self) -> None:
-        # Python 3.10 and 3.11 have no Path.is_junction(); the reparse bit is the signal.
-        junction = _StubEntry(0x400 | 0x10)  # REPARSE_POINT | DIRECTORY
+    def test_a_junction_counts_as_a_link_on_windows(self) -> None:
+        # Python 3.10 and 3.11 have no Path.is_junction(); the reparse tag is the signal.
+        junction = _StubEntry(0x400 | 0x10, reparse_tag=0xA0000003)  # MOUNT_POINT
         self.assertTrue(model_install._is_link_or_junction(junction, windows=True))
+
+    def test_a_windows_symlink_reparse_point_counts_as_a_link(self) -> None:
+        link = _StubEntry(0x400 | 0x10, reparse_tag=0xA000000C)  # SYMLINK
+        self.assertTrue(model_install._is_link_or_junction(link, windows=True))
+
+    def test_other_reparse_points_hold_real_data_and_are_not_links(self) -> None:
+        # OneDrive Files On-Demand, deduplication and WSL entries set the same
+        # reparse-point attribute; treating them as links would skip rollback.
+        for tag in (0x9000601A, 0x80000013, 0x80000023):  # CLOUD_6, DEDUP, AF_UNIX
+            with self.subTest(tag=hex(tag)):
+                entry = _StubEntry(0x400 | 0x10, reparse_tag=tag)
+                self.assertFalse(model_install._is_link_or_junction(entry, windows=True))
 
     def test_a_plain_directory_is_not_a_link(self) -> None:
         plain = _StubEntry(0x10)  # DIRECTORY only
