@@ -533,6 +533,29 @@ text runtime の `api_key_env` 規約（`core/models/text_runtimes.py`）と同�
 > を import して実行します（任意コード実行）。`MODELS_ROOT` 配下には信頼できる出所の
 > モデルパックのみを配置し、第三者製・未検証の bundle は読み込まないでください。
 
+## ACE-Step Runtime Contract
+
+- `acestep_external_loader` は ACE-Step を専用の Python で動かします。ACE-Step は Studio と異なる
+  Python / torch を要求するため、同じプロセスには import できません
+- 1 曲ごとに `scripts/run_acestep_bridge.py` を子プロセスで起動します（`generators/audio/acestep.py`）。
+  終了時に VRAM は解放されますが、毎回モデルを読み込むため短い曲でも時間がかかります
+- `local_path` には `acestep/` と `checkpoints/` を含む ACE-Step の checkout を指定します
+- 使う Python は `ACESTEP_PYTHON` / `ACESTEP_PYTHONPATH`、`local_path` 直下の `local-runtime.json`、
+  `local_path` 直下の `.venv` の順に決まります
+
+```json
+{
+  "python_executable": "D:\\path\\to\\python.exe",
+  "pythonpath_entries": ["D:\\path\\to\\site-packages"]
+}
+```
+
+- checkpoint や Python 環境が見つからない場合、`/models` は利用不可と表示します
+- 子プロセスには `HF_HUB_OFFLINE=1` を渡し、不足ファイルを Hugging Face から取得させません
+
+> ⚠️ セキュリティ注意: checkout 内のコードと `local-runtime.json` が指す Python を実行します。
+> 信頼できる出所のものだけを配置してください。
+
 ## Text Runtime Contract
 
 text 生成の backend は複数ありえます（llama.cpp / ローカル endpoint / weight 無しの雛形）。
