@@ -1143,8 +1143,10 @@ class ModelInstallApiTests(unittest.TestCase):
             root = Path(tmp)
             client = self._client(root, root / "models" / "sdxl")
 
+            # The app-wide Host check answers 400 before the route's own
+            # Origin/Host check (403) is reached; either way the picker never opens.
             self.assertEqual(
-                self._picker_status(client, host="rebind.evil.example:8000"), (403, False)
+                self._picker_status(client, host="rebind.evil.example:8000"), (400, False)
             )
             self.assertEqual(
                 self._picker_status(
@@ -1152,7 +1154,7 @@ class ModelInstallApiTests(unittest.TestCase):
                     host="rebind.evil.example:8000",
                     origin="http://rebind.evil.example:8000",
                 ),
-                (403, False),
+                (400, False),
             )
 
     def test_studio_ui_origins_and_loopback_hosts_are_allowed(self) -> None:

@@ -13,7 +13,8 @@
          tarball, or the GitHub release for this version);
       3. create venv/ and install requirements.txt into it;
       4. create the runtime directories and the root .env (same content as setup.sh);
-      5. publish the endpoint to the desktop shell: <AppConfig>\.env plus the
+      5. publish the endpoint and the runtime location to the desktop shell:
+         <AppConfig>\.env (API_PORT and CREATIVE_AI_STUDIO_ROOT) plus the
          CREATIVE_AI_STUDIO_ROOT user environment variable;
       6. drop start-backend.cmd and a Start Menu shortcut for it.
 
@@ -28,7 +29,8 @@
     Where to provision the runtime. Default: %LOCALAPPDATA%\CreativeAIStudio\runtime
 
 .PARAMETER Version
-    Release version to download when -Source is omitted. Default: the latest release.
+    Release version to download when -Source is omitted. Defaults to the bundled
+    VERSION when present, or the latest release for the standalone script.
 
 .PARAMETER SkipDependencies
     Create the venv but skip `pip install -r requirements.txt` (useful for a quick
@@ -49,6 +51,15 @@ $AppIdentifier = 'com.creativeaistudio.desktop'
 $RepoSlug = 'codetea-ping999/komatsumugi-studio'
 $MinPython = [version]'3.10'
 $MaxPythonExclusive = [version]'3.15'
+
+# The installer bundles the repository VERSION next to this script
+# (tauri.conf.json bundle.resources). Without -Version, download that release
+# rather than GitHub's "latest": pre-releases and drafts never become "latest",
+# so a 1.1.0 shell would otherwise silently provision the v1.0.0 backend.
+$BundledVersionFile = Join-Path $PSScriptRoot 'VERSION'
+$BundledVersion = if (Test-Path $BundledVersionFile) {
+    (Get-Content -Raw $BundledVersionFile).Trim()
+} else { $null }
 
 function Write-Step($message) { Write-Host "==> $message" -ForegroundColor Cyan }
 function Write-Ok($message) { Write-Host "    OK: $message" -ForegroundColor Green }
@@ -208,6 +219,28 @@ function Resolve-ReleaseTarball($version) {
     $destination = Join-Path ([System.IO.Path]::GetTempPath()) $asset.name
     Write-Step "ダウンロード中: $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MB)"
     Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $destination -UseBasicParsing
+
+    # Every release publishes SHA256SUMS next to the tarball (release.yml).
+    # Refuse to unpack anything that does not match it.
+    $sums = $release.assets | Where-Object { $_.name -eq 'SHA256SUMS' } | Select-Object -First 1
+    if (-not $sums) {
+        Remove-Item -Force $destination -ErrorAction SilentlyContinue
+        Stop-WithGuidance "リリース $($release.tag_name) に SHA256SUMS が見つからないため、検証できません。" $null
+    }
+    $sumsText = (Invoke-WebRequest -Uri $sums.browser_download_url -UseBasicParsing).Content
+    if ($sumsText -is [byte[]]) { $sumsText = [System.Text.Encoding]::UTF8.GetString($sumsText) }
+    $expected = $null
+    foreach ($line in ($sumsText -split "`n")) {
+        $parts = $line.Trim() -split '\s+', 2
+        if ($parts.Count -eq 2 -and $parts[1].TrimStart('*') -eq $asset.name) { $expected = $parts[0].ToLowerInvariant() }
+    }
+    $actual = (Get-FileHash -Algorithm SHA256 -Path $destination).Hash.ToLowerInvariant()
+    if (-not $expected -or $expected -ne $actual) {
+        Remove-Item -Force $destination -ErrorAction SilentlyContinue
+        Stop-WithGuidance "ダウンロードした $($asset.name) のチェックサムが SHA256SUMS と一致しません。" `
+            "通信の途中で壊れたか、別のファイルの可能性があります。もう一度実行するか、手動で取得して -Source で指定してください。"
+    }
+    Write-Ok "SHA256 を確認しました"
     return $destination
 }
 
@@ -296,6 +329,17 @@ $Target = (Resolve-Path $Target).Path
 # -Version asks for a specific release, so it must re-provision even over an
 # existing runtime; otherwise an upgrade or rollback would silently no-op.
 if ((Test-StudioRoot $Target) -and (-not $Source) -and (-not $Version)) {
+    if ($BundledVersion) {
+        $installedVersionFile = Join-Path $Target 'VERSION'
+        $installedVersion = try {
+            ([string](Get-Content -Raw -LiteralPath $installedVersionFile -ErrorAction Stop)).Trim()
+        } catch { '' }
+        if ($installedVersion -cne $BundledVersion) {
+            $found = if ($installedVersion) { $installedVersion } else { '不明' }
+            Stop-WithGuidance "既存ランタイムの版 ($found) が同梱版 ($BundledVersion) と一致しません。" `
+                "既存のランタイムは変更していません。作品と設定のバックアップを取り、-Source または -Version を明示してセットアップしてください。"
+        }
+    }
     Write-Step "既存のランタイムを再利用します (再取得するには -Source か -Version を指定)"
 } else {
     if ($Source) {
@@ -313,7 +357,8 @@ if ((Test-StudioRoot $Target) -and (-not $Source) -and (-not $Version)) {
             Expand-Tarball $resolved $Target
         }
     } else {
-        $tarball = Resolve-ReleaseTarball $Version
+        $downloadVersion = if ($Version) { $Version } else { $BundledVersion }
+        $tarball = Resolve-ReleaseTarball $downloadVersion
         Write-Step "tarball を展開しています"
         Expand-Tarball $tarball $Target
     }
@@ -370,13 +415,19 @@ $apiPort = Get-ApiPort $rootEnv
 
 Write-Step "デスクトップアプリから見えるようにしています"
 # 1. The shell reads <app config dir>\.env for API_PORT when the executable is
-#    not inside a checkout (locate_dotenv candidate 3).
+#    not inside a checkout (locate_dotenv candidate 3). The same file names the
+#    runtime for the backend supervisor (locate_studio_root candidate 3), so an
+#    app started from a shell opened before this setup, whose environment block
+#    predates the variable below, still finds the backend to start.
 $appConfigDir = Join-Path $env:APPDATA $AppIdentifier
 New-Item -ItemType Directory -Path $appConfigDir -Force | Out-Null
-Set-Content -Path (Join-Path $appConfigDir '.env') -Value "API_PORT=$apiPort" -Encoding UTF8
-# 2. The backend supervisor resolves the checkout to run from
-#    CREATIVE_AI_STUDIO_ROOT; for an installed app this is the only candidate
-#    that can point outside Program Files.
+Set-Content -Path (Join-Path $appConfigDir '.env') -Value @(
+    "API_PORT=$apiPort",
+    "CREATIVE_AI_STUDIO_ROOT=`"$Target`""
+) -Encoding UTF8
+# 2. The backend supervisor also accepts CREATIVE_AI_STUDIO_ROOT from the
+#    process environment (locate_studio_root candidate 1), which wins over the
+#    file above.
 [Environment]::SetEnvironmentVariable('CREATIVE_AI_STUDIO_ROOT', $Target, 'User')
 Write-Ok "CREATIVE_AI_STUDIO_ROOT = $Target"
 

@@ -44,6 +44,86 @@ afterEach(() => {
 });
 
 describe("PromptForm", () => {
+  it("points at the empty prompt instead of submitting it", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    render(
+      <PromptForm mediaType="video" modelOptions={[storyboardModel]} onSubmit={handleSubmit} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    const prompt = screen.getByLabelText("プロンプト");
+    expect(handleSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("プロンプトを入力してください。");
+    expect(document.activeElement).toBe(prompt);
+    expect(prompt.getAttribute("aria-invalid")).toBe("true");
+
+    await user.type(prompt, "海");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not generate an image from the purpose and mood alone", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    render(<PromptForm mediaType="image" onSubmit={handleSubmit} />);
+
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(handleSubmit).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByLabelText("1. 主役・内容"));
+  });
+
+  it("explains an empty prompt in advanced mode even with a quick-mode subject", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    render(<PromptForm mediaType="image" onSubmit={handleSubmit} />);
+
+    await user.type(screen.getByLabelText("1. 主役・内容"), "夕暮れの花束");
+    await user.click(screen.getByRole("tab", { name: "詳細" }));
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(handleSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("プロンプトを入力してください。");
+  });
+
+  it("generates with Ctrl+Enter, but not while generation is blocked", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    const props = {
+      mediaType: "video" as const,
+      modelOptions: [storyboardModel],
+      onSubmit: handleSubmit,
+    };
+    const { rerender } = render(<PromptForm {...props} canSubmit={false} />);
+
+    await user.type(screen.getByLabelText("プロンプト"), "海{Control>}{Enter}{/Control}");
+    expect(handleSubmit).not.toHaveBeenCalled();
+
+    rerender(<PromptForm {...props} />);
+    await user.type(screen.getByLabelText("プロンプト"), "{Control>}{Enter}{/Control}");
+    expect(handleSubmit).toHaveBeenCalledTimes(1);
+    expect(handleSubmit.mock.calls[0][0].prompt).toBe("海");
+  });
+
+  it("offers no music controls for a narration model", async () => {
+    render(
+      <PromptForm
+        mediaType="audio"
+        modelOptions={[
+          {
+            ...storyboardModel,
+            id: "voicevox",
+            displayName: "VOICEVOX",
+            taskType: "text-to-speech",
+            defaultParams: {},
+          },
+        ]}
+        initialValues={{ mediaType: "audio", modelId: "voicevox", prompt: "こんにちは" }}
+      />,
+    );
+    expect(screen.getByText("ナレーションの下書き")).toBeTruthy();
+    expect(screen.queryByLabelText("BPM")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "詳細" })).toBeNull();
+  });
+
   it("builds a 3D request from the shape and detail controls", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();

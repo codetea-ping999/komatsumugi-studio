@@ -25,6 +25,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
 
 # Only for the backend supervisor's graceful-shutdown signal
 # (GenerateConsoleCtrlEvent); see src/backend_supervisor.rs.
