@@ -788,14 +788,17 @@ function App() {
    */
   async function awaitJobCompletion(jobId: string): Promise<string> {
     const intervalMs = 1200;
-    const deadline = Date.now() + 10 * 60 * 1000;
     for (;;) {
-      const payload = await requestJson<JobResponse>(`/jobs/${jobId}`);
-      if (terminalStatuses.has(payload.status)) {
-        return payload.status;
-      }
-      if (Date.now() > deadline) {
-        return payload.status;
+      try {
+        const payload = await requestJson<JobResponse>(`/jobs/${jobId}`);
+        if (terminalStatuses.has(payload.status)) {
+          return payload.status;
+        }
+      } catch (error) {
+        // A dropped connection or a restarting API must not lose the job.
+        if (error instanceof StudioHttpError && error.status < 500) {
+          throw error;
+        }
       }
       await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
     }

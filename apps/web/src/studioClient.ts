@@ -180,16 +180,19 @@ export function createOutputUrl(pathValue: string | null | undefined): string | 
   const relativePath = normalized.replace(/^\.?\//, "");
   const base = currentBaseUrlSync();
 
-  for (const mountChild of ["images", "audio", "videos", "exports"]) {
-    if (relativePath.startsWith(`${mountChild}/`)) {
-      return `${base}/outputs/${relativePath}`;
+  // The folder the outputs live in may have any name (OUTPUT_DIR), so the last
+  // known per-media folder in the path decides where the served part starts.
+  const rooted = `/${relativePath}`;
+  let start = Math.max(
+    ...["images", "audio", "videos", "models3d", "text", "exports"].map((child) =>
+      rooted.lastIndexOf(`/${child}/`),
+    ),
+  );
+  if (start >= 0) {
+    if (rooted.slice(0, start).endsWith("/exports")) {
+      start -= "/exports".length;
     }
-
-    const childMarker = `/${mountChild}/`;
-    const childMarkerIndex = normalized.lastIndexOf(childMarker);
-    if (childMarkerIndex >= 0) {
-      return `${base}/outputs${normalized.slice(childMarkerIndex)}`;
-    }
+    return `${base}/outputs${rooted.slice(start)}`;
   }
 
   const outputMarker = "/outputs/";
