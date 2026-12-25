@@ -911,4 +911,6 @@ export const en: Record<string, string> = {
   "表情": "Expression",
   "ポーズ": "Pose",
   "ロゴの構造": "Logo structure",
+  "長さかサイズが大きすぎて作れません。秒数を短くするか、サイズを小さくしてください。": "Too long or too large to make. Use fewer seconds or a smaller size.",
+  "ログラインの候補を増やしました。今のログラインはそのままです。使いたい案があれば「この案を採用」を押してください。": "Added logline candidates. Your current logline is unchanged; press \"Use this one\" on any you prefer.",
 };
