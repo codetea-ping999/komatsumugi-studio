@@ -142,6 +142,15 @@ function stubStudioApi(
                       is_available: imageReady,
                       runtime_status: imageReady ? "ready" : "missing_files",
                       availability_message: imageReady ? "" : "Diffusers model files are missing",
+                      download: {
+                        repo_id: "stabilityai/stable-diffusion-xl-base-1.0",
+                        page_url: "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+                        approx_size_bytes: 6979321856,
+                        license_name: "CreativeML Open RAIL++-M",
+                        license_url: "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+                        commercial_use: true,
+                        requires_login: false,
+                      },
                     },
                   ]
                 : mediaType === "3d"
@@ -533,6 +542,8 @@ describe("Model readiness", () => {
       await screen.findByRole("heading", { name: "画像のモデルがまだ置かれていません" }),
     ).toBeTruthy();
     expect(screen.getByText("SDXL Local")).toBeTruthy();
+    // The missing model can be fetched right here, not only on the setup screen.
+    expect(screen.getByRole("button", { name: "ダウンロード…" })).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "プロンプト" })).toBeNull();
 
     await user.click(await screen.findByRole("button", { name: "動画をつくる" }));
@@ -549,7 +560,8 @@ describe("Model readiness", () => {
 
     await user.click(await screen.findByRole("button", { name: "ローカルAI動画を準備" }));
     expect(await screen.findByRole("heading", { name: "ローカルAI動画の準備" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "ダウンロード…" })).toBeTruthy();
+    const videoSetup = screen.getByRole("region", { name: "ローカルAI動画の準備" });
+    expect(within(videoSetup).getByRole("button", { name: "ダウンロード…" })).toBeTruthy();
     expect(screen.getByText("約 12.8 GiB")).toBeTruthy();
     expect(screen.getByText("/studio/models/video/cogvideox-2b")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "CogVideoX-2Bで作成画面へ" })).toBeNull();

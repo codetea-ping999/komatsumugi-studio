@@ -444,3 +444,50 @@ describe("SetupPanel licence-gated download", () => {
     expect(screen.getByRole("link", { name: "取得先を開く" })).toBeTruthy();
   });
 });
+
+describe("SetupPanel placeholder runtimes", () => {
+  afterEach(cleanup);
+
+  const storyboard: ModelOption = {
+    ...missingSsd,
+    id: "storyboard-video",
+    displayName: "Storyboard Video Local",
+    tags: ["video", "no-weights"],
+    isAvailable: true,
+  };
+  const realVideo: ModelOption = {
+    ...storyboard,
+    id: "real-video",
+    displayName: "Real Video",
+    tags: ["video"],
+  };
+
+  function renderVideo(models: ModelOption[]) {
+    render(
+      <SetupPanel
+        modelsByMedia={{ image: [], audio: [], video: models, "3d": [] }}
+        readinessByMedia={{ image: "missing", audio: "missing", video: "ready", "3d": "missing" }}
+        metrics={null}
+        galleryStats={null}
+        apiReachable
+        onRetry={() => {}}
+        onUseVideoModel={() => {}}
+        isRetrying={false}
+      />,
+    );
+  }
+
+  it("does not call a media type usable when it only has a no-AI runtime", () => {
+    renderVideo([storyboard]);
+    expect(screen.getByText("AI なし（仮の出力のみ）")).toBeTruthy();
+    expect(screen.queryByText("使える")).toBeNull();
+    expect(screen.getByText(/入力した内容の映像にはなりません/)).toBeTruthy();
+  });
+
+  it("calls it usable once a real model is available, and still explains the other", () => {
+    renderVideo([storyboard, realVideo]);
+    expect(screen.getByText("使える")).toBeTruthy();
+    expect(screen.queryByText("AI なし（仮の出力のみ）")).toBeNull();
+    expect(screen.getByText(/入力した内容の映像にはなりません/)).toBeTruthy();
+  });
+});

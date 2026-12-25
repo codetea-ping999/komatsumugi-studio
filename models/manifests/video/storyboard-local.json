@@ -23,7 +23,8 @@
   "tags": [
     "video",
     "storyboard",
-    "local"
+    "local",
+    "no-weights"
   ],
   "is_default": true,
   "enabled": true
