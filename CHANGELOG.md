@@ -190,6 +190,8 @@ v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.
 - 配布 tar.gz の標準導入は Linux / macOS 向けです。ネイティブ Windows の実機確認は参考検証であり、
   正式な対応・クリーンインストールの保証ではありません。Windows で標準導入を試す場合は WSL2 上の Linux を使用してください。
   Desktop Shell、NSIS インストーラー、モデルの重みは tar.gz に含まれません。
+- LoRA を使う画像生成は、`requirements.txt` に PEFT が入っていないため「PEFT backend is required for this method.」で
+  失敗します。LoRA なしの生成には影響しません（#538）。
 
 ## [1.0.0] - 2026-09-30
 
