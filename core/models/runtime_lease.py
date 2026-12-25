@@ -157,6 +157,8 @@ class RuntimeEntry:
         "generation",
         "execution_lock",
         "admission_class",
+        "idle_managed",
+        "idle_since",
     )
 
     def __init__(
@@ -205,6 +207,10 @@ class RuntimeEntry:
         # classification ("heavy"), never a lighter one, so an unclassified
         # or newly added runtime is safe by default ("unknown => protected").
         self.admission_class = admission_class
+        # Only entries published through the leasing API qualify. A legacy
+        # bare-object read permanently opts that incarnation out.
+        self.idle_managed = False
+        self.idle_since: float | None = None
 
     def is_pinned(self) -> bool:
         """Whether any caller currently holds a lease on this entry.

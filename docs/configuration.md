@@ -116,6 +116,7 @@ OUTPUT_AUDIO_DIR=./outputs/audio
 | `MODELS_MANIFEST_ROOT` | `./models/manifests` | manifest 探索先 |
 | `LORA_ROOT` | `./models/loras` | LoRA catalog 探索先 |
 | `MAX_CACHED_MODELS` | `1` | runtime cache の最大保持数。上限を超えて追い出された runtime は LoRA 解除・CPU 退避・参照解放・accelerator cache 解放（`torch.cuda.empty_cache()` / `torch.mps.empty_cache()`）まで行ってから破棄される（`core/models/cleanup.py`）。`unload_model` / `unload_all` も同じ解放経路を通る |
+| `MODEL_RUNTIME_IDLE_SECONDS` | `0`（無効） | `30`〜`3600` で、生成の最後の lease 解放から指定秒数を経過した runtime を順次解放する。既定の同時実行上限 1 の時のみ作動し、使用中・ロード中の runtime、旧式 API が返した参照は対象外。次の生成ではモデルの再ロードが発生する。状態は `GET /metrics/runtime`。OS/GPU の使用量を直接測る機能ではない。 |
 | `MAX_CACHED_MODELS_IMAGE` | 未設定 | image runtime だけの独立した保持数上限（#182）。未設定ならこの media type も `MAX_CACHED_MODELS` の共有 budget を使う |
 | `MAX_CACHED_MODELS_AUDIO` | 未設定 | audio runtime だけの独立した保持数上限（#182）。同上 |
 | `MAX_CACHED_MODELS_VIDEO` | 未設定 | video runtime だけの独立した保持数上限（#182）。同上 |
