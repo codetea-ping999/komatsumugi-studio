@@ -58,6 +58,23 @@ describe("SetupPanel local model install", () => {
     expect(screen.getByText("/Users/me/Studio/models/image/ssd-1b")).toBeTruthy();
   });
 
+  it("links to FLUX.1-dev and says its terms must be accepted", () => {
+    renderPanel(undefined, { ...missingSsd, id: "flux-1-dev", displayName: "FLUX.1-dev Local" });
+    openMissing();
+
+    expect(screen.getByRole("link", { name: "取得先を開く" }).getAttribute("href")).toBe(
+      "https://huggingface.co/black-forest-labs/FLUX.1-dev",
+    );
+    expect(screen.getByText(/ログインと、非商用ライセンスなどの利用条件への同意が必要/)).toBeTruthy();
+  });
+
+  it("says an anime model has to be chosen and must be in Diffusers format", () => {
+    renderPanel(undefined, { ...missingSsd, id: "anime-sdxl", displayName: "Anime SDXL Local" });
+    openMissing();
+
+    expect(screen.getByText(/好みのものを選び、Diffusers 形式の一式を/)).toBeTruthy();
+  });
+
   it("picks a folder for the right media and reports the outcome", async () => {
     const user = userEvent.setup();
     const install = vi.fn().mockResolvedValue({ status: "installed", message: "配置しました。" });
