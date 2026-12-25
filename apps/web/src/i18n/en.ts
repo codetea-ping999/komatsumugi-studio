@@ -1,5 +1,14 @@
 // English UI copy. Keys are the Japanese source strings passed to t().
 export const en: Record<string, string> = {
+  "未再生": "Not played",
+  "再生中": "Playing",
+  "読み込み中": "Buffering",
+  "一時停止": "Paused",
+  "再生終了": "Ended",
+  "光の比較": "Compare preview light",
+  "この端末では光の比較を使えません。元の動画を表示しています。": "Preview light is unavailable on this device. Showing the original video.",
+  "全画面・ピクチャーインピクチャーでは光の比較を休止します。": "Preview light is suspended in fullscreen and picture-in-picture.",
+  "プレビューのみ。書き出しには反映しません。": "Preview only. The exported video is unchanged.",
   "既定の配置先": "Default model folder",
   "ローカルAI動画の準備": "Set up local AI video",
   "CogVideoX-2Bは文章から動画を作る試験機能です。絵コンテや写真からの動画とは別です。": "CogVideoX-2B is experimental text-to-video, not storyboard or image-to-video.",

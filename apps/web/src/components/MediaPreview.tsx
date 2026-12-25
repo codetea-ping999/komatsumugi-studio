@@ -12,6 +12,7 @@ import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
 import { excerptFromMarkdown, useTextAssetContent } from "../lib/textAssetPreview";
 import { renderMarkdownLite } from "../lib/markdownLite";
 import { useT } from "../i18n";
+import { ReviewableVideo } from "./ReviewableVideo";
 
 type StagePreviewProps = {
   mediaType: GalleryMediaType;
@@ -139,20 +140,7 @@ function VideoStagePreview({
     );
   }
 
-  return (
-    <div className="stage-surface stage-surface--hero">
-      <video
-        controls
-        muted
-        playsInline
-        preload="metadata"
-        src={src}
-        poster={poster ?? undefined}
-        aria-label={title}
-        onError={() => setFailed(true)}
-      />
-    </div>
-  );
+  return <ReviewableVideo src={src} poster={poster} title={title} onError={() => setFailed(true)} />;
 }
 
 /**
