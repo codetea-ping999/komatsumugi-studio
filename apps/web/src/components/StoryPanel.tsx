@@ -1,4 +1,5 @@
 import { placeholderNote } from "../lib/placeholderModels";
+import { hasJapanese } from "../lib/promptLanguage";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyStoryResult,
@@ -170,6 +171,11 @@ function StoryScenes({
 
   return (
     <div className="story-scene-table__scroll">
+      {scenes.some((scene) => hasJapanese(scene.image_prompt)) ? (
+        <p className="model-availability-note">
+          {t("画像と音楽のモデルは英語の指示で学習しています。日本語のままでは、場面の内容が絵や曲に出ないことがあります。「画像を入力欄へ」を押すと、英語に書き直してから作れます。")}
+        </p>
+      ) : null}
       <table className="story-scene-table">
         <caption>
           {t("{count} シーン / {seconds} 秒", { count: scenes.length, seconds: totalDuration.toFixed(1) })}

@@ -955,4 +955,6 @@ export const en: Record<string, string> = {
   "AI は使いません。入力した言葉を定型文に当てはめた下書きです。": "No AI is used. This is a draft that puts your words into fixed sentences.",
   "AI は使いません。入力した文字と図形を並べた絵コンテで、入力した内容の映像にはなりません。": "No AI is used. This is a storyboard of your text and simple shapes, not footage of what you describe.",
   "対象外（AI なし）": "Not scored (no AI)",
+  "このモデルは英語の指示で学習しています。日本語では、書いた内容が結果に出ないことがあります。英語で書くと伝わりやすくなります。": "This model was trained on English prompts. With Japanese, what you write may not show up in the result. English works better.",
+  "画像と音楽のモデルは英語の指示で学習しています。日本語のままでは、場面の内容が絵や曲に出ないことがあります。「画像を入力欄へ」を押すと、英語に書き直してから作れます。": "The image and music models were trained on English prompts. Left in Japanese, a scene may not show up in the picture or music. Press \"Image to form\" to rewrite it in English first.",
 };
