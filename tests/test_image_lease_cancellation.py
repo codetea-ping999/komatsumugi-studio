@@ -989,3 +989,148 @@ def test_step_callback_cancellation_still_invalidates_mid_inference(
     assert entry.state is RuntimeState.INVALID
     assert entry.lease_count == 0
     assert list(tmp_path.glob("*")) == []
+
+@pytest.mark.parametrize(
+    "positive_words,negative_words,token_count,expected",
+    [(75, 0, 77, "scored"), (76, 0, 78, "unavailable"),
+     (443, 0, 445, "unavailable"), (3, 443, 445, "unavailable")],
+)
+def test_clip_optional_budget_preserves_persisted_image_job(
+    tmp_path, monkeypatch, positive_words, negative_words, token_count, expected
+):
+    """CPU-only integration: real generator/quality/job/asset code, fake models.
+
+    Whitespace counts + two special tokens deliberately simulate the CLIP
+    tensor lengths; this does NOT verify actual CLIP tokenizer behavior.
+    """
+    from hashlib import sha256
+    from pathlib import Path
+
+    import torch
+
+    from core.assets import AssetRepository
+    from core.jobs import JobQueue, JobRunner, JobService
+    from core.quality.semantic import (
+        ScoreCache, SemanticJudgeConfig, _ClipImageBackend,
+    )
+    from core.storage.repositories.job_repository import JobRepository
+    from generators.registry import GeneratorRegistry
+
+    # Helper ordinarily mocks quality and enrichment. Undo JUST those
+    # helper patches so the actual image scoring/enrichment paths execute.
+    with monkeypatch.context() as helper_patch:
+        generator, model_service, cache, _, pipelines = _build(
+            tmp_path, helper_patch
+        )
+    config = SemanticJudgeConfig(
+        enabled=True, local_files_only=True,
+        cache_dir=tmp_path / "semantic-cache",
+        video_backend="disabled", video_sample_frames=1,
+        image_model_id="fake-clip", audio_model_id="unused",
+        video_model_id="unused", image_model_path=None,
+        audio_model_path=None, video_model_path=None,
+        image_enabled=True, audio_enabled=False, video_enabled=False,
+    )
+    backend = _ClipImageBackend(
+        config, ScoreCache(config.cache_dir), model_service._admission
+    )
+
+    def fake_processor(*, text, images, return_tensors, padding):
+        assert return_tensors == "pt" and padding is True
+        count = max(len(part.split()) + 2 for part in text)
+        assert count == token_count
+        return {"input_ids": torch.zeros((len(text), count), dtype=torch.long)}
+
+    processor = Mock(side_effect=fake_processor)
+
+    def fake_model(**inputs):
+        length = inputs["input_ids"].shape[-1]
+        if length > 77:
+            raise RuntimeError("synthetic CLIP position embedding overflow")
+        return SimpleNamespace(
+            image_embeds=torch.tensor([[1.0, 0.0]]),
+            text_embeds=torch.tensor([[1.0, 0.0]]),
+        )
+
+    model = Mock(
+        config=SimpleNamespace(
+            text_config=SimpleNamespace(max_position_embeddings=77)
+        ),
+        side_effect=fake_model,
+    )
+    monkeypatch.setattr(backend, "_load_runtime", lambda: (processor, model))
+    saved = {}
+
+    def observe_semantics(output_path, prompt, negative_prompt):
+        # Measure the actual produced bytes immediately before judging.
+        path = Path(output_path)
+        saved[str(path)] = sha256(path.read_bytes()).hexdigest()
+        assert cache._entries["target"].lease_count == 0
+        return backend.evaluate(path, prompt, negative_prompt)
+
+    monkeypatch.setattr(
+        "generators.image.generator.evaluate_image_semantics", observe_semantics
+    )
+
+    positive = " ".join(["tree"] * positive_words)
+    negative = " ".join(["fog"] * negative_words) or None
+    request = GenerationRequest(
+        media_type="image", model_id="target", prompt=positive,
+        negative_prompt=negative, params={"width": 64, "height": 64, "steps": 1},
+    )
+    jobs = JobRepository(tmp_path / "jobs.db")
+    assets = AssetRepository(tmp_path / "assets")
+    queue = JobQueue()
+    service = JobService(jobs, queue, asset_repository=assets)
+    runner = JobRunner(
+        jobs, queue, GeneratorRegistry({"image": generator}),
+        asset_repository=assets, job_service=service,
+    )
+
+    submitted = service.create_job(request)
+    completed = runner.run_once()
+    assert completed is not None and completed.id == submitted.id
+    # Reload the persisted job/asset, rather than asserting in-memory results.
+    persisted = JobRepository(tmp_path / "jobs.db").get(submitted.id)
+    assert persisted is not None and persisted.status == "succeeded"
+    assert persisted.result is not None and persisted.error_message is None
+    assert persisted.request.prompt == positive
+    assert persisted.request.negative_prompt == negative
+    assert len(persisted.result.outputs) == 1
+    generated_path = Path(persisted.result.outputs[0])
+    assert len(saved) == 1
+    assert sha256(generated_path.read_bytes()).hexdigest() == saved[str(generated_path)]
+    with Image.open(generated_path) as png:
+        assert png.format == "PNG" and png.size == (64, 64)
+        png.load()
+    assert pipelines["target"].calls[0]["prompt"] == positive
+    if negative is not None:
+        assert pipelines["target"].calls[0]["negative_prompt"] == negative
+
+    records = AssetRepository(tmp_path / "assets").get_by_job(submitted.id)
+    assert len(records) == 1
+    asset = records[0]
+    assert Path(asset.path) == generated_path and asset.prompt == positive
+    report = asset.metadata["quality_report"]["semantic_report"]
+    assert report["status"] == expected
+    if expected == "unavailable":
+        assert report["reason_code"] == "prompt_too_long_for_semantic_scoring"
+        assert report["details"] == {
+            "token_count": token_count, "token_limit": 77,
+        }
+        assert "semantic_alignment_score" not in report
+        assert "semantic_alignment_score" not in asset.metadata["quality_report"]
+        model.assert_not_called()
+    else:
+        model.assert_called_once()
+        assert "semantic_alignment_score" in report
+
+    # A cache hit must preserve the explicit skip/scored report without a
+    # second inference; then a new generator lease should still succeed.
+    calls_before = model.call_count
+    cached = backend.evaluate(generated_path, positive, negative)
+    assert cached["cache_hit"] is True and cached["status"] == expected
+    assert model.call_count == calls_before
+    with model_service.acquire_runtime("target", "image", wait_timeout=0):
+        pass
+    assert cache._entries["target"].lease_count == 0

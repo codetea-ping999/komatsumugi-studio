@@ -162,6 +162,39 @@ def test_semantic_judge_uses_an_injected_admission_controller(tmp_path):
 # ------------------------------------------------------------- failure paths
 
 
+
+@pytest.mark.parametrize("token_count, expected_status", [(77, "scored"), (445, "unavailable")])
+def test_clip_prompt_budget_does_not_discard_a_saved_image(tmp_path, token_count, expected_status):
+    import torch
+
+    config = _judge_config(tmp_path)
+    admission = RuntimeAdmissionController(capacity=1)
+    backend = _ClipImageBackend(config, ScoreCache(config.cache_dir), admission)
+    file = tmp_path / "saved.png"
+    Image.new("RGB", (4, 4)).save(file)
+    processor = Mock(return_value={"input_ids": torch.zeros((1, token_count), dtype=torch.long)})
+    model = Mock(
+        config=SimpleNamespace(text_config=SimpleNamespace(max_position_embeddings=77)),
+        return_value=SimpleNamespace(
+            image_embeds=torch.tensor([[1.0, 0.0]]),
+            text_embeds=torch.tensor([[1.0, 0.0]]),
+        ),
+    )
+    backend._load_runtime = lambda: (processor, model)
+
+    result = backend.evaluate(file, "example prompt " * 250)
+
+    assert result["status"] == expected_status
+    if expected_status == "unavailable":
+        assert result["reason_code"] == "prompt_too_long_for_semantic_scoring"
+        assert result["details"] == {"token_count": token_count, "token_limit": 77}
+        model.assert_not_called()
+    else:
+        model.assert_called_once()
+    with Image.open(file) as saved:
+        assert saved.size == (4, 4)
+
+
 def test_clip_load_exception_releases_admission(tmp_path):
     admission = RuntimeAdmissionController(capacity=1)
     config = _judge_config(tmp_path)
