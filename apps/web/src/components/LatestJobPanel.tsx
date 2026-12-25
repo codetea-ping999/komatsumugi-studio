@@ -21,6 +21,8 @@ type LatestJobPanelProps = {
   jobAssets?: GalleryItemResponse[];
   selectedAssetId?: string | null;
   onSelectAsset?: (assetId: string) => void;
+  /** Set when the job ran a built-in rule instead of an AI model: what it made. */
+  placeholderNote?: string | null;
 };
 
 /** Ticks on its own so the preview below does not re-render every second. */
@@ -41,6 +43,7 @@ export function LatestJobPanel({
   jobAssets = [],
   selectedAssetId = null,
   onSelectAsset,
+  placeholderNote = null,
 }: LatestJobPanelProps) {
   const t = useT();
   const cancelRequestInFlight = useRef(false);
@@ -98,6 +101,7 @@ export function LatestJobPanel({
             )}
             <span className="history-score">{formatPercent(latestJob.progress * 100)}</span>
           </div>
+          {placeholderNote ? <p className="model-availability-note">{placeholderNote}</p> : null}
           {latestJob.status === "failed" ? (
             <div className="job-failure">
               <strong>{t("生成できませんでした")}</strong>
@@ -236,7 +240,7 @@ export function LatestJobPanel({
             </div>
             <div className="metadata-item">
               <span>{t("品質")}</span>
-              <strong>{formatScore(extractJobQualityScore(latestJob))}</strong>
+              <strong>{placeholderNote ? t("対象外（AI なし）") : formatScore(extractJobQualityScore(latestJob))}</strong>
             </div>
             <div className="metadata-item">
               <span>{t("更新")}</span>

@@ -102,6 +102,18 @@ describe("LatestJobPanel", () => {
     });
   });
 
+  it("says what a no-AI result really contains", () => {
+    render(
+      <LatestJobPanel
+        latestJob={succeededJob}
+        onCancel={() => Promise.resolve()}
+        placeholderNote="AI は使いません。"
+      />,
+    );
+    expect(screen.getByText("AI は使いません。")).toBeTruthy();
+    expect(screen.getByText("対象外（AI なし）")).toBeTruthy();
+  });
+
   it("compares generated variations and selects an individual asset", async () => {
     const user = userEvent.setup();
     const onSelectAsset = vi.fn();
