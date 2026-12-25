@@ -831,7 +831,8 @@ describe("Composer across a reload", () => {
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     const prompt = screen.getByRole("textbox", { name: "プロンプト" });
     expect((prompt as HTMLTextAreaElement).disabled).toBe(false);
-    expect(document.title).toContain("生成中 0%");
+    // An effect sets the title, so it can land just after the button renders.
+    await waitFor(() => expect(document.title).toContain("生成中 0%"));
 
     await user.click(cancel);
     await waitFor(() => {

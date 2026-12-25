@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -180,15 +181,30 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _venv_bin_dir() -> Path:
+    return ROOT / "venv" / ("Scripts" if os.name == "nt" else "bin")
+
+
+def _launchable(command: list[str]) -> list[str]:
+    """Resolve the program through PATH where Windows would not.
+
+    ``npm`` is ``npm.cmd`` on Windows, and CreateProcess only adds ``.exe``.
+    """
+
+    if os.name != "nt":
+        return command
+    return [shutil.which(command[0]) or command[0], *command[1:]]
+
+
 def venv_python() -> str:
-    candidate = ROOT / "venv" / "bin" / "python"
+    candidate = _venv_bin_dir() / ("python.exe" if os.name == "nt" else "python")
     if candidate.exists():
         return str(candidate)
     return sys.executable
 
 
 def venv_executable(name: str) -> str:
-    candidate = ROOT / "venv" / "bin" / name
+    candidate = _venv_bin_dir() / (f"{name}.exe" if os.name == "nt" else name)
     if candidate.exists():
         return str(candidate)
     return name
@@ -196,7 +212,7 @@ def venv_executable(name: str) -> str:
 
 def run_command(command: list[str], *, cwd: Path = ROOT, env: dict[str, str] | None = None) -> None:
     print(f"[RUN] {' '.join(command)}")
-    completed = subprocess.run(command, cwd=cwd, env=env, check=False)
+    completed = subprocess.run(_launchable(command), cwd=cwd, env=env, check=False)
     if completed.returncode != 0:
         raise VerificationError(
             f"Command failed with exit code {completed.returncode}: {' '.join(command)}"
