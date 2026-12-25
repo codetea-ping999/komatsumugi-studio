@@ -10,6 +10,7 @@ from .cache import ModelRuntimeCache, resolve_media_cache_limits
 from .cleanup import release_runtime
 from .cloud_guard import CloudProviderDisabledError, ensure_cloud_provider_enabled
 from .loader import (
+    AceStepExternalLoader,
     AudioCraftMusicgenLoader,
     BaseModelLoader,
     BaseSpeechLoader,
@@ -34,6 +35,7 @@ from .service import (
 )
 
 __all__ = [
+    "AceStepExternalLoader",
     "AudioCraftMusicgenLoader",
     "BaseModelLoader",
     "BaseSpeechLoader",

@@ -23,6 +23,7 @@ from core.quality import (
 from core.schemas import GenerationRequest, GenerationResult
 from generators.base import BaseGenerator
 
+from .acestep import run_acestep_bridge
 from .providers import (
     AudioProviderCapability,
     ensure_capabilities_declared,
@@ -36,6 +37,7 @@ _AUDIO_PARAM_RANGES = {
     "top_k": (0.0, 1000.0),
     "top_p": (0.0, 1.0),
     "bpm": (40.0, 240.0),
+    "inference_steps": (1.0, 200.0),
 }
 _SHORT_DURATION_RANGE = (2.0, 30.0)
 _LONG_DURATION_RANGE = (31.0, 120.0)
@@ -254,6 +256,14 @@ class AudioGenerator(BaseGenerator):
                 requested_model_id=requested_model_id,
                 torch=torch,
                 progress_callback=progress_callback,
+                cancel_requested=cancel_requested,
+            )
+        if manifest.runtime == "acestep-external":
+            return self._generate_acestep(
+                request,
+                manifest=manifest,
+                requested_model_id=requested_model_id,
+                torch=torch,
                 cancel_requested=cancel_requested,
             )
         return self._generate_short_form(
@@ -542,6 +552,136 @@ class AudioGenerator(BaseGenerator):
                     **effective_params,
                 },
                 "duration_seconds_generated": output_duration,
+            },
+            error_message=None,
+        )
+
+    def _generate_acestep(
+        self,
+        request: GenerationRequest,
+        *,
+        manifest: Any,
+        requested_model_id: str | None,
+        torch: Any,
+        cancel_requested: CancelRequested | None,
+    ) -> GenerationResult:
+        """Generate through ACE-Step's own interpreter (see ``acestep.py``)."""
+
+        effective_params = {**manifest.default_params, **request.params}
+        lineage_metadata = _extract_lineage_metadata(effective_params)
+        if lineage_metadata.get("reuse_action") == "melody":
+            raise ValueError(
+                f"Model {manifest.public_model_id!r} does not support melody conditioning."
+            )
+
+        def text_param(name: str) -> str | None:
+            return str(effective_params.get(name) or "").strip() or None
+
+        # Only what ACE-Step understands is read and recorded. MusicGen's
+        # sampling knobs (temperature, top_k, top_p) have no equivalent here.
+        bpm_value = effective_params.get("bpm")
+        structure = text_param("structure")
+        params: dict[str, Any] = {
+            "duration_seconds": max(1, int(effective_params["duration_seconds"])),
+            "guidance_scale": float(effective_params.get("guidance_scale", 7.0)),
+            "inference_steps": int(effective_params.get("inference_steps", 8)),
+            "bpm": int(bpm_value) if bpm_value is not None else None,
+            "mood": (text_param("mood") or "").lower() or None,
+            "genre": (text_param("genre") or "").lower() or None,
+            "instruments": text_param("instruments"),
+            "structure": structure.lower() if structure else None,
+            "postprocess": _coerce_postprocess_flag(effective_params.get("postprocess", True)),
+        }
+        conditioning_prompt = self._build_conditioning_prompt(
+            request.prompt,
+            mood=params["mood"],
+            genre=params["genre"],
+            instruments=params["instruments"],
+            structure=params["structure"],
+            bpm=None,  # ACE-Step takes the tempo as its own argument.
+        )
+
+        # As in the other paths, a cancellation or a failed cancellation probe
+        # is raised only after the lease has exited: stopping the child process
+        # leaves nothing behind in the cached runtime description.
+        cancelled = False
+        probe_error: Exception | None = None
+
+        def should_stop() -> bool:
+            nonlocal cancelled, probe_error
+            cancelled, probe_error = _safe_cancel_requested(cancel_requested)
+            return cancelled or probe_error is not None
+
+        clip = None
+        with self._acquire_runtime(requested_model_id, cancel_requested) as handle:
+            runtime_obj = handle.runtime
+            if not should_stop():
+                clip = run_acestep_bridge(
+                    runtime_obj,
+                    {
+                        "prompt": conditioning_prompt,
+                        "seed": request.seed,
+                        **{
+                            key: params[key]
+                            for key in (
+                                "duration_seconds", "guidance_scale", "inference_steps", "bpm"
+                            )
+                        },
+                    },
+                    should_stop=should_stop,
+                )
+        if probe_error is not None:
+            raise probe_error
+        if cancelled or clip is None:
+            raise GenerationCancelled()
+
+        samples, sampling_rate, info = clip
+        audio_tensor = torch.from_numpy(samples)
+        processed_tensor, postprocess_applied = self._postprocess_music(
+            audio_tensor, sampling_rate, enabled=params["postprocess"], torch=torch
+        )
+        output_id = f"aud_{uuid4().hex}"
+        output_path = self.output_dir / f"{output_id}.wav"
+        self._write_wave_file(
+            output_path, processed_tensor, sampling_rate=sampling_rate, torch=torch
+        )
+        quality_report = evaluate_audio_output(output_path)
+        semantic_report = evaluate_audio_semantics(output_path, conditioning_prompt)
+        enrich_quality_report(quality_report, semantic_report)
+
+        return GenerationResult(
+            job_id=output_id,
+            status="succeeded",
+            outputs=[str(output_path)],
+            previews=[],
+            metadata={
+                "stub": False,
+                "generator": self.__class__.__name__,
+                "media_type": request.media_type,
+                "task_type": self.task_type,
+                "prompt": request.prompt,
+                "conditioning_prompt": conditioning_prompt,
+                "requested_model_id": requested_model_id,
+                "model_id": manifest.public_model_id,
+                "manifest_id": manifest.id,
+                "model_display_name": manifest.display_name,
+                "model_runtime": manifest.runtime,
+                "model_provider": manifest.provider,
+                "loader": manifest.loader,
+                "runtime_adapter": runtime_obj["runtime_adapter"],
+                "device": runtime_obj["device"],
+                "seed": info.get("seed", request.seed),
+                "output_format": "wav",
+                "sampling_rate": sampling_rate,
+                "channels": int(audio_tensor.shape[0]),
+                "default_params": dict(manifest.default_params),
+                "quality_report": quality_report,
+                "audio_postprocess": postprocess_applied,
+                **lineage_metadata,
+                "params": params,
+                "duration_seconds_generated": float(
+                    processed_tensor.shape[-1] / sampling_rate
+                ),
             },
             error_message=None,
         )

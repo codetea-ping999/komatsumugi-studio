@@ -12,6 +12,8 @@ from typing import Any
 
 from core.model_readiness import (
     WEIGHT_PATTERNS,
+    acestep_interpreter,
+    acestep_readiness,
     audiocraft_model_readiness,
     missing_diffusers_files,
     missing_transformers_files,
@@ -521,6 +523,35 @@ class AudioCraftMusicgenLoader(BaseModelLoader):
         xformers_module.ops = ops_module  # type: ignore[attr-defined]
         sys.modules["xformers"] = xformers_module
         sys.modules["xformers.ops"] = ops_module
+
+
+class AceStepExternalLoader(BaseModelLoader):
+    """Describe a local ACE-Step checkout that runs in its own interpreter."""
+
+    def load(self, manifest: ModelManifest) -> dict[str, Any]:
+        if not manifest.local_path:
+            raise ValueError(f"Manifest {manifest.id!r} is missing local_path.")
+        project_root = (_REPO_ROOT / manifest.local_path).resolve()
+        readiness = acestep_readiness(project_root)
+        if not readiness.is_ready:
+            raise FileNotFoundError(readiness.message)
+
+        python_executable, import_paths = acestep_interpreter(project_root)
+        return {
+            "stub": False,
+            "loader": self.__class__.__name__,
+            "manifest_id": manifest.id,
+            "runtime": manifest.runtime,
+            "provider": manifest.provider,
+            "local_path": str(project_root),
+            "device": "external",
+            "runtime_adapter": "acestep_external",
+            "project_root": str(project_root),
+            "bridge_script": str(_REPO_ROOT / "scripts" / "run_acestep_bridge.py"),
+            "python_executable": python_executable,
+            "pythonpath_entries": import_paths,
+            "model_name": manifest.public_model_id,
+        }
 
 
 class ProceduralVideoLoader(BaseModelLoader):
@@ -1040,6 +1071,7 @@ def create_default_loader_registry() -> LoaderRegistry:
         TransformersMusicgenMelodyLoader(),
     )
     registry.register("audiocraft_musicgen_loader", AudioCraftMusicgenLoader())
+    registry.register("acestep_external_loader", AceStepExternalLoader())
     registry.register("procedural_video_loader", ProceduralVideoLoader())
     registry.register("learned_video_loader", LearnedVideoLoader())
     registry.register("procedural_mesh_loader", ProceduralMeshLoader())
@@ -1053,6 +1085,7 @@ def create_default_loader_registry() -> LoaderRegistry:
 
 
 __all__ = [
+    "AceStepExternalLoader",
     "AudioCraftMusicgenLoader",
     "BaseModelLoader",
     "BaseSpeechLoader",

@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePath
@@ -54,6 +56,13 @@ _TRANSFORMERS_PROCESSOR_CONFIGS: tuple[str, ...] = (
 _AUDIOCRAFT_MODEL_FILES: tuple[str, ...] = (
     "state_dict.bin",
     "compression_state_dict.bin",
+)
+#: Everything ACE-Step looks for before it falls back to downloading.
+_ACESTEP_COMPONENTS: tuple[str, ...] = (
+    "acestep-v15-turbo",
+    "vae",
+    "Qwen3-Embedding-0.6B",
+    "acestep-5Hz-lm-1.7B",
 )
 _AUDIOCRAFT_T5_FILES: tuple[str, ...] = (
     "config.json",
@@ -221,6 +230,8 @@ def evaluate_readiness(
         return transformers_model_readiness(model_root)
     if runtime == "audiocraft":
         return audiocraft_model_readiness(model_root)
+    if runtime == "acestep-external":
+        return acestep_readiness(model_root)
     if runtime == "learned":
         return _learned_runtime_readiness(model_root, params, repo_root=repo_root)
     if runtime == "llama_cpp":
@@ -531,6 +542,67 @@ def missing_transformers_files(model_path: Path) -> list[str]:
     )
     missing.extend(_missing_tokenizer_assets(model_path))
     return missing
+
+
+def acestep_interpreter(project_root: Path) -> tuple[str, list[str]]:
+    """Return the interpreter and extra import paths ACE-Step runs with.
+
+    ``ACESTEP_PYTHON`` / ``ACESTEP_PYTHONPATH`` win over ``local-runtime.json``,
+    which wins over a ``.venv`` inside the project.
+    """
+
+    config: dict[str, Any] = {}
+    config_path = project_root / "local-runtime.json"
+    if config_path.is_file():
+        loaded = json.loads(config_path.read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            raise ValueError("local-runtime.json must contain a JSON object.")
+        config = loaded
+
+    env_path = os.getenv("ACESTEP_PYTHONPATH", "").strip()
+    entries = env_path.split(os.pathsep) if env_path else config.get("pythonpath_entries")
+    if entries is not None and not isinstance(entries, list):
+        raise ValueError("local-runtime.json pythonpath_entries must be a list.")
+    import_paths = [str(entry).strip() for entry in entries or [] if str(entry).strip()]
+
+    configured = os.getenv("ACESTEP_PYTHON", "").strip() or str(
+        config.get("python_executable") or ""
+    ).strip()
+    if configured:
+        return configured, import_paths
+    relative = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
+    return str(project_root / ".venv" / relative), import_paths
+
+
+def acestep_readiness(project_root: Path) -> ModelReadiness:
+    """Check ACE-Step's code, checkpoints and separate interpreter."""
+
+    missing = [] if (project_root / "acestep").is_dir() else ["acestep"]
+    for component in _ACESTEP_COMPONENTS:
+        directory = project_root / "checkpoints" / component
+        if not any(any(directory.glob(pattern)) for pattern in WEIGHT_PATTERNS):
+            missing.append(f"checkpoints/{component}")
+    try:
+        python_executable, import_paths = acestep_interpreter(project_root)
+    except (OSError, ValueError) as exc:
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION, f"ACE-Step local-runtime.json is invalid: {exc}"
+        )
+    if missing:
+        return ModelReadiness(
+            STATUS_MISSING_FILES,
+            "ACE-Step files are missing: " + ", ".join(missing),
+            tuple(missing),
+        )
+    if not Path(python_executable).is_file() or not all(
+        Path(entry).exists() for entry in import_paths
+    ):
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            "ACE-Step's Python environment was not found. Update python_executable and "
+            "pythonpath_entries in local-runtime.json.",
+        )
+    return ModelReadiness(STATUS_READY, "ACE-Step runtime files are ready.")
 
 
 def _learned_runtime_readiness(
