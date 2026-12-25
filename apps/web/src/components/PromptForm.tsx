@@ -1,3 +1,4 @@
+import { isPlaceholderModel, placeholderNote } from "../lib/placeholderModels";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   audioGenreOptions,
@@ -1493,8 +1494,8 @@ export function PromptForm({
                   : mediaType === "audio"
                     ? t("使える音声モデルから選びます")
                     : mediaType === "3d"
-                      ? t("使える 3D モデルから選びます。重みがなくても基本の立体は作れます")
-                      : t("使える動画モデルから選びます。重みがなくても絵コンテは作れます")}
+                      ? t("使える 3D モデルから選びます")
+                      : t("使える動画モデルから選びます")}
               </p>
             </div>
             {modelOptions.length > 0 ? (
@@ -1531,6 +1532,7 @@ export function PromptForm({
                       disabled={!option.isAvailable}
                     >
                       {option.displayName}
+                      {isPlaceholderModel(option) ? t("（AI なし）") : ""}
                       {option.isAvailable ? "" : " (not installed)"}
                     </option>
                   ))}
@@ -1565,6 +1567,9 @@ export function PromptForm({
             ) : null}
           </div>
 
+          {isPlaceholderModel(selectedModel) ? (
+            <p className="model-availability-note">{t(placeholderNote(mediaType))}</p>
+          ) : null}
           {unavailableModels.length > 0 ? (
             <p className="model-availability-note" role="status" aria-live="polite">
               {t("未配置: {names}。配置先と必要なファイルは「準備」画面で確認できます。", {

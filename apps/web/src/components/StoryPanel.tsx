@@ -1,3 +1,4 @@
+import { placeholderNote } from "../lib/placeholderModels";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyStoryResult,
@@ -36,6 +37,8 @@ type BusyScene = {
 };
 
 export type StoryPanelProps = {
+  /** The text model only fills in templates, so say so before writing. */
+  writesFromTemplate?: boolean;
   /** Text model to write with; empty falls back to the API default. */
   modelId: string;
   projectId?: string;
@@ -297,13 +300,13 @@ function StoryScenes({
                                     aria-busy={isProceduralBusy}
                                     title={
                                       hasSource
-                                        ? t("モデル不要の絵コンテ動画を生成して、このシーンに紐付ける")
+                                        ? t("文字と図形だけの絵コンテ動画（AI なし）を作って、このシーンに紐付ける")
                                         : t("ビジュアルのもとになる画像プロンプトがありません")
                                     }
                                   >
                                     {isProceduralBusy
                                       ? t("絵コンテ動画を生成中…")
-                                      : t("絵コンテ動画を生成（モデル不要）")}
+                                      : t("絵コンテ動画を作る（AI なし）")}
                                   </button>
                                 ) : null}
                               </Fragment>
@@ -363,6 +366,7 @@ export function StoryPanel({
   initialStoryId = "",
   onStoryUpdated,
   refreshRevision = 0,
+  writesFromTemplate = false,
 }: StoryPanelProps) {
   const t = useT();
   const [stories, setStories] = useState<StorySummary[]>([]);
@@ -910,6 +914,9 @@ export function StoryPanel({
             </p>
           ) : null}
 
+          {writesFromTemplate ? (
+            <p className="model-availability-note">{t(placeholderNote("text"))}</p>
+          ) : null}
           <ol className="story-stage-list" aria-label={t("執筆段階")}>
             {storyStages.map((stage, index) => {
               const isPending = pending?.task === stage.task;
