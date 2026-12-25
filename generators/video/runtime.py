@@ -106,6 +106,10 @@ class BaseVideoRuntime(ABC):
         """Render a video asset and return its file paths and metadata."""
 
 
+# About 900 MB of RGB frames: over three minutes at the default size and fps.
+MAX_RENDER_PIXELS = 300_000_000
+
+
 def coerce_procedural_render_params(effective_params: dict[str, Any]) -> dict[str, Any]:
     """Coerce and pop the procedural runtime's own request-owned numeric params.
 
@@ -130,6 +134,13 @@ def coerce_procedural_render_params(effective_params: dict[str, Any]) -> dict[st
     fps = max(4, int(effective_params.pop("fps", 8)))
     duration_seconds = max(2, int(effective_params.pop("duration_seconds", 4)))
     num_frames = max(12, int(effective_params.pop("num_frames", duration_seconds * fps)))
+    # Every frame is held in memory until the GIF is written, so an oversized
+    # request would take the whole API process down instead of failing one job.
+    if width * height * num_frames > MAX_RENDER_PIXELS:
+        raise ValueError(
+            f"Storyboard is too large to render: {num_frames} frames at "
+            f"{width}x{height}. Use a shorter duration, a lower fps, or a smaller size."
+        )
     return {
         "width": width,
         "height": height,

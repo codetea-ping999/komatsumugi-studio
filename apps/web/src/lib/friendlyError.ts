@@ -16,6 +16,10 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
     message: "VOICEVOX に接続できませんでした。VOICEVOX を起動してから、もう一度生成してください。",
   },
   {
+    pattern: /Storyboard is too large to render/i,
+    message: "長さかサイズが大きすぎて作れません。秒数を短くするか、サイズを小さくしてください。",
+  },
+  {
     pattern: /out of memory|Invalid buffer size/i,
     message:
       "メモリが足りませんでした。サイズや別案の数を小さくするか、ほかの重いアプリを閉じてから試してください。",
