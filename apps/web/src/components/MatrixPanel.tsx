@@ -17,6 +17,7 @@ import {
 import { createOutputUrl } from "../studioClient";
 import { jobStatusLabel } from "../lib/jobStatus";
 import { useLocale, useT } from "../i18n";
+import { placeholderNote } from "../lib/placeholderModels";
 import { isGifAsset } from "../studio";
 import { MotionSafeGif } from "./MediaPreview";
 
@@ -30,6 +31,8 @@ export type MatrixPanelProps = {
   /** Media types with no usable model, so a sweep would only produce failures. */
   missingMedia?: Record<string, boolean>;
   onOpenSetup?: () => void;
+  /** Media types whose default runtime uses no AI model. */
+  noAiMedia?: Partial<Record<"text" | "video", boolean>>;
 };
 
 const templateLabels: Record<string, string> = {
@@ -280,6 +283,7 @@ export function MatrixPanel({
   onInspectItem,
   missingMedia,
   onOpenSetup,
+  noAiMedia,
 }: MatrixPanelProps) {
   const t = useT();
   const { locale } = useLocale();
@@ -610,6 +614,12 @@ export function MatrixPanel({
                   ? t("{count} 件を生成", { count: plannedItems })
                   : t("生成")}
             </button>
+            {selectedTemplate?.media_type === "text" && noAiMedia?.text ? (
+              <p className="model-availability-note">{t(placeholderNote("text"))}</p>
+            ) : null}
+            {selectedTemplate?.media_type === "video" && noAiMedia?.video ? (
+              <p className="model-availability-note">{t(placeholderNote("video"))}</p>
+            ) : null}
             {isModelMissing ? (
               <>
                 <span role="status">

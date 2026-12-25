@@ -198,7 +198,7 @@ function App() {
     video: [],
     "3d": [],
   });
-  const [storyWritesFromTemplate, setStoryWritesFromTemplate] = useState(false);
+  const [textUsesTemplate, setTextUsesTemplate] = useState(false);
   const [modelLoadState, setModelLoadState] = useState<Record<MediaType, ModelLoadState>>({
     image: "idle",
     audio: "idle",
@@ -627,9 +627,9 @@ function App() {
     }
   }
 
-  // The story screen always writes with the server's default text model.
+  // The story and compare screens always write with the server's default text model.
   useEffect(() => {
-    if (view !== "story") {
+    if (view !== "story" && view !== "compare") {
       return undefined;
     }
     let isCurrent = true;
@@ -637,7 +637,7 @@ function App() {
       .then((payload) => {
         if (isCurrent) {
           const textModel = payload.models.map(normalizeModelOption).find((model) => model.isDefault);
-          setStoryWritesFromTemplate(isPlaceholderModel(textModel));
+          setTextUsesTemplate(isPlaceholderModel(textModel));
         }
       })
       .catch(() => undefined);
@@ -1831,7 +1831,7 @@ function App() {
           <>
             <StoryPanel
               modelId=""
-              writesFromTemplate={storyWritesFromTemplate}
+              writesFromTemplate={textUsesTemplate}
               projectId={selectedProjectId}
               awaitJob={awaitJobCompletion}
               initialStoryId={storySync.storyId}
@@ -1894,6 +1894,10 @@ function App() {
               image: readinessByMedia.image === "missing",
               audio: readinessByMedia.audio === "missing",
               video: readinessByMedia.video === "missing",
+            }}
+            noAiMedia={{
+              text: textUsesTemplate,
+              video: isPlaceholderModel(modelOptionsByMedia.video.find((model) => model.isDefault)),
             }}
             onOpenSetup={() => setView("setup")}
             onInspectItem={(item) => {

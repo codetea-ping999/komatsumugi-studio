@@ -280,7 +280,13 @@ def _serialize_gallery_item(
         project_name=project.name if project is not None else None,
         media_type=asset.media_type,
         prompt=asset.prompt,
-        model_id=asset.model_id or source_job.request.model_id or "default",
+        model_id=(
+            asset.model_id
+            or source_job.request.model_id
+            # A request that named no model ran the default one: name what really ran.
+            or str(asset.metadata.get("model_id") or "")
+            or "default"
+        ),
         output_path=asset.path,
         preview_path=asset.preview_path,
         created_at=asset.created_at,

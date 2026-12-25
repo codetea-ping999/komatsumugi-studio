@@ -1,3 +1,4 @@
+import { isPlaceholderModelId } from "../lib/placeholderModels";
 import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
 import { ImageTakeComparison } from "./ImageTakeComparison";
@@ -339,7 +340,10 @@ export function AssetDetailPanel({
           </div>
           <div className="metadata-item">
             <span>{t("モデル")}</span>
-            <strong>{detail.model_id}</strong>
+            <strong>
+              {detail.model_id}
+              {isPlaceholderModelId(detail.model_id) ? t("（AI なし）") : ""}
+            </strong>
           </div>
           <div className="metadata-item">
             <span>{t("作成")}</span>
@@ -352,7 +356,9 @@ export function AssetDetailPanel({
           <div className="metadata-item">
             <span>{t("品質")}</span>
             <strong>
-              {formatScore(detail.quality_score_calibrated ?? detail.quality_score)}
+              {isPlaceholderModelId(detail.model_id)
+                ? t("対象外（AI なし）")
+                : formatScore(detail.quality_score_calibrated ?? detail.quality_score)}
             </strong>
           </div>
           <div className="metadata-item">

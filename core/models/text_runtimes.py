@@ -44,8 +44,6 @@ _FIELD_PHRASES: dict[str, str] = {
     "image_negative": "blurry, low quality, distorted anatomy, watermark",
     "bgm_mood": "{mood}",
     "camera": "ken_burns_in",
-    "text": "{subject}が{mood}に導かれて動き出す物語。",
-    "hook": "{subject}の選択が結末を変える",
     "tone": "{mood}",
     "act": "第{index}幕",
     "purpose": "場面{index}の役割を果たす",
@@ -64,6 +62,23 @@ _FIELD_PHRASES: dict[str, str] = {
     "prompt_fragment": "{subject}, {mood}, consistent character design",
     "negative_fragment": "inconsistent features, extra limbs",
 }
+
+# A logline request asks for several candidates to choose from, so each one takes
+# a different angle. Past the end of the list the angles repeat with a number.
+_TEXT_ANGLES: tuple[str, ...] = (
+    "{subject}が{mood}に導かれて動き出す物語。",
+    "{subject}。失いかけたものを取り戻すため、{mood}の中で一度きりの賭けに出る。",
+    "{subject}。隠されていた事実を知り、{mood}の中で信じてきたものを問い直す。",
+    "{subject}。思いがけない出会いが、{mood}に包まれた日常を変えていく。",
+    "{subject}。残された時間はわずか。{mood}の中で最後の選択を迫られる。",
+)
+_HOOK_ANGLES: tuple[str, ...] = (
+    "{subject}の選択が結末を変える",
+    "取り戻すために、何を手放すのか",
+    "知ってしまった事実に、どう向き合うのか",
+    "出会いは救いか、それとも始まりか",
+    "時間切れの前に、何を選ぶのか",
+)
 
 _DEFAULT_SUBJECT = "主人公"
 _DEFAULT_MOOD = "静かな緊張"
@@ -413,6 +428,11 @@ def _string_value(
         return _SCENE_ARC_NARRATION[role].format(
             subject=subject, mood=mood, anchor=_subject_anchor(subject)
         )
+    if field_name in ("text", "hook"):
+        angles = _TEXT_ANGLES if field_name == "text" else _HOOK_ANGLES
+        cycle, position = divmod(index - 1, len(angles))
+        phrase = angles[position].format(subject=subject, mood=mood)
+        return f"{phrase}（{cycle + 1}）" if cycle else phrase
     if template is not None:
         return template.format(subject=subject, mood=mood, index=index)
 
