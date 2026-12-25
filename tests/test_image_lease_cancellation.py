@@ -7,6 +7,7 @@ skill's deterministic-proof requirement.
 """
 
 from threading import Event, Thread
+import sys
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
@@ -195,6 +196,28 @@ def test_lora_runtime_mutation_occurs_while_lease_is_active(tmp_path, monkeypatc
     assert result.metadata["lora_scale"] == 0.8
 
 
+@pytest.mark.parametrize("with_lora", [False, True])
+def test_null_lora_scale_is_treated_as_unspecified(tmp_path, monkeypatch, with_lora):
+    # Replaying an image made without a LoRA sends back the recorded
+    # ``lora_path: None`` / ``lora_scale: None``.
+    generator, *_ = _build(tmp_path, monkeypatch)
+    lora_file = tmp_path / "style.safetensors"
+    lora_file.write_bytes(b"fake-lora")
+
+    result = generator.run(
+        _request(
+            width=64,
+            height=64,
+            steps=1,
+            lora_path=str(lora_file) if with_lora else None,
+            lora_scale=None,
+        )
+    )
+
+    assert result.status == "succeeded"
+    assert result.metadata["lora_scale"] == (1.0 if with_lora else None)
+
+
 def test_invalid_numeric_parameters_do_not_invalidate_a_healthy_runtime(tmp_path, monkeypatch):
     generator, service, cache, loader, pipelines = _build(tmp_path, monkeypatch)
     # Populate the cache with a healthy, already-loaded runtime first.
@@ -213,6 +236,20 @@ def test_invalid_numeric_parameters_do_not_invalidate_a_healthy_runtime(tmp_path
     assert cache._entries["target"].state is RuntimeState.READY
     assert cache._entries["target"].lease_count == 0
     assert pipelines["target"].calls == []  # inference never started
+
+
+def test_lora_without_peft_is_rejected_before_the_model_loads(tmp_path, monkeypatch):
+    generator, _service, _cache, loader, _pipelines = _build(tmp_path, monkeypatch)
+    lora_file = tmp_path / "style.safetensors"
+    lora_file.write_bytes(b"fake")
+    monkeypatch.setitem(sys.modules, "peft", None)  # makes the import fail
+
+    with pytest.raises(RuntimeError, match="needs the PEFT package.*restart the Studio"):
+        generator.run(_request(width=64, height=64, steps=1, lora_path=str(lora_file)))
+    loader.load.assert_not_called()
+
+    # A request without a LoRA does not need PEFT.
+    assert generator.run(_request(width=64, height=64, steps=1)).status == "succeeded"
 
 
 def test_invalid_lora_path_discovered_before_mutation_does_not_invalidate(
