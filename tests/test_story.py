@@ -123,6 +123,16 @@ class ApplyTextResultTests(unittest.TestCase):
         self.assertEqual(story.logline, "")
         self.assertEqual(story.source_job_ids, [])
 
+    def test_logline_never_replaces_an_existing_one(self) -> None:
+        story = _story(logline="Mine")
+        payload = {"loglines": [{"text": "A"}, {"text": "B"}]}
+
+        merged = apply_text_result(story, "logline", payload, job_id="job_1")
+
+        self.assertEqual(merged.logline, "Mine")
+        texts = [entry["text"] for entry in merged.metadata["logline_candidates"]]
+        self.assertEqual(texts, ["Mine", "A", "B"])
+
     def test_beat_sheet_assigns_stable_ids_and_order(self) -> None:
         merged = apply_text_result(
             _story(),
