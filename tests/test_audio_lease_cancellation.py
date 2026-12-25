@@ -41,11 +41,13 @@ class _FakeShortFormModel:
     def __init__(self, *, fail: bool = False) -> None:
         self.fail = fail
         self.generate_calls = 0
+        self.last_kwargs: dict = {}
 
     def generate(self, **kwargs):
         import torch
 
         self.generate_calls += 1
+        self.last_kwargs = kwargs
         if self.fail:
             raise RuntimeError("provider failed")
         sample_count = 4000
@@ -310,6 +312,18 @@ def test_short_form_generation_success_produces_wav_and_reuses_runtime(tmp_path,
     with service.acquire_runtime("target", "audio", wait_timeout=0):
         pass
     assert loader.load.call_count == 1
+
+
+def test_story_scene_params_are_kept_out_of_the_music_model(tmp_path, monkeypatch):
+    from core.story.binding import scene_binding_params
+
+    generator, *_, model, _processor = _build_short_form(tmp_path, monkeypatch)
+    binding = scene_binding_params("story_1", "scene_01", "music")
+
+    result = generator.generate(_short_form_request(**binding))
+
+    assert not binding.keys() & model.last_kwargs.keys()
+    assert binding.items() <= result.metadata.items()
 
 
 def test_short_form_provider_failure_still_invalidates(tmp_path, monkeypatch):

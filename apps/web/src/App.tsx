@@ -26,6 +26,7 @@ import { AssetDetailPanel, type FeedbackFormValues } from "./components/AssetDet
 import { GalleryBrowser } from "./components/GalleryBrowser";
 import { LatestJobPanel } from "./components/LatestJobPanel";
 import { MatrixPanel } from "./components/MatrixPanel";
+import { ModelInstallList } from "./components/ModelInstallList";
 import { SetupPanel } from "./components/SetupPanel";
 import { BackendConnectionPanel } from "./components/BackendConnectionPanel";
 import { StoryPanel } from "./components/StoryPanel";
@@ -37,7 +38,7 @@ import {
   type MediaReadiness,
   type ModelLoadState,
 } from "./lib/mediaReadiness";
-import { getInstallGuide, learnedVideoSetup } from "./lib/modelInstallGuide";
+import { learnedVideoSetup } from "./lib/modelInstallGuide";
 import { apiDownloadClient } from "./lib/modelDownloads";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import {
@@ -880,6 +881,16 @@ function App() {
     }
   }
 
+  /** Why a finished job failed, in words; empty when the API gave no reason. */
+  async function loadJobFailureReason(jobId: string): Promise<string> {
+    try {
+      const payload = await requestJson<JobResponse>(`/jobs/${jobId}`);
+      return payload.error_message ? friendlyError(payload.error_message, t) : "";
+    } catch {
+      return "";
+    }
+  }
+
   async function handleCancelLatestJob(): Promise<void> {
     if (!latestJob || latestJob.status === "cancel_requested" || terminalStatuses.has(latestJob.status)) {
       return;
@@ -1469,24 +1480,25 @@ function App() {
                     {t("{media}のモデルがまだ置かれていません", { media: t(mediaKindLabels[mediaType]) })}
                   </h2>
                   <p>
-                    {t("{media}を作るには、次のどれかのモデルを models/ に置いてから「再確認」を押してください。", {
+                    {t("{media}を作るには、モデルが 1 つ必要です。「ダウンロード…」を押すと、ここで取得して使えるようになります。", {
                       media: t(mediaKindLabels[mediaType]),
                     })}
                   </p>
-                  <ul className="setup-callout__models">
-                    {activeModels.map((model) => (
-                      <li key={model.id}>
-                        <strong>{model.displayName}</strong>
-                        <span>{t(getInstallGuide(mediaType, model)?.note ?? "配置先は準備画面で確認できます。")}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <ModelInstallList
+                    mediaType={mediaType}
+                    models={activeModels}
+                    onInstallLocalModel={handleInstallLocalModel}
+                    downloadClient={apiDownloadClient}
+                    onModelsChanged={(media) => {
+                      void loadModels(media);
+                    }}
+                  />
                   <div className="setup-callout__actions">
                     {readyAlternatives.map((media) => (
                       <button
                         key={media}
                         type="button"
-                        className="primary-button"
+                        className="secondary-button"
                         onClick={() => setMediaType(media)}
                       >
                         {t("{media}をつくる", { media: t(mediaKindLabels[media]) })}
@@ -1795,6 +1807,7 @@ function App() {
               modelId=""
               projectId={selectedProjectId}
               awaitJob={awaitJobCompletion}
+              jobFailureReason={loadJobFailureReason}
               initialStoryId={storySync.storyId}
               onStoryUpdated={handleStoryUpdated}
               refreshRevision={timelineRevision}
@@ -1908,6 +1921,17 @@ function App() {
               isRetrying={Object.values(modelLoadState).includes("loading")}
               onInstallLocalModel={handleInstallLocalModel}
               downloadClient={apiDownloadClient}
+              onUseModel={(media, model) => {
+                const { width, height, steps, guidance_scale: guidance } = model.defaultParams;
+                loadDraftIntoComposer(media, {
+                  modelId: model.id,
+                  ...(typeof width === "number" ? { width } : {}),
+                  ...(typeof height === "number" ? { height } : {}),
+                  ...(typeof steps === "number" ? { steps } : {}),
+                  ...(typeof guidance === "number" ? { guidanceScale: guidance } : {}),
+                });
+                setView("create");
+              }}
               onModelsChanged={(media) => {
                 void loadModels(media);
               }}

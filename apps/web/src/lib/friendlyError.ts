@@ -12,6 +12,30 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
     message: "API に接続できませんでした。起動しているか「準備」画面で確認してください。",
   },
   {
+    pattern: /needs you to accept its licence on Hugging Face/i,
+    message: "配布元での同意とサインインがまだのため、ダウンロードできません。次の 2 つを済ませてから、もう一度押してください。",
+  },
+  {
+    pattern: /^Not enough free disk space/i,
+    message: "空き容量が足りません。ディスクの空きを増やしてから、もう一度押してください。",
+  },
+  {
+    pattern: /^The install location already has files/i,
+    message: "配置先に別のファイルがあります。置き換えると、今あるファイルは消さずに、日時を付けた隣のフォルダへ移します。",
+  },
+  {
+    pattern: /^Hugging Face could not be reached/i,
+    message: "配布元（Hugging Face）に接続できませんでした。インターネット接続を確認して、もう一度押してください。",
+  },
+  {
+    pattern: /^Downloading \S+ failed/i,
+    message: "ダウンロードが途中で止まりました。もう一度押すと最初からやり直します。",
+  },
+  {
+    pattern: /model files are missing|^Model path does not exist|weights are incomplete/i,
+    message: "使うモデルがまだ入っていません。「準備」画面でダウンロードするか、モデルのフォルダを置いてください。",
+  },
+  {
     pattern: /VOICEVOX engine is not running/i,
     message: "VOICEVOX に接続できませんでした。VOICEVOX を起動してから、もう一度生成してください。",
   },

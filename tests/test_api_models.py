@@ -13,6 +13,7 @@ IMPORT_ERROR: Exception | None = None
 
 try:
     from fastapi.testclient import TestClient
+    import httpx
 
     from apps.api.main import create_app
     from bootstrap import create_application_services
@@ -206,7 +207,7 @@ class ModelsApiTests(unittest.TestCase):
         self.assertEqual(len(response.json()["models"]), 1)
         self.assertEqual(response.json()["models"][0]["id"], "custom-musicgen")
 
-    def test_voicevox_endpoint_is_configured_without_local_model_files(self) -> None:
+    def test_voicevox_is_available_only_while_its_engine_answers(self) -> None:
         with TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             manifest_root = root / "manifests"
@@ -233,16 +234,25 @@ class ModelsApiTests(unittest.TestCase):
             )
             client = TestClient(create_app(services, start_job_runner=False))
 
-            with patch.dict(os.environ, {"VOICEVOX_BASE_URL": ""}):
-                response = client.get("/models?media_type=audio")
+            request = httpx.Request("GET", "http://127.0.0.1:50021/version")
+            with (
+                patch.dict(os.environ, {"VOICEVOX_BASE_URL": ""}),
+                patch("httpx.get", side_effect=httpx.ConnectError("refused")),
+            ):
+                stopped = client.get("/models?media_type=audio").json()["models"][0]
+            with (
+                patch.dict(os.environ, {"VOICEVOX_BASE_URL": ""}),
+                patch("httpx.get", return_value=httpx.Response(200, request=request)),
+            ):
+                running = client.get("/models?media_type=audio").json()["models"][0]
 
-        self.assertEqual(response.status_code, 200)
-        model = response.json()["models"][0]
-        self.assertTrue(model["is_available"])
-        self.assertEqual(model["runtime_status"], "configured")
-        self.assertIn("http://127.0.0.1:50021", model["availability_message"])
-        self.assertNotIn("private/path", model["availability_message"])
-        self.assertIn("fail that job", model["availability_message"])
+        self.assertFalse(stopped["is_available"])
+        self.assertEqual(stopped["runtime_status"], "not_running")
+        self.assertTrue(running["is_available"])
+        self.assertEqual(running["runtime_status"], "ready")
+        for model in (stopped, running):
+            self.assertIn("http://127.0.0.1:50021", model["availability_message"])
+            self.assertNotIn("private/path", model["availability_message"])
 
     def test_learned_scaffold_model_is_not_reported_available(self) -> None:
         with TemporaryDirectory() as tmp_dir:
