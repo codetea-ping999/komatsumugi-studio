@@ -212,7 +212,14 @@ def spawn_download(spec: ModelDownloadSpec, target: Path) -> DownloadProcess:
             "local_dir": str(target),
         }
     )
-    env = dict(os.environ, HF_HUB_DISABLE_PROGRESS_BARS="1", HF_HUB_DISABLE_TELEMETRY="1")
+    env = dict(
+        os.environ,
+        HF_HUB_DISABLE_PROGRESS_BARS="1",
+        HF_HUB_DISABLE_TELEMETRY="1",
+        # Xet writes a file only in large late bursts, so progress (the folder's
+        # size) would look stuck for minutes. Plain HTTP grows the file steadily.
+        HF_HUB_DISABLE_XET="1",
+    )
     repo_root = Path(__file__).resolve().parent.parent
     with log_path.open("wb") as log:
         process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+from unittest import mock
 
 from pydantic import ValidationError
 
@@ -266,6 +267,16 @@ class ModelDownloadManagerTests(unittest.TestCase):
             self.assertEqual(finished.status, "failed")
             self.assertEqual(finished.error_code, "incomplete_source")
             self.assertFalse((destination / "model_index.json").exists())
+
+
+class SpawnDownloadTests(unittest.TestCase):
+    def test_the_child_uses_plain_http_so_progress_keeps_moving(self) -> None:
+        with (
+            TemporaryDirectory() as tmp,
+            mock.patch.object(model_download.subprocess, "Popen") as popen,
+        ):
+            model_download.spawn_download(ModelDownloadSpec.model_validate(_spec()), Path(tmp))
+        self.assertEqual(popen.call_args.kwargs["env"]["HF_HUB_DISABLE_XET"], "1")
 
 
 class RemoveStaleDownloadsTests(unittest.TestCase):
