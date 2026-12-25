@@ -13,6 +13,11 @@ import {
   type MetricsSummaryResponse,
 } from "../studio";
 import { mediaKindLabels, type MediaReadiness } from "../lib/mediaReadiness";
+import {
+  hasOnlyPlaceholderModels,
+  isPlaceholderModel,
+  placeholderNote,
+} from "../lib/placeholderModels";
 import { useT } from "../i18n";
 import { useModelDownloads, type ModelDownloads } from "../hooks/useModelDownloads";
 import type { ModelDownloadClient } from "../lib/modelDownloads";
@@ -156,14 +161,19 @@ export function SetupPanel({
             const readiness = readinessByMedia[media];
             const models = modelsByMedia[media];
             const available = models.filter((model) => model.isAvailable);
+            const placeholderOnly = readiness === "ready" && hasOnlyPlaceholderModels(models);
             const missing = models.filter((model) => needsCard(model) && model !== learnedVideo);
             return (
               <li key={media} className="setup-row">
                 <div className="setup-row__head">
                   <strong>{t(mediaKindLabels[media])}</strong>
-                  <span className={`setup-status setup-status--${readiness}`}>
-                    <span aria-hidden="true">{readinessMark[readiness]}</span>{" "}
-                    {t(readinessText[readiness])}
+                  <span
+                    className={`setup-status setup-status--${placeholderOnly ? "missing" : readiness}`}
+                  >
+                    <span aria-hidden="true">
+                      {placeholderOnly ? readinessMark.missing : readinessMark[readiness]}
+                    </span>{" "}
+                    {placeholderOnly ? t("AI なし（仮の出力のみ）") : t(readinessText[readiness])}
                   </span>
                   <span className="setup-row__summary">
                     {readiness === "ready"
@@ -177,6 +187,16 @@ export function SetupPanel({
                           : ""}
                   </span>
                 </div>
+                {readiness === "ready" && available.some(isPlaceholderModel) ? (
+                  <p className="section-footnote">
+                    {available
+                      .filter(isPlaceholderModel)
+                      .map((model) => model.displayName)
+                      .join(t("、"))}
+                    {": "}
+                    {t(placeholderNote(media))}
+                  </p>
+                ) : null}
                 {missing.length > 0 ? (
                   <ul className="setup-missing">
                     {missing.map((model) => cardFor(media, model))}
@@ -187,7 +207,7 @@ export function SetupPanel({
           })}
         </ul>
         <p className="section-footnote">
-          {t("重みが無くても、文章と動画（絵コンテ）はすぐに作れます。画像と音楽は models/ にモデルを置くと使えるようになります。")}
+          {t("モデルが無くても作れるのは、文章のひな形、絵コンテ、基本の立体だけです。AI で作るには、作りたい種類のモデルを用意してください。")}
         </p>
       </section>
 

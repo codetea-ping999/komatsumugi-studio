@@ -462,7 +462,7 @@ describe("StoryPanel", () => {
     await user.selectOptions(screen.getByLabelText("編集中のストーリー"), "story_1");
 
     await user.click(
-      await screen.findByRole("button", { name: "絵コンテ動画を生成（モデル不要）" }),
+      await screen.findByRole("button", { name: "絵コンテ動画を作る（AI なし）" }),
     );
 
     const generate = calls.find((call) => call.url.includes("/scenes/scene_01/generate"));
