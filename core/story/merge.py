@@ -73,9 +73,15 @@ def _merge_logline(
     # Every candidate is kept: picking the logline is an editorial decision the
     # user makes later, and re-running generation to see a rejected option again
     # would cost another inference pass.
+    # A logline the story already has may be hand-written, so asking for new
+    # options never replaces it. It joins the candidates so that adopting another
+    # one can be undone.
+    current = story.logline.strip()
+    if current and all(str(entry.get("text", "")).strip() != current for entry in candidates):
+        candidates = [{"text": current}, *candidates]
     metadata["logline_candidates"] = candidates
     return {
-        "logline": str(candidates[0].get("text", "")).strip(),
+        "logline": current or str(candidates[0].get("text", "")).strip(),
         "metadata": metadata,
     }
 
