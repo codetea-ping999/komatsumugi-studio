@@ -4,6 +4,20 @@ from apps.api.main import create_app
 from bootstrap import create_application_services
 
 
+def test_gallery_names_the_model_that_ran_when_none_was_requested(tmp_path):
+    services = create_application_services(
+        db_path=tmp_path / "jobs.db", output_dir=tmp_path / "outputs"
+    )
+    client = TestClient(create_app(services, start_job_runner=False))
+    response = client.post(
+        "/generate/video",
+        json={"prompt": "blue sky", "params": {"duration_seconds": 2, "fps": 6}},
+    )
+    assert response.status_code == 201
+    assert services.job_runner.run_once() is not None
+    assert client.get("/gallery").json()[0]["model_id"] == "storyboard-video"
+
+
 def test_gallery_tags_are_persistent_and_filtered_before_paging(tmp_path, monkeypatch):
     services = create_application_services(
         db_path=tmp_path / "jobs.db", output_dir=tmp_path / "outputs"

@@ -109,6 +109,17 @@ class TemplateRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(len(payload["loglines"]), 5)
 
+    def test_every_requested_logline_is_different(self) -> None:
+        generate = build_template_runtime()
+        payload = json.loads(
+            generate(
+                "### BRIEF\n- premise: p\n- count: 12\n",
+                json_schema=get_story_task("logline").json_schema(),
+            )
+        )
+        texts = [entry["text"] for entry in payload["loglines"]]
+        self.assertEqual(len(set(texts)), 12)
+
     def test_plain_text_generation_without_a_schema(self) -> None:
         generate = build_template_runtime()
         text = generate("### BRIEF\n- subject: 少女\n")

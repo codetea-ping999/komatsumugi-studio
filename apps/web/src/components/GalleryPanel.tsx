@@ -1,3 +1,4 @@
+import { isPlaceholderModelId } from "../lib/placeholderModels";
 import { useMemo, useState, type ReactNode } from "react";
 import { OutputThumbnail } from "./MediaPreview";
 import { formatScore, type GalleryItemResponse } from "../studio";
@@ -134,7 +135,9 @@ export function GalleryPanel({
             <div className="gallery-item__topline">
               <span className="history-item__media">{item.project_name || t("プロジェクトなし")}</span>
               <span className="history-score">
-                {formatScore(item.quality_score_calibrated ?? item.quality_score)}
+                {isPlaceholderModelId(item.model_id)
+                  ? t("AI なし")
+                  : formatScore(item.quality_score_calibrated ?? item.quality_score)}
               </span>
             </div>
             <strong>{item.batch_label || item.prompt}</strong>
@@ -220,9 +223,11 @@ export function GalleryPanel({
                           })}
                       </span>
                       <span className="history-score">
-                        {formatScore(
-                          representative.quality_score_calibrated ?? representative.quality_score,
-                        )}
+                        {isPlaceholderModelId(representative.model_id)
+                          ? t("AI なし")
+                          : formatScore(
+                              representative.quality_score_calibrated ?? representative.quality_score,
+                            )}
                       </span>
                     </div>
                     <strong>{row.label || t("未分類")}</strong>
