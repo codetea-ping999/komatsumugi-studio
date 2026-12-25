@@ -17,11 +17,25 @@ export function getInstallGuide(
   const normalizedId = modelOption.id.toLowerCase();
 
   if (mediaType === "image") {
+    if (normalizedId.includes("flux-1-dev")) {
+      return {
+        label: "FLUX.1-dev",
+        url: "https://huggingface.co/black-forest-labs/FLUX.1-dev",
+        note: "FLUX.1-dev を取得して `models/image/flux-1-dev` に配置します。取得には Hugging Face へのログインと、非商用ライセンスなどの利用条件への同意が必要です。",
+      };
+    }
+    if (normalizedId.includes("ssd-1b")) {
+      return {
+        label: "SSD-1B",
+        url: "https://huggingface.co/segmind/SSD-1B",
+        note: "SSD-1B を取得して `models/image/ssd-1b` に配置します。",
+      };
+    }
     if (normalizedId.includes("anime-sdxl")) {
       return {
         label: "Anime SDXL checkpoint",
         url: "https://civitai.com/search/models?baseModel=SDXL",
-        note: "SDXL 系の anime checkpoint を取得して `models/image/anime-sdxl` に配置します。",
+        note: "決まった配布モデルはありません。SDXL 系のアニメモデルから好みのものを選び、Diffusers 形式の一式を `models/image/anime-sdxl` に配置します。単体の .safetensors ファイルだけでは使えません。",
       };
     }
     if (normalizedId.includes("sdxl")) {
@@ -34,6 +48,13 @@ export function getInstallGuide(
   }
 
   if (mediaType === "audio") {
+    if (normalizedId.includes("musicgen-long-form")) {
+      return {
+        label: "MusicGen Long-form (AudioCraft)",
+        url: "https://huggingface.co/facebook/musicgen-small",
+        note: "`scripts/download_models.py --with-long-form` で取得し、`models/audio/musicgen-long-form` に配置します。",
+      };
+    }
     if (normalizedId.includes("musicgen-melody")) {
       return {
         label: "MusicGen Melody",

@@ -19,5 +19,25 @@
   "aliases": ["musicgen-small-local"],
   "tags": ["audio", "music", "base"],
   "is_default": false,
-  "enabled": true
+  "enabled": true,
+  "download": {
+    "source": "huggingface",
+    "repo_id": "facebook/musicgen-small",
+    "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+    "allow_patterns": [
+      "config.json",
+      "generation_config.json",
+      "preprocessor_config.json",
+      "special_tokens_map.json",
+      "spiece.model",
+      "tokenizer.json",
+      "tokenizer_config.json",
+      "model.safetensors"
+    ],
+    "approx_size_bytes": 2367653971,
+    "license_name": "CC BY-NC 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+    "commercial_use": false,
+    "requires_login": false
+  }
 }

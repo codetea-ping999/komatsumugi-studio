@@ -19,5 +19,29 @@
   "aliases": ["ssd-1b-local"],
   "tags": ["image", "base", "fast"],
   "is_default": false,
-  "enabled": true
+  "enabled": true,
+  "download": {
+    "source": "huggingface",
+    "repo_id": "segmind/SSD-1B",
+    "revision": "60987f37e94cd59c36b1cba832b9f97b57395a10",
+    "allow_patterns": [
+      "model_index.json",
+      "scheduler/*",
+      "tokenizer/*",
+      "tokenizer_2/*",
+      "text_encoder/config.json",
+      "text_encoder/model.fp16.safetensors",
+      "text_encoder_2/config.json",
+      "text_encoder_2/model.fp16.safetensors",
+      "unet/config.json",
+      "unet/diffusion_pytorch_model.fp16.safetensors",
+      "vae/config.json",
+      "vae/diffusion_pytorch_model.fp16.safetensors"
+    ],
+    "approx_size_bytes": 4468829801,
+    "license_name": "Apache-2.0",
+    "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "commercial_use": true,
+    "requires_login": false
+  }
 }

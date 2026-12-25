@@ -111,9 +111,42 @@ function currentBaseUrlSync(): string {
   return resolvedBaseUrl ?? DEFAULT_LOOPBACK_BASE_URL;
 }
 
+export class StudioHttpError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "StudioHttpError";
+    this.status = status;
+  }
+}
+
+/** A failed API call, with the machine-readable `code` the API sent, if any. */
+export class ApiError extends StudioHttpError {
+  readonly code: string | null;
+
+  constructor(message: string, status: number, code: string | null = null) {
+    super(message, status);
+    this.name = "ApiError";
+    this.code = code;
+  }
+}
+
+function readErrorCode(detail: unknown): string | null {
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const code = (detail as { code?: unknown }).code;
+    return typeof code === "string" ? code : null;
+  }
+  return null;
+}
+
 export function formatApiErrorDetail(detail: unknown): string {
   if (typeof detail === "string") {
     return detail;
+  }
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const message = (detail as { message?: unknown }).message;
+    return typeof message === "string" ? message : "";
   }
   if (!Array.isArray(detail)) {
     return "";
@@ -135,16 +168,6 @@ export function formatApiErrorDetail(detail: unknown): string {
     .join("; ");
 }
 
-export class StudioHttpError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "StudioHttpError";
-    this.status = status;
-  }
-}
-
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   // Browser fetch timing must stay identical to the pre-desktop
   // implementation: the endpoint is known synchronously and no IPC await is
@@ -156,13 +179,19 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   const responseText = await response.text();
   if (!response.ok) {
     let detail = responseText;
+    let code: string | null = null;
     try {
       const parsed = JSON.parse(responseText) as { detail?: unknown };
       detail = formatApiErrorDetail(parsed.detail) || detail;
+      code = readErrorCode(parsed.detail);
     } catch {
       // Keep the raw response text when the API does not return JSON.
     }
-    throw new StudioHttpError(detail || `${response.status} ${response.statusText}`, response.status);
+    throw new ApiError(
+      detail || `${response.status} ${response.statusText}`,
+      response.status,
+      code,
+    );
   }
   return responseText ? (JSON.parse(responseText) as T) : (undefined as T);
 }
