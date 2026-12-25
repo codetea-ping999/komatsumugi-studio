@@ -23,16 +23,20 @@ class IssueFleetWorkflowTests(unittest.TestCase):
             cwd=REPOSITORY_ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=30,
             check=False,
         )
         self.assertEqual(syntax_check.returncode, 0, syntax_check.stdout + syntax_check.stderr)
 
+        # Node 24 prints a UTF-8 report with check marks, which the ANSI code page
+        # of a Japanese Windows cannot decode.
         result = subprocess.run(
             [node, "--test", str(NODE_TEST_PATH)],
             cwd=REPOSITORY_ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=30,
             check=False,
         )
