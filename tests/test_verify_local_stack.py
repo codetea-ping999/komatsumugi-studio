@@ -370,6 +370,19 @@ class VerifyLocalStackTests(unittest.TestCase):
             commands,
         )
 
+    def test_programs_are_resolved_through_path_on_windows(self) -> None:
+        with (
+            patch.object(MODULE.os, "name", "nt"),
+            patch.object(MODULE.shutil, "which", return_value=r"C:\node\npm.cmd"),
+        ):
+            self.assertEqual(
+                MODULE._launchable(["npm", "test"]), [r"C:\node\npm.cmd", "test"]
+            )
+
+    def test_programs_are_left_alone_outside_windows(self) -> None:
+        with patch.object(MODULE.os, "name", "posix"):
+            self.assertEqual(MODULE._launchable(["npm", "test"]), ["npm", "test"])
+
     def test_python_version_check_rejects_unsupported_runtime(self) -> None:
         self.assertFalse(SETUP_MODULE._check_python_version((3, 9, 18)))
         self.assertTrue(SETUP_MODULE._check_python_version((3, 10, 0)))

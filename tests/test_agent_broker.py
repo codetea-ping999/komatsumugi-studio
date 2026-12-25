@@ -40,7 +40,9 @@ class AgentBrokerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="agent-broker-test-")
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        # macOS hands out /var/..., a symlink to /private/var/...; the broker
+        # reports resolved paths.
+        self.root = Path(self.temporary.name).resolve()
         self.repo = self.root / "repo"
         self.repo.mkdir()
         self._git("init", "-q")
