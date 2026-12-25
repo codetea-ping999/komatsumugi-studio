@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import importlib
 import inspect
 from pathlib import Path
 import secrets
@@ -48,6 +49,28 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _MAX_VARIATION_COUNT = 4
 _SEED_MODULUS = 1 << 63
 _CANCELLATION_POLL_SECONDS = 0.1
+
+
+def _require_lora_backend() -> None:
+    """Reject a LoRA request before the model loads when PEFT cannot be used.
+
+    Diffusers only notices after the multi-gigabyte pipeline is loaded, and its
+    error does not say how to fix it. It also decides once, when it is first
+    imported, so installing PEFT takes effect after a restart.
+    """
+
+    detail = "it is not installed or too old"
+    try:
+        importlib.import_module("peft")
+        if importlib.import_module("diffusers.utils").USE_PEFT_BACKEND:
+            return
+    except ImportError as exc:
+        detail = str(exc)
+    raise RuntimeError(
+        f"This image uses a LoRA, which needs the PEFT package ({detail}). "
+        "Run `pip install -r requirements.txt` in the Studio's Python environment "
+        "and restart the Studio, or remove the LoRA from the request."
+    )
 
 
 class ImageGenerator(BaseGenerator):
@@ -135,6 +158,8 @@ class ImageGenerator(BaseGenerator):
         # healthy one. `_apply_lora()` inside the lease receives the already
         # -resolved path and never re-touches the filesystem.
         resolved_lora_path = self._resolve_optional_path(lora_path)
+        if resolved_lora_path is not None and manifest.runtime == "diffusers":
+            _require_lora_backend()
         base_seed = (
             resolved_prompt.seed
             if resolved_prompt.seed is not None
