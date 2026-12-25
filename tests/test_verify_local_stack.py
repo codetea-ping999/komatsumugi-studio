@@ -371,8 +371,8 @@ class VerifyLocalStackTests(unittest.TestCase):
         )
 
     def test_python_version_check_rejects_unsupported_runtime(self) -> None:
-        self.assertFalse(SETUP_MODULE._check_python_version((3, 9, 18)))
-        self.assertTrue(SETUP_MODULE._check_python_version((3, 10, 0)))
+        self.assertFalse(SETUP_MODULE._check_python_version((3, 10, 18)))
+        self.assertTrue(SETUP_MODULE._check_python_version((3, 11, 0)))
 
     def test_node_version_check_rejects_unsupported_runtime(self) -> None:
         self.assertFalse(SETUP_MODULE._check_node_version("v20.18.1"))

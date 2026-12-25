@@ -244,6 +244,8 @@ class TransformersMusicgenLoader(BaseModelLoader):
         model.to(device=device, dtype=runtime_dtype)
         model.eval()
 
+        # Typed as optional in transformers 5; a MusicGen checkpoint always has one.
+        audio_encoder_config: Any = model.config.audio_encoder
         return {
             "stub": False,
             "loader": self.__class__.__name__,
@@ -262,8 +264,8 @@ class TransformersMusicgenLoader(BaseModelLoader):
             "path_exists": True,
             "processor": processor,
             "model": model,
-            "sampling_rate": int(model.config.audio_encoder.sampling_rate),
-            "frame_rate": int(model.config.audio_encoder.frame_rate),
+            "sampling_rate": int(audio_encoder_config.sampling_rate),
+            "frame_rate": int(audio_encoder_config.frame_rate),
         }
 
     def _normalize_musicgen_config_class(
@@ -368,6 +370,8 @@ class TransformersMusicgenMelodyLoader(TransformersMusicgenLoader):
         model.to(device=device, dtype=runtime_dtype)
         model.eval()
 
+        # Typed as optional in transformers 5; a MusicGen checkpoint always has one.
+        audio_encoder_config: Any = model.config.audio_encoder
         return {
             "stub": False,
             "loader": self.__class__.__name__,
@@ -386,8 +390,8 @@ class TransformersMusicgenMelodyLoader(TransformersMusicgenLoader):
             "path_exists": True,
             "processor": processor,
             "model": model,
-            "sampling_rate": int(model.config.audio_encoder.sampling_rate),
-            "frame_rate": int(model.config.audio_encoder.frame_rate),
+            "sampling_rate": int(audio_encoder_config.sampling_rate),
+            "frame_rate": int(audio_encoder_config.frame_rate),
         }
 
 
