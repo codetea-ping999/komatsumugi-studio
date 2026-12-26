@@ -102,12 +102,16 @@ def main() -> int:
         prompt=payload["prompt"],
         duration=payload["duration_seconds"],
         steps=payload["inference_steps"],
+        # The upstream default silently shortens anything over 120 seconds.
+        sample_size=model.model_config["sample_size"],
         seed=payload["seed"],
     )
     finished = time.monotonic()
     if not torch.isfinite(audio).all():
         raise RuntimeError("Stable Audio 3 returned invalid audio.")
     sample_rate = int(model.model.sample_rate)
+    if audio.shape[-1] < int(payload["duration_seconds"] * sample_rate):
+        raise RuntimeError("Stable Audio 3 returned a shorter clip than requested.")
     soundfile.write(
         payload["output_path"], audio[0].cpu().numpy().T, sample_rate, subtype="PCM_24"
     )
