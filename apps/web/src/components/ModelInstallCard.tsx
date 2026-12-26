@@ -132,6 +132,7 @@ export function ModelInstallCard({
           <strong>{model.displayName}</strong>
           {offer ? (
             <p className="setup-install__facts">
+              <span>{offer.repoId}</span>
               <span>{t("約 {size} GiB", { size: formatGiB(offer.approxSizeBytes) })}</span>
               <span
                 className={`setup-install__license setup-install__license--${offer.commercialUse ? "commercial" : "noncommercial"}`}

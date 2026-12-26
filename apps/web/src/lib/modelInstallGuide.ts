@@ -33,9 +33,9 @@ export function getInstallGuide(
     }
     if (normalizedId.includes("anime-sdxl")) {
       return {
-        label: "Anime SDXL checkpoint",
-        url: "https://civitai.com/search/models?baseModel=SDXL",
-        note: "アプリからはダウンロードできません。SDXL 系のアニメモデルから好みのものを選び、Diffusers 形式の一式を `models/image/anime-sdxl` に配置します。単体の .safetensors ファイルだけでは使えません。",
+        label: "Animagine XL 4.0",
+        url: "https://huggingface.co/cagliostrolab/animagine-xl-4.0",
+        note: "Animagine XL 4.0 を `models/image/anime-sdxl` に配置します。ほかの SDXL 系アニメモデルも、Diffusers 形式の一式なら使えます。単体の .safetensors ファイルだけでは使えません。",
       };
     }
     if (normalizedId.includes("sdxl")) {

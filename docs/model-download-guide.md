@@ -370,7 +370,8 @@ curl "http://127.0.0.1:8000/models?media_type=video"
 
 推奨フロー:
 
-1. checkpoint を `models/image/anime-sdxl` に配置する
+1. 「準備」画面の Anime SDXL で「ダウンロード…」を押す（Animagine XL 4.0、約 6.5 GiB、ログイン不要）。
+   別の SDXL 系アニメモデルを使うときは、Diffusers 形式の一式を `models/image/anime-sdxl` に配置する
 2. LoRA を `models/loras/<name>.safetensors` か `models/loras/<name>/` に置く
 3. Web UI で `Model` を選ぶ
 4. 必要な場合だけ `LoRA Path` と `LoRA Scale` を入れる
