@@ -1,3 +1,14 @@
+import {
+  audioTaskOf,
+  audioTasks,
+  modelVoices,
+  preferredAudioModel,
+  preferredModel as pickPreferredModel,
+  resolveVoice,
+  voiceLabel,
+  voiceMismatchNote,
+  type AudioTask,
+} from "../lib/audioTasks";
 import { isPlaceholderModel, placeholderNote } from "../lib/placeholderModels";
 import { needsEnglishPrompt } from "../lib/promptLanguage";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -86,6 +97,9 @@ function createInitialState(
     meshShape: merged.meshShape,
     meshDetail: merged.meshDetail,
     soundEffect: merged.soundEffect,
+    audioTask: merged.audioTask,
+    voice: merged.voice,
+    speechSpeed: String(merged.speechSpeed),
   };
 }
 
@@ -97,6 +111,11 @@ function parseRequiredInteger(value: string, fallback: number): number {
 function parseRequiredFloat(value: string, fallback: number): number {
   const parsed = Number.parseFloat(value);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/** The API accepts 0.5 to 2; a half-typed value must not fail the job. */
+function parseSpeechSpeed(value: string): number {
+  return Math.min(2, Math.max(0.5, parseRequiredFloat(value, defaultValues.speechSpeed)));
 }
 
 function parseOptionalInteger(value: string): number | null {
@@ -156,6 +175,9 @@ function serializeDraft(
     meshShape: formValues.meshShape,
     meshDetail: formValues.meshDetail,
     soundEffect: formValues.soundEffect,
+    audioTask: formValues.audioTask,
+    voice: formValues.voice,
+    speechSpeed: parseSpeechSpeed(formValues.speechSpeed),
   };
 }
 
@@ -196,7 +218,7 @@ function resolveImageFormatPreset(width: number, height: number): string {
 export function PromptForm({
   formId,
   mediaType = "image",
-  modelOptions = [],
+  modelOptions: allModelOptions = [],
   loraOptions = [],
   initialValues,
   submitLabel,
@@ -206,6 +228,7 @@ export function PromptForm({
   onSubmit,
   onDraftChange,
   resultLink,
+  renderMissingModels,
 }: PromptFormProps) {
   const t = useT();
   const formRef = useRef<HTMLFormElement>(null);
@@ -214,6 +237,27 @@ export function PromptForm({
     createInitialState(initialValues),
   );
   const [controlMode, setControlMode] = useState<ControlMode>("quick");
+  // The chosen model says what the audio form makes. Without one, the user's
+  // choice does, so a task with no model still opens and can say what it needs.
+  const chosenAudioModel =
+    mediaType === "audio"
+      ? allModelOptions.find((option) => option.id === formValues.modelId && option.isAvailable)
+      : undefined;
+  const audioTask: AudioTask | null =
+    mediaType !== "audio"
+      ? null
+      : chosenAudioModel
+        ? audioTaskOf(chosenAudioModel)
+        : (audioTasks.find((task) => task.value === formValues.audioTask)?.value ??
+          // Models just arrived and none is picked yet: show the task about to be
+          // picked, so the prompt field is not replaced while someone is typing.
+          audioTaskOf(preferredAudioModel(allModelOptions, "")));
+  const modelOptions = audioTask
+    ? allModelOptions.filter((option) => audioTaskOf(option) === audioTask)
+    : allModelOptions;
+  const showsAudioSwitch = mediaType === "audio" && allModelOptions.length > 0;
+  const audioTaskMissing =
+    showsAudioSwitch && !modelOptions.some((option) => option.isAvailable);
   const negativePromptUnsupported =
     mediaType === "image" &&
     modelOptions.find((option) => option.id === formValues.modelId)?.supportsNegativePrompt ===
@@ -243,9 +287,11 @@ export function PromptForm({
   );
   const isLongFormAudio =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
-  const isSpeech = mediaType === "audio" && selectedModel?.taskType === "text-to-speech";
-  const isSoundEffect =
-    mediaType === "audio" && selectedModel?.taskType === "text-to-sound-effect";
+  const isSpeech = audioTask === "text-to-speech";
+  const isSoundEffect = audioTask === "text-to-sound-effect";
+  const voices = isSpeech ? modelVoices(selectedModel) : [];
+  const voice = isSpeech ? resolveVoice(selectedModel, formValues.voice) : "";
+  const voiceNote = isSpeech ? voiceMismatchNote(voice, formValues.prompt) : null;
   const promptErrorId = `${formId ?? "prompt-form"}-prompt-error`;
   const imageFormatValue = resolveImageFormatPreset(
     parseRequiredInteger(formValues.width, defaultValues.width),
@@ -258,10 +304,10 @@ export function PromptForm({
 
   useEffect(() => {
     // Not discovered yet: a restored draft must keep the model it was saved with.
-    if (modelOptions.length === 0) {
+    if (allModelOptions.length === 0) {
       return;
     }
-    const selectedModel = modelOptions.find((option) => option.id === formValues.modelId);
+    const selectedModel = allModelOptions.find((option) => option.id === formValues.modelId);
     if (selectedModel?.isAvailable) {
       if (mediaType === "audio") {
         const longForm = selectedModel.tags.includes("long-form");
@@ -290,11 +336,11 @@ export function PromptForm({
       return;
     }
 
-    const available = modelOptions.filter((option) => option.isAvailable);
     // The built-in sound effects are always there; a placed music or speech model wins.
-    const aiModels = available.filter((option) => !isPlaceholderModel(option));
-    const candidates = mediaType === "audio" && aiModels.length > 0 ? aiModels : available;
-    const preferredModel = candidates.find((option) => option.isDefault) ?? candidates[0];
+    const preferredModel =
+      mediaType === "audio"
+        ? preferredAudioModel(allModelOptions, formValues.audioTask)
+        : pickPreferredModel(allModelOptions);
     const nextModelId = preferredModel?.id ?? "";
     if (nextModelId === formValues.modelId) {
       return;
@@ -313,7 +359,7 @@ export function PromptForm({
           ? String(preferredModel.defaultParams.extend_stride_seconds)
           : "",
     }));
-  }, [formValues.modelId, mediaType, modelOptions]);
+  }, [allModelOptions, formValues.audioTask, formValues.modelId, mediaType]);
 
   const setFieldValue = <K extends keyof PromptFormState>(
     field: K,
@@ -396,7 +442,7 @@ export function PromptForm({
   };
 
   const handleModelChange = (modelId: string) => {
-    const selectedModel = modelOptions.find((option) => option.id === modelId);
+    const selectedModel = allModelOptions.find((option) => option.id === modelId);
     setActiveImagePreset((current) =>
       current ? { ...current, modelFallback: false } : current,
     );
@@ -467,10 +513,23 @@ export function PromptForm({
     }));
   };
 
+  const changeAudioTask = (task: AudioTask) => {
+    const nextModel = preferredAudioModel(allModelOptions, task);
+    setPromptMissing(false);
+    if (nextModel && nextModel.id !== formValues.modelId) {
+      handleModelChange(nextModel.id);
+    }
+    setFormValues((current) => ({
+      ...current,
+      audioTask: task,
+      modelId: nextModel?.id ?? "",
+    }));
+  };
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // The keyboard shortcut reaches this even while the button is disabled.
-    if (disabled || !canSubmit) {
+    if (disabled || !canSubmit || audioTaskMissing) {
       return;
     }
 
@@ -543,6 +602,9 @@ export function PromptForm({
       meshShape: formValues.meshShape,
       meshDetail: formValues.meshDetail,
       soundEffect: formValues.soundEffect,
+      audioTask: formValues.audioTask,
+      voice,
+      speechSpeed: parseSpeechSpeed(formValues.speechSpeed),
     });
   };
 
@@ -700,6 +762,94 @@ export function PromptForm({
           </small>
         </label>
       </div>
+    </section>
+  );
+
+  const renderAudioTaskSwitch = () => (
+    <div className="view-toolbar audio-task-switch">
+      <span className="view-toolbar__label" id="audio-task-label">
+        {t("作るもの")}
+      </span>
+      <div className="mode-toggle media-switch" role="group" aria-labelledby="audio-task-label">
+        {audioTasks.map(({ value, label }) => {
+          const isMissing = !allModelOptions.some(
+            (option) => option.isAvailable && audioTaskOf(option) === value,
+          );
+          return (
+            <button
+              key={value}
+              type="button"
+              className={`mode-toggle__button ${audioTask === value ? "is-active" : ""}`}
+              onClick={() => changeAudioTask(value)}
+              aria-pressed={audioTask === value}
+              disabled={disabled}
+            >
+              {t(label)}
+              {isMissing ? <span className="media-switch__note">{t("準備が必要")}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const renderVoiceSection = () => (
+    <section className="form-section">
+      <div className="form-section__header">
+        <div>
+          <h3>{t("声の設定")}</h3>
+          <p>
+            {voices.length > 0
+              ? t("声と、読む速さを選びます")
+              : t("読む速さを選びます。声は読み上げソフトの標準の声です")}
+          </p>
+        </div>
+      </div>
+      <div className="field-grid voice-settings">
+        {voices.length > 0 ? (
+          <label className="field-group">
+            <span>{t("声の種類")}</span>
+            <select
+              name="voice"
+              value={voice}
+              onChange={(event) => setFieldValue("voice", event.target.value)}
+              disabled={disabled}
+            >
+              {voices.map((option) => (
+                <option key={option} value={option}>
+                  {voiceLabel(option, t)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label className="field-group">
+          <span>{t("読む速さ")}</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0.5"
+            max="2"
+            step="0.1"
+            name="speechSpeed"
+            value={formValues.speechSpeed}
+            onChange={(event) => setFieldValue("speechSpeed", event.target.value)}
+            onBlur={() =>
+              setFieldValue("speechSpeed", String(parseSpeechSpeed(formValues.speechSpeed)))
+            }
+            aria-describedby="speech-speed-help"
+            disabled={disabled}
+          />
+          <small id="speech-speed-help" className="field-help">
+            {t("1 がふつうです。0.5（ゆっくり）から 2（速い）まで選べます。")}
+          </small>
+        </label>
+      </div>
+      {voiceNote ? (
+        <p className="model-availability-note" role="status">
+          {t(voiceNote)}
+        </p>
+      ) : null}
     </section>
   );
 
@@ -1452,6 +1602,20 @@ export function PromptForm({
       onSubmit={handleSubmit}
       onKeyDown={handleKeyDown}
     >
+      {showsAudioSwitch ? renderAudioTaskSwitch() : null}
+      {audioTaskMissing ? (
+        <section className="form-section" aria-label={t("モデルの準備")}>
+          <p>
+            {isSpeech
+              ? t("声を作るには、読み上げのモデルが 1 つ必要です。下のどれかを用意してください。")
+              : isSoundEffect
+                ? t("効果音のモデルが見つかりません。")
+                : t("音楽を作るには、音楽のモデルが 1 つ必要です。下のどれかを用意してください。")}
+          </p>
+          {renderMissingModels?.(modelOptions)}
+        </section>
+      ) : (
+      <>
       <div className="form-toolbar">
         <div>
           <p className="eyebrow">
@@ -1471,9 +1635,13 @@ export function PromptForm({
             {mediaType === "image"
               ? t("短い言葉で主役を決め、モデルと LoRA で画風を寄せます。")
               : isSpeech
-                ? t("書いた文章を {model} が読み上げます。読み上げソフトを先に起動しておいてください。", {
-                    model: selectedModel?.displayName ?? "",
-                  })
+                ? selectedModel?.tags.includes("endpoint")
+                  ? t("書いた文章を {model} が読み上げます。読み上げソフトを先に起動しておいてください。", {
+                      model: selectedModel.displayName,
+                    })
+                  : t("書いた文章を {model} がこのパソコンの中で読み上げます。", {
+                      model: selectedModel?.displayName ?? "",
+                    })
               : isSoundEffect
                 ? t("レトロゲーム風の短い音を、このパソコンの計算だけで作ります。")
               : mediaType === "audio"
@@ -1594,7 +1762,9 @@ export function PromptForm({
         {renderSimpleImageBrief()}
         {isSoundEffect ? renderSoundEffectSection() : renderPromptSection()}
         {renderPromptOrganizer()}
-        {isSpeech || isSoundEffect
+        {isSpeech
+          ? renderVoiceSection()
+          : isSoundEffect
           ? null
           : controlMode === "quick"
             ? renderQuickControls()
@@ -1723,6 +1893,8 @@ export function PromptForm({
           </p>
         )}
       </div>
+      </>
+      )}
     </form>
   );
 }

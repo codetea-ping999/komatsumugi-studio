@@ -36,6 +36,14 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
     message: "使うモデルがまだ入っていません。「準備」画面でダウンロードするか、モデルのフォルダを置いてください。",
   },
   {
+    pattern: /Kokoro needs extra packages/i,
+    message: "追加のソフトがまだ入っていません。「準備」画面に出ているコマンドを実行してから、スタジオを起動し直してください。",
+  },
+  {
+    pattern: /Kokoro runs on Python/i,
+    message: "Kokoro は Python 3.10〜3.12 でだけ動きます。Python 3.12 でスタジオを入れ直すか、VOICEVOX を使ってください。",
+  },
+  {
     pattern: /VOICEVOX engine is not running/i,
     message: "VOICEVOX に接続できませんでした。VOICEVOX を起動してから、もう一度生成してください。",
   },

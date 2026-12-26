@@ -1648,6 +1648,27 @@ function App() {
                     modelOptions={activeModels}
                     loraOptions={mediaType === "image" ? loraOptions : []}
                     initialValues={drafts[mediaType]}
+                    renderMissingModels={(models) => (
+                      <>
+                        <ModelInstallList
+                          mediaType={mediaType}
+                          models={models}
+                          onInstallLocalModel={handleInstallLocalModel}
+                          downloadClient={apiDownloadClient}
+                          onModelsChanged={(media) => {
+                            void loadModels(media);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => void loadModels(mediaType)}
+                          disabled={activeModelLoadState === "loading"}
+                        >
+                          {t("再確認")}
+                        </button>
+                      </>
+                    )}
                     submitLabel={isSubmitting ? t("生成中...") : t("生成する")}
                     canSubmit={!isSubmitting && generationGateMessage === null}
                     statusMessage={generationGateMessage ?? statusMessage}
@@ -1889,7 +1910,9 @@ function App() {
                 );
                 startTransition(() => {
                   loadDraftIntoComposer("audio", {
-                    ...(speechModel ? { modelId: speechModel.id } : {}),
+                    // Without a speech model the form opens on "声" and says what to get.
+                    modelId: speechModel?.id ?? "",
+                    audioTask: "text-to-speech",
                     prompt: scene.narration,
                     mood: scene.bgm_mood,
                   });

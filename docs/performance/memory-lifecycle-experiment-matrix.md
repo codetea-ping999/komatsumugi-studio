@@ -360,7 +360,7 @@ speculative）が free に入らないため、process とは無関係な読み�
   weight が `models/` 未配置なら、workload を `audio_musicgen_8s` か
   `text_template_short` に差し替え、`model_public_id` に記録します。**weight が無いまま
   「測定した」と書かないでください。**
-- **TTS は既定で合成できない。** `kokoro` は無効、`voicevox` は外部エンジンが必要です。
+- **TTS は既定で合成できない。** `kokoro` は追加ソフトとモデルの配置が、`voicevox` は外部エンジンが必要です。
   speech は本書の workload に含めません。
 - **MPS 指標は device が `mps` のときだけ意味を持つ。** CPU 実行では 0 になるので、
   `device` を必ず一緒に記録します（`docs/validation/musicgen-v0.2.md` の MusicGen 計測は

@@ -37,6 +37,9 @@ export const defaultPromptFormValues: PromptFormSubmitValues = {
   meshShape: "auto",
   meshDetail: "medium",
   soundEffect: "coin",
+  audioTask: "",
+  voice: "",
+  speechSpeed: 1,
 };
 
 export const imagePresets: ImagePreset[] = [

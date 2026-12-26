@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import fnmatch
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -93,6 +94,12 @@ DOWNLOAD_BLOCKED_PATTERNS: tuple[str, ...] = (
 )
 
 
+#: Runtimes that open pickle weights with ``torch.load(..., weights_only=True)``,
+#: which refuses to run code from the file.
+WEIGHTS_ONLY_RUNTIMES: frozenset[str] = frozenset({"kokoro"})
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
+
+
 class ModelDownloadSpec(BaseModel):
     """Where the Setup screen may fetch a model from after the user accepts its licence.
 
@@ -112,6 +119,14 @@ class ModelDownloadSpec(BaseModel):
         min_length=1,
         description="Repository paths to fetch (fnmatch globs). Everything else is skipped.",
     )
+    pickle_sha256: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "SHA-256 of each file in a format that can run code when loaded, for a model "
+            "published in no other format. Checked before the files are placed. Only "
+            "runtimes that load them with weights_only may use it."
+        ),
+    )
     approx_size_bytes: int = Field(gt=0, description="Size of the selected files.")
     license_name: str = Field(min_length=1)
     license_url: str = Field(pattern=r"^https://")
@@ -130,12 +145,33 @@ class ModelDownloadSpec(BaseModel):
         for pattern in patterns:
             if not pattern or pattern.startswith("/") or ".." in pattern.split("/"):
                 raise ValueError(f"download pattern must be a relative path: {pattern!r}")
-            if any(fnmatch.fnmatch(pattern, blocked) for blocked in DOWNLOAD_BLOCKED_PATTERNS):
+        return patterns
+
+    @model_validator(mode="after")
+    def _pickle_files_are_pinned(self) -> "ModelDownloadSpec":
+        for pattern in self.allow_patterns:
+            if pattern not in self.pickle_sha256 and any(
+                fnmatch.fnmatch(pattern, blocked) for blocked in DOWNLOAD_BLOCKED_PATTERNS
+            ):
                 raise ValueError(
                     f"download pattern {pattern!r} selects a format that can run code when "
                     "loaded; only safetensors and config files may be downloaded."
                 )
-        return patterns
+        if self.pickle_sha256:
+            # The blocked formats are no longer skipped for this repository, so a
+            # glob could pull in a file nobody pinned.
+            if any(char in pattern for pattern in self.allow_patterns for char in "*?["):
+                raise ValueError("a download with pickle_sha256 must name every file exactly.")
+            unknown = sorted(set(self.pickle_sha256) - set(self.allow_patterns))
+            if unknown:
+                raise ValueError(f"pickle_sha256 names files that are not downloaded: {unknown}")
+            if not all(_SHA256_RE.fullmatch(value) for value in self.pickle_sha256.values()):
+                raise ValueError("pickle_sha256 values must be 64 lowercase hex characters.")
+        return self
+
+    @property
+    def ignore_patterns(self) -> list[str]:
+        return [] if self.pickle_sha256 else list(DOWNLOAD_BLOCKED_PATTERNS)
 
     @property
     def page_url(self) -> str:
@@ -214,6 +250,15 @@ class ModelManifest(BaseModel):
                     f"Manifest {self.id!r}: unsupported pipeline_class "
                     f"{self.pipeline_class!r}. Use one of: {supported}."
                 )
+        if (
+            self.download is not None
+            and self.download.pickle_sha256
+            and self.runtime not in WEIGHTS_ONLY_RUNTIMES
+        ):
+            raise ValueError(
+                f"Manifest {self.id!r}: runtime {self.runtime!r} may not download files "
+                "that can run code when loaded."
+            )
         reject_literal_credential_fields(self.default_params, manifest_label=self.id)
         return self
 

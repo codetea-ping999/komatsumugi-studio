@@ -91,6 +91,8 @@ API を止めると途中のファイルは次の起動時に削除されます�
 ダウンロードできるのは、manifest の `download` に書かれた Hugging Face のリポジトリの、
 固定したコミットの、`allow_patterns` に合うファイルだけです。`safetensors` と設定ファイルだけを
 取得し、読み込み時にコードを実行できる形式（`.bin` / `.pt` / `.ckpt` など）は取得しません。
+例外は Kokoro だけです。配布元に `.pth` / `.pt` しか無いため、ファイル名と SHA-256 を manifest に 1 つずつ書き、
+一致したものだけを配置します。読み込みも、コードを実行しない方式（`weights_only=True`）に限ります。
 そのため `.bin` でしか配られていないモデル（MusicGen Medium / Large）や、配布元が決まっていない
 モデル（Anime SDXL）には「ダウンロード…」は出ず、「取得先を開く」と「手元のモデルを配置…」を使います。
 
@@ -101,11 +103,26 @@ API を止めると途中のファイルは次の起動時に削除されます�
 | CogVideoX-2B | 約 12.8 GiB | Apache-2.0 |
 | MusicGen Small | 約 2.2 GiB | CC BY-NC 4.0（商用利用不可） |
 | MusicGen Melody | 約 5.8 GiB | CC BY-NC 4.0（商用利用不可） |
+| Kokoro（声） | 約 0.3 GiB | Apache-2.0 |
 | FLUX.1 [dev] | 約 31.4 GiB | FLUX.1 [dev] Non-Commercial License（商用利用不可） |
 
 FLUX.1 [dev] は配布元での同意が必要です。先に
 [配布元のページ](https://huggingface.co/black-forest-labs/FLUX.1-dev) で利用条件に同意し、
 この端末で `hf auth login` を実行してからダウンロードしてください。
+
+### Kokoro（声）を使う
+
+1. 「つくる」の「音声」で「声」を選び、Kokoro の「ダウンロード…」を押します。
+2. 画面に表示されるコマンドをターミナルで実行します。スタジオの Python に `requirements-kokoro.txt` を入れます。
+3. スタジオを起動し直します。
+
+Python 3.10〜3.12 が必要です。3.13 以降では動かないので、Python 3.12 でスタジオを入れ直すか、
+VOICEVOX を使ってください。英語用の解析データ（`en_core_web_sm`）は GitHub から取得します。
+生成のときに外部へ接続することはありません。
+
+声の `jf_gongitsune`、`jf_nezumi`、`jf_tebukuro`、`jm_kumo` は、配布元の説明では CC BY の音声データを
+もとにしています。公開する作品で使うときは、[声の一覧](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md)
+で表示の条件を確認してください。
 
 ### まとめて取得するスクリプト
 
@@ -351,7 +368,8 @@ manifest は「モデルの宣言情報」です。実体ファイルの場所�
 ```
 
 `revision` はブランチ名ではなくコミットハッシュにします。`allow_patterns` に `.bin` などを含めると
-manifest の読み込みで拒否されます。`approx_size_bytes` は表示用の目安で、実際のサイズは
+manifest の読み込みで拒否されます。`kokoro` runtime だけは、`*` を使わない正確なファイル名と、
+`pickle_sha256` に書いた各ファイルの SHA-256 がそろえば `.pth` / `.pt` を取得できます。`approx_size_bytes` は表示用の目安で、実際のサイズは
 ダウンロード前に配布元から取得し、空き容量（サイズの 2 倍 + 1 GiB）を確認します。
 
 audio 用の確認:

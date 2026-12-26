@@ -22,6 +22,7 @@ from core.model_install import (
     ModelInUseError,
     install_from_local_folder,
 )
+from core.model_readiness import missing_runtime_setup
 from core.models import RuntimeBusyError
 from core.schemas.generation import MediaType
 
@@ -217,14 +218,15 @@ def install_model_from_folder(
         restart_required = True
         logger.warning("Model %s is busy; restart the API to pick up replaced files", manifest.id)
 
+    readiness = missing_runtime_setup(manifest.runtime) or result.readiness
     return InstallModelResponse(
         model_id=manifest.public_model_id,
         destination=str(result.destination),
         source=str(result.source),
         replaced_to=str(result.replaced_to) if result.replaced_to else None,
         copied_bytes=result.copied_bytes,
-        is_available=result.readiness.is_ready,
-        runtime_status=result.readiness.status,
-        availability_message=result.readiness.message,
+        is_available=readiness.is_ready,
+        runtime_status=readiness.status,
+        availability_message=readiness.message,
         restart_required=restart_required,
     )

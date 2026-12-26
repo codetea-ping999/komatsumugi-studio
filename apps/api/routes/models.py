@@ -9,7 +9,13 @@ from apps.api.dependencies import get_services
 from bootstrap import ApplicationServices
 from core.model_download import login_command, offered_download
 from core.model_install import install_destination
-from core.model_readiness import evaluate_manifest_availability, supports_local_install
+from core.model_readiness import (
+    STATUS_MISSING_DEPENDENCY,
+    evaluate_manifest_availability,
+    missing_runtime_setup,
+    runtime_setup_command,
+    supports_local_install,
+)
 from core.models import ModelManifest
 from core.models.image_pipelines import resolve_image_pipeline_family
 from core.schemas.generation import MediaType
@@ -66,6 +72,12 @@ class ModelSummary(BaseModel):
         ),
     )
     supports_negative_prompt: bool = True
+    setup_command: str | None = Field(
+        default=None,
+        description=(
+            "Command that installs the optional Python packages this model still needs."
+        ),
+    )
     download: ModelDownloadInfo | None = Field(
         default=None,
         description=(
@@ -85,6 +97,7 @@ class ModelsResponse(BaseModel):
 
 def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
     readiness = evaluate_manifest_availability(manifest)
+    setup = missing_runtime_setup(manifest.runtime)
     destination = install_destination(
         manifest.runtime,
         manifest.local_path,
@@ -111,6 +124,11 @@ def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
             resolve_image_pipeline_family(manifest.pipeline_class).supports_negative_prompt
             if manifest.media_type == "image"
             else True
+        ),
+        setup_command=(
+            runtime_setup_command(manifest.runtime)
+            if setup is not None and setup.status == STATUS_MISSING_DEPENDENCY
+            else None
         ),
         download=_download_info(manifest),
     )

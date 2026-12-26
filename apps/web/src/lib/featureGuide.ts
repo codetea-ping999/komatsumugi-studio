@@ -52,7 +52,17 @@ export const availableFeatures: readonly AvailableFeature[] = [
     id: "sound-effects",
     name: "レトロな効果音",
     description:
-      "コインやジャンプなど 8 種類のゲーム風の短い音を WAV で作ります。「音声」のモデルで Retro Sound Effects を選びます。AI は使いません。",
+      "コインやジャンプなど 8 種類のゲーム風の短い音を WAV で作ります。「音声」で「効果音」を選びます。AI は使いません。",
+    experimental: true,
+    view: "create",
+    media: "audio",
+    action: "音声をつくる",
+  },
+  {
+    id: "kokoro-voice",
+    name: "声の読み上げ（Kokoro）",
+    description:
+      "日本語と英語の文章を、選んだ声で読み上げて WAV にします。「音声」で「声」を選びます。初回はモデル（約 0.3 GiB）と追加のソフトが必要です。",
     experimental: true,
     view: "create",
     media: "audio",

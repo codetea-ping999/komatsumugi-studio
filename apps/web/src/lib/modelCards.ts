@@ -26,6 +26,13 @@ export function cardDownload(
   };
 }
 
+/** Downloading would not help: the files are there, or this Python cannot run them. */
+export function needsSoftwareNotFiles(model: ModelOption): boolean {
+  return (
+    model.runtimeStatus === "missing_dependency" || model.runtimeStatus === "unsupported_python"
+  );
+}
+
 /** Downloadable models first, no sign-in before sign-in, then by size. */
 export function easiestFirst(models: ModelOption[]): ModelOption[] {
   const rank = (model: ModelOption) =>
@@ -52,9 +59,13 @@ export function recommendedModelId(models: ModelOption[]): string | null {
   const missing = models.filter(
     (model) => !model.isAvailable && !coveredTasks.has(model.taskType),
   );
-  const candidates = easiestFirst(missing).filter(
-    (model) => model.download && !model.download.requiresLogin,
+  const downloadable = easiestFirst(missing).filter(
+    (model) =>
+      model.download && !model.download.requiresLogin && !needsSoftwareNotFiles(model),
   );
+  // A list that mixes music and voices starts with music; the voice list has its own.
+  const music = downloadable.filter((model) => model.taskType === "text-to-music");
+  const candidates = music.length > 0 ? music : downloadable;
   if (missing.length < 2 || candidates.length === 0) {
     return null;
   }

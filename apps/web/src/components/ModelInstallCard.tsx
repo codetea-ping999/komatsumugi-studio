@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useT } from "../i18n";
 import { friendlyError } from "../lib/friendlyError";
+import { needsSoftwareNotFiles } from "../lib/modelCards";
 import { formatGiB, type ModelDownloadJob } from "../lib/modelDownloads";
 import type {
   LocalModelInstallOptions,
@@ -67,10 +68,11 @@ export function ModelInstallCard({
   const [state, setState] = useState<InstallState>({ kind: "idle" });
   const [consentOpen, setConsentOpen] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const offer = download ? (model.download ?? null) : null;
+  const softwareOnly = needsSoftwareNotFiles(model);
+  const offer = download && !softwareOnly ? (model.download ?? null) : null;
   const job = download?.job ?? null;
   const downloading = job !== null && (job.status === "preparing" || job.status === "downloading" || job.status === "placing");
-  const canInstall = Boolean(onInstallLocalModel) && model.supportsLocalInstall;
+  const canInstall = Boolean(onInstallLocalModel) && model.supportsLocalInstall && !softwareOnly;
   const isPlacing = state.kind === "picking" || state.kind === "installing";
   const isWorking = isPlacing || downloading;
 
@@ -151,7 +153,22 @@ export function ModelInstallCard({
               </span>
             </p>
           ) : null}
-          {guide && !offer ? <p>{t(guide.note)}</p> : null}
+          {guide && !offer && !softwareOnly ? <p>{t(guide.note)}</p> : null}
+          {model.runtimeStatus === "unsupported_python" ? (
+            <p>
+              {t("今のスタジオの Python では動きません。Python 3.12 でスタジオを入れ直すか、VOICEVOX を使ってください。")}
+            </p>
+          ) : null}
+          {model.setupCommand && !model.isAvailable ? (
+            <div className="setup-install__software">
+              <p>
+                {softwareOnly
+                  ? t("モデルは配置済みです。あと、追加のソフトを入れると使えます。ターミナルで次を実行してから、スタジオを起動し直してください。")
+                  : t("ファイルのほかに、追加のソフトも必要です。ターミナルで次を実行してから、スタジオを起動し直してください。")}
+              </p>
+              <code>{model.setupCommand}</code>
+            </div>
+          ) : null}
           {model.installPath ? (
             <p className="setup-missing__files">
               {t("配置先")}: <code>{model.installPath}</code>
@@ -176,7 +193,7 @@ export function ModelInstallCard({
             >
               {t("ダウンロード…")}
             </button>
-          ) : guide ? (
+          ) : guide && !softwareOnly ? (
             <a className="secondary-button" href={guide.url} target="_blank" rel="noreferrer">
               {t("取得先を開く")}
             </a>
@@ -306,7 +323,7 @@ export function ModelInstallCard({
               })
             : t("{name} を配置しましたが、まだ使えません: {reason}", {
                 name: model.displayName,
-                reason: job.message,
+                reason: friendlyError(job.message, t),
               })}
           {job.restartRequired
             ? ` ${t("このモデルは使用中だったため、新しいファイルは API を再起動すると使われます。")}`

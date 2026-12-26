@@ -926,8 +926,14 @@ class KokoroTtsLoader(BaseSpeechLoader):
     """
 
     def load(self, manifest: ModelManifest) -> dict[str, Any]:
+        from core.model_readiness import missing_runtime_setup
+
         from .audio_runtimes import build_kokoro_runtime
 
+        # Checked before loading: misaki would otherwise try to download what it lacks.
+        setup = missing_runtime_setup(manifest.runtime)
+        if setup is not None:
+            raise RuntimeError(setup.message)
         local_path = self._resolve_local_path(manifest)
         requested_device = self._resolve_device()
         default_params = manifest.default_params

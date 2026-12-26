@@ -470,6 +470,37 @@ describe("SetupPanel licence-gated download", () => {
         option("melody", { taskType: "text-to-music" }),
       ]),
     ).toBe("small");
+    // Music comes first in a mixed list even when a voice model is lighter.
+    const kokoro = option("kokoro", {
+      taskType: "text-to-speech",
+      download: { ...ssdOffer, requiresLogin: false, approxSizeBytes: 1 },
+    });
+    const voicevox = option("voicevox", { taskType: "text-to-speech", download: null });
+    expect(
+      recommendedModelId([kokoro, voicevox, option("small", { taskType: "text-to-music" })]),
+    ).toBe("small");
+    expect(recommendedModelId([kokoro, voicevox])).toBe("kokoro");
+    expect(
+      recommendedModelId([{ ...kokoro, runtimeStatus: "unsupported_python" }, voicevox]),
+    ).toBeNull();
+  });
+
+  it("shows the setup command instead of a download when only software is missing", () => {
+    const command = "/studio/venv/bin/python -m pip install -r requirements-kokoro.txt";
+    renderDownloadPanel(fakeClient(), {
+      ...missingSsd,
+      runtimeStatus: "missing_dependency",
+      setupCommand: command,
+    });
+    expect(screen.getByText(command)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ダウンロード…" })).toBeNull();
+  });
+
+  it("offers no download on a Python that cannot run the model", () => {
+    renderDownloadPanel(fakeClient(), { ...missingSsd, runtimeStatus: "unsupported_python" });
+    expect(screen.getByText(/今のスタジオの Python では動きません/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ダウンロード…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "手元のモデルを配置…" })).toBeNull();
   });
 
   it("keeps a model without a download source on the source link", () => {
