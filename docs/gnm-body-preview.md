@@ -51,12 +51,20 @@ The equivalent API request is:
 The worker receives only a fixed pose, configured local bundle and temporary
 output paths: no prompt, private image, arbitrary model/asset path or
 network API. It uses CPU NumPy with a 45-second job-worker deadline and
-cooperative cancellation. Studio validates the bounded fixed-topology
-geometry before writing its existing GLB/PNG pair and structural metadata.
+cooperative cancellation. The deadline applies only to the direct worker,
+not descendant processes, and neither RSS nor writes while running are OS
+resource-limited. Parent preview rendering is checked for cancellation
+before and after rendering, not interrupted mid-render. Studio validates
+the bounded fixed-topology geometry before writing its existing GLB/PNG
+pair and structural metadata.
 GLB quality scores are technical proxies, not artistic ratings. The
 3D preview uses a single clay material to make this limited body geometry
 explicit. Gallery and job previews label geometry scores as shape checks, use
 the raw technical score instead of feedback-calibrated aesthetics, and keep
 human expression/prompt-match ratings unassigned until requested. Exact
-fixed-identity replay works without a seed; changing pose requires loading the
-saved settings in the composer and selecting a new pose. Separate hair/clothes/rigging are out of scope.
+fixed-identity replay works without a seed while the bundle is available.
+Replay preserves identity and pose, not a guarantee of byte-identical output
+across changes to the source, dependencies, or platform. Unsupported providers
+and invalid GNM settings are rejected before reuse history or a job is created.
+Changing pose requires loading the saved settings in the composer and
+selecting a new pose. Separate hair/clothes/rigging are out of scope.

@@ -1,5 +1,6 @@
 import { isPlaceholderModel, placeholderNote } from "../lib/placeholderModels";
 import { needsEnglishPrompt } from "../lib/promptLanguage";
+import { preferredAutomaticModel } from "../lib/modelCards";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   audioGenreOptions,
@@ -238,6 +239,7 @@ export function PromptForm({
   const selectedModel = modelOptions.find(
     (option) => option.id === formValues.modelId,
   );
+  const missingModelSelection = modelOptions.length > 0 && !selectedModel?.isAvailable;
   const isGnmBody = mediaType === "3d" && formValues.modelId === "gnm-body-preview";
   const isLongFormAudio =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
@@ -286,9 +288,7 @@ export function PromptForm({
       return;
     }
 
-    const preferredModel =
-      modelOptions.find((option) => option.isAvailable && option.isDefault) ??
-      modelOptions.find((option) => option.isAvailable);
+    const preferredModel = preferredAutomaticModel(modelOptions);
     const nextModelId = preferredModel?.id ?? "";
     if (nextModelId === formValues.modelId) {
       return;
@@ -470,7 +470,7 @@ export function PromptForm({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // The keyboard shortcut reaches this even while the button is disabled.
-    if (disabled || !canSubmit) {
+    if (disabled || !canSubmit || missingModelSelection) {
       return;
     }
 
@@ -1625,6 +1625,8 @@ export function PromptForm({
                 >
                   {availableModelCount === 0 ? (
                     <option value="">{t("使えるモデルがありません")}</option>
+                  ) : missingModelSelection ? (
+                    <option value="" disabled>{t("モデルを選ぶ")}</option>
                   ) : null}
                   {modelOptions.map((option) => (
                     <option
@@ -1684,7 +1686,7 @@ export function PromptForm({
       <div className="form-actions form-actions--footer">
         <button 
           type="submit" 
-          disabled={disabled || !canSubmit}
+          disabled={disabled || !canSubmit || missingModelSelection}
         >
           {submitLabel ?? t("生成する")}
         </button>

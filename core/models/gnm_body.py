@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 ENV_ROOT = "STUDIO_GNM_BODY_ROOT"
+GNM_MODEL_IDS = frozenset({"gnm-body-preview", "gnm-body-preview-local"})
 # One known local preview checkpoint, verified again before every inference.
 WEIGHT_SHA256 = "262c7a3ff1a3b28926b3b251324a58c465eace7a8d1950c9da28f41db3556353"
 SOURCE_REVISION = "69a73d4e70c0daacdb2af9e71cc8e52260868781"

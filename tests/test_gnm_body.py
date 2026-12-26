@@ -114,6 +114,59 @@ class GnmBodyTests(TestCase):
             )
             self.assertEqual(override.status_code, 422, override.text)
 
+    def test_reuse_rejects_unavailable_provider_and_invalid_pose_before_side_effects(self) -> None:
+        mesh = TriangleMesh(
+            positions=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
+            normals=[(0.0, 0.0, 1.0)] * 3, indices=[0, 1, 2],
+        )
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            services = create_application_services(
+                db_path=root / "jobs.db", output_dir=root / "outputs" / "images"
+            )
+            client = TestClient(create_app(services, start_job_runner=False))
+            with (
+                patch("core.models.gnm_body.configured_gnm_body"),
+                patch("generators.model3d.generator.configured_gnm_body"),
+                patch("generators.model3d.generator.build_gnm_mesh", return_value=mesh),
+            ):
+                response = client.post("/generate/3d", json={
+                    "model_id": "gnm-body-preview", "prompt": "fixed mannequin",
+                    "params": {"pose": "wave", "preview_size": 128},
+                })
+                self.assertEqual(response.status_code, 201, response.text)
+                job = services.job_runner.run_once()
+                assert job is not None
+                self.assertEqual(job.status, "succeeded", job.error_message)
+            asset_id = client.get("/gallery?media_type=3d").json()[0]["asset_id"]
+            replay = f"/gallery/{asset_id}/reuse"
+            baseline = client.get("/jobs").json()
+            detail = client.get(f"/gallery/{asset_id}").json()
+            self.assertTrue(detail["can_replay_without_seed"])
+            for platform, env_root, payload, expected in (
+                ("win32", "C:/synthetic", {"seed_mode": "same"}, "only been verified on macOS"),
+                ("darwin", "", {"seed_mode": "same"}, "opt-in"),
+            ):
+                with (
+                    self.subTest(platform=platform),
+                    patch("core.models.gnm_body.sys.platform", platform),
+                    patch.dict(os.environ, {ENV_ROOT: env_root}),
+                ):
+                    response = client.post(replay, json=payload)
+                    self.assertEqual(response.status_code, 422, response.text)
+                    self.assertIn(expected, response.json()["detail"])
+                    self.assertEqual(client.get("/jobs").json(), baseline)
+                    self.assertEqual(client.get(f"/gallery/{asset_id}").json(), detail)
+            with patch("generators.model3d.generator.configured_gnm_body"):
+                response = client.post(replay, json={
+                    "action": "variation", "params": {"pose": "spin"},
+                })
+                self.assertEqual(response.status_code, 422, response.text)
+                self.assertIn("pose must be neutral or wave", response.json()["detail"])
+            self.assertEqual(client.get("/jobs").json(), baseline)
+            self.assertEqual(client.get(f"/gallery/{asset_id}").json(), detail)
+            self.assertIsNone(services.job_runner.run_once())
+
     def test_worker_geometry_is_validated_and_parsed_to_typed_vectors(self) -> None:
         from generators.model3d.gnm_provider import _read_mesh
 
@@ -172,3 +225,69 @@ class GnmBodyTests(TestCase):
         ):
             build_gnm_mesh("neutral", GenerationContext(is_cancelled=lambda: True))
         popen.assert_not_called()
+
+    def test_direct_worker_timeout_and_mid_cancel_kill_and_remove_temp(self) -> None:
+        from generators.model3d.gnm_provider import build_gnm_mesh
+        for failure in ("timeout", "cancel"):
+            with (
+                self.subTest(failure=failure),
+                patch("generators.model3d.gnm_provider.configured_gnm_body"),
+                patch("generators.model3d.gnm_provider.subprocess.Popen") as popen,
+                patch("generators.model3d.gnm_provider._TIMEOUT_SECONDS", 0),
+            ):
+                process = popen.return_value.__enter__.return_value
+                process.poll.return_value = None
+                if failure == "timeout":
+                    with self.assertRaisesRegex(RuntimeError, "worker timed out"):
+                        build_gnm_mesh("neutral", None)
+                else:
+                    cancel_checks = iter([False, True])
+                    with self.assertRaises(GenerationCancelled):
+                        build_gnm_mesh(
+                            "neutral", GenerationContext(is_cancelled=lambda: next(cancel_checks))
+                        )
+                process.kill.assert_called_once_with()
+                process.wait.assert_called_once_with(timeout=5)
+                self.assertFalse(popen.call_args.kwargs["cwd"].exists())
+
+    def test_oversize_geometry_rejected_before_parsing(self) -> None:
+        from generators.model3d.gnm_provider import _read_mesh
+        with (
+            TemporaryDirectory() as tmp,
+            patch("generators.model3d.gnm_provider._MAX_GEOMETRY_BYTES", 3),
+        ):
+            path = Path(tmp) / "geometry.json"
+            path.write_bytes(b"{}  ")
+            with self.assertRaisesRegex(ValueError, "exceeds its size limit"):
+                _read_mesh(path, "neutral")
+
+    def test_invalid_glb_cleanup_leaves_no_gallery_asset(self) -> None:
+        mesh = TriangleMesh(
+            positions=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
+            normals=[(0.0, 0.0, 1.0)] * 3, indices=[0, 1, 2],
+        )
+        with (
+            TemporaryDirectory() as tmp,
+            patch("core.models.gnm_body.configured_gnm_body"),
+            patch("generators.model3d.generator.configured_gnm_body"),
+            patch("generators.model3d.generator.build_gnm_mesh", return_value=mesh),
+            patch("generators.model3d.generator.evaluate_model3d_output",
+                  return_value=({}, {"validation": {"valid": False}})),
+        ):
+            root = Path(tmp)
+            services = create_application_services(
+                db_path=root / "jobs.db", output_dir=root / "outputs" / "images"
+            )
+            client = TestClient(create_app(services, start_job_runner=False))
+            response = client.post("/generate/3d", json={
+                "model_id": "gnm-body-preview", "prompt": "fixed mannequin",
+                "params": {"pose": "wave", "preview_size": 128},
+            })
+            self.assertEqual(response.status_code, 201, response.text)
+            job = services.job_runner.run_once()
+            assert job is not None
+            self.assertEqual(job.status, "failed")
+            self.assertIn("GLB failed Studio structural validation", job.error_message or "")
+            self.assertEqual(client.get("/gallery?media_type=3d").json(), [])
+            self.assertEqual(list(root.rglob("*.glb")), [])
+            self.assertEqual(list(root.rglob("*_preview.png")), [])

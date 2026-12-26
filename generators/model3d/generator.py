@@ -15,7 +15,7 @@ from core.jobs.context import GenerationCancelled
 from core.model3d import write_glb
 from core.models import ModelService
 from core.models.gnm_body import (
-    IDENTITY_SHA256, SOURCE_REVISION, WEIGHT_SHA256, configured_gnm_body,
+    GNM_MODEL_IDS, IDENTITY_SHA256, SOURCE_REVISION, WEIGHT_SHA256, configured_gnm_body,
 )
 from core.quality import evaluate_model3d_output
 from core.schemas import GenerationRequest, GenerationResult
@@ -37,7 +37,6 @@ if TYPE_CHECKING:
     from core.jobs.context import GenerationContext
 
 MODEL3D_OUTPUT_FORMATS = frozenset({"glb"})
-_GNM_MODEL_IDS = frozenset({"gnm-body-preview", "gnm-body-preview-local"})
 _CANCELLATION_POLL_SECONDS = 0.1
 _GENERATOR_LABEL = "Creative AI Studio procedural-mesh"
 _MIN_SIZE_M = 0.05
@@ -102,7 +101,7 @@ class Model3DGenerator(BaseGenerator):
             raise ValueError("3D prompt must not be empty.")
         if request.output_format and request.output_format.lower() not in MODEL3D_OUTPUT_FORMATS:
             raise ValueError("3D generation supports glb output only.")
-        if request.model_id.strip() in _GNM_MODEL_IDS:
+        if request.model_id.strip() in GNM_MODEL_IDS:
             configured_gnm_body()
             validate_pose(request.params)
             if request.negative_prompt:
@@ -148,7 +147,7 @@ class Model3DGenerator(BaseGenerator):
         if cancelled:
             raise GenerationCancelled()
         if isinstance(runtime_obj, dict) and runtime_obj.get("gnm_body"):
-            if requested_model_id not in _GNM_MODEL_IDS:
+            if requested_model_id not in GNM_MODEL_IDS:
                 raise ValueError("GNM Body preview requires explicit model selection.")
             gnm_params = {**manifest.default_params, **request.params}
             return self._generate_gnm(request, context, manifest, runtime_type, gnm_params)

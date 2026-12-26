@@ -38,7 +38,7 @@ from bootstrap import ApplicationServices
 from core.assets import Asset
 from core.audio_conditioning import inspect_wav_reference
 from core.quality import calibrate_quality_report
-from core.models.gnm_body import IDENTITY_SHA256, POSES, WEIGHT_SHA256
+from core.models.gnm_body import GNM_MODEL_IDS, IDENTITY_SHA256, POSES, WEIGHT_SHA256
 from core.reference_capabilities import MissingReferenceAssetError, UnsupportedReferenceError
 from core.schemas import GenerationRequest
 
@@ -1019,6 +1019,20 @@ def reuse_gallery_asset(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
 
     generation_request, project_id = _build_reuse_request(source_asset, services, req)
+    # Fixed-preview reuse can outlive the opt-in bundle or move to another OS.
+    # Reject invalid settings before creating a job or recording reuse history.
+    if (
+        generation_request.media_type == "3d"
+        and generation_request.model_id.strip() in GNM_MODEL_IDS
+    ):
+        try:
+            services.generator_registry.get("3d", "text-to-3d").validate_request(
+                generation_request
+            )
+        except (LookupError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            ) from exc
     try:
         job = services.job_service.create_job(generation_request, project_id=project_id)
     except (UnsupportedReferenceError, MissingReferenceAssetError) as exc:

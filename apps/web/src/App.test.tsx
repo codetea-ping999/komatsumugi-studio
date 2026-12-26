@@ -68,6 +68,7 @@ function stubStudioApi(
   learnedVideoReady?: () => boolean,
   cancelStatus?: () => JobStatus,
   imageReady = false,
+  gnmOnly = false,
 ): RecordedRequest[] {
   let cancelRequested = false;
   const requests: RecordedRequest[] = [];
@@ -154,7 +155,12 @@ function stubStudioApi(
                     },
                   ]
                 : mediaType === "3d"
-                  ? [
+                  ? gnmOnly ? [{
+                      id: "gnm-body-preview", display_name: "GNM Body preview",
+                      media_type: "3d", default_params: { pose: "neutral", output_format: "glb" },
+                      tags: ["3d", "cpu"], is_default: false, is_available: true,
+                      runtime_status: "ready", availability_message: "",
+                    }] : [
                       {
                         id: "procedural-mesh",
                         display_name: "Procedural Mesh (no weights)",
@@ -340,8 +346,60 @@ describe("Gallery Reuse and rerun", () => {
     await waitFor(() => expect(findReuseRequest(requests, asset)).toBeDefined());
     const posts = requests.filter((request) => request.method === "POST");
     expect(posts.map((request) => request.path)).toEqual(["/feedback", `/gallery/${asset.asset_id}/reuse`]);
-    expect(posts[0].body).toMatchObject({ asset_id: asset.asset_id, metadata: { decision: "rerun" } });
+    expect(posts[0].body).toMatchObject({ asset_id: asset.asset_id, semantic_rating: 3, creative_rating: 3, metadata: { decision: "rerun" } });
     expect(posts[1].body).toMatchObject({ action: "rerun", prompt: SOURCE_PROMPT, seed: null });
+  });
+
+  it("does not select the only available GNM model without a user action", async () => {
+    const requests = stubStudioApi(makeVideoAsset(), undefined, undefined, false, true);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "3D" }));
+    const option = await screen.findByRole("option", { name: "GNM Body preview" });
+    const select = option.closest("select")!;
+    await waitFor(() => expect(select.value).toBe(""));
+    expect((screen.getByRole("button", { name: "生成する" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(requests.some((r) => r.method === "POST" && r.path.startsWith("/generate"))).toBe(false);
+    await user.selectOptions(select, "gnm-body-preview");
+    await waitFor(() => expect((screen.getByRole("button", { name: "生成する" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(await screen.findByLabelText("ポーズ")).toBeTruthy();
+  });
+
+  it.each(["accept", "rerun", "prepare"] as const)("does not invent 3D semantic or creative ratings for %s", async (kind) => {
+    const source = makeVideoAsset();
+    const asset: GalleryAssetDetailResponse = {
+      ...source, media_type: "3d", model_id: "gnm-body-preview", seed: null,
+      output_path: "outputs/models3d/body.glb", can_replay_without_seed: true,
+      request_snapshot: {
+        ...source.request_snapshot!, media_type: "3d", model_id: "gnm-body-preview",
+        output_format: "glb", params: { pose: "wave" }, seed: null,
+      },
+    };
+    const requests = stubStudioApi(asset);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "3D" }));
+    if (kind === "accept") {
+      await user.click(await screen.findByRole("button", { name: "採用" }));
+    } else {
+      await user.click(await screen.findByRole("button", { name: "少し直す" }));
+      if (kind === "prepare") {
+        await user.click(screen.getByRole("checkbox", { name: "人物・物の形" }));
+      }
+      await user.click(screen.getByRole("button", {
+        name: kind === "rerun" ? "判定を保存して作り直す" : "設定とモデルを見直す",
+      }));
+    }
+    await waitFor(() => expect(requests.find((r) => r.path === "/feedback" && r.method === "POST")?.body)
+      .toMatchObject({ quality_rating: kind === "accept" ? 5 : 3, semantic_rating: null, creative_rating: null }));
+    if (kind === "rerun") {
+      await waitFor(() => expect(findReuseRequest(requests, asset)?.body).toEqual({
+        action: "rerun", project_id: asset.project_id, seed_mode: "same",
+      }));
+      expect(await screen.findByText("保存された固定人物とポーズで再試行します。")).toBeTruthy();
+    } else {
+      expect(findReuseRequest(requests, asset)).toBeUndefined();
+    }
   });
 
   it("saves revision feedback in an editable draft without queuing a job", async () => {
