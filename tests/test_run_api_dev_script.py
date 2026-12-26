@@ -22,7 +22,9 @@ SCRIPT_PATH = REPOSITORY_ROOT / "scripts" / "run_api_dev.sh"
 
 
 class RunApiDevScriptTests(unittest.TestCase):
-    def _run_launcher(self, **overrides: str) -> tuple[subprocess.CompletedProcess[str], Path]:
+    def _run_launcher(
+        self, *arguments: str, **overrides: str
+    ) -> tuple[subprocess.CompletedProcess[str], Path]:
         temporary_directory = TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
         root = Path(temporary_directory.name)
@@ -44,6 +46,7 @@ class RunApiDevScriptTests(unittest.TestCase):
         uvicorn.chmod(0o755)
 
         environment = os.environ.copy()
+        environment.pop("API_RELOAD", None)
         environment.update(
             {
                 "PATH": f"{fake_bin}:{environment['PATH']}",
@@ -52,7 +55,7 @@ class RunApiDevScriptTests(unittest.TestCase):
         )
         environment.update(overrides)
         result = subprocess.run(
-            ["bash", str(launcher)],
+            ["bash", str(launcher), *arguments],
             cwd=root,
             env=environment,
             capture_output=True,
@@ -92,6 +95,41 @@ class RunApiDevScriptTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 2)
+        self.assertFalse(invocation_log.exists())
+
+    def test_reload_watches_only_api_source(self) -> None:
+        result, invocation_log = self._run_launcher()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        arguments = invocation_log.read_text(encoding="utf-8").split()
+        watched = [
+            arguments[index + 1]
+            for index, argument in enumerate(arguments)
+            if argument == "--reload-dir"
+        ]
+        self.assertIn("--reload", arguments)
+        # "apps" would include apps/web/node_modules, which ships .py files.
+        self.assertEqual(watched, ["apps/api", "bootstrap", "core", "generators", "models"])
+
+    def test_api_reload_false_turns_the_reloader_off(self) -> None:
+        for value in ("false", "0", "False"):
+            with self.subTest(value=value):
+                result, invocation_log = self._run_launcher(API_RELOAD=value)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("--reload", invocation_log.read_text(encoding="utf-8"))
+
+    def test_no_reload_argument_wins_over_the_environment(self) -> None:
+        result, invocation_log = self._run_launcher("--no-reload", API_RELOAD="true")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("--reload", invocation_log.read_text(encoding="utf-8"))
+
+    def test_unknown_api_reload_value_is_rejected(self) -> None:
+        result, invocation_log = self._run_launcher(API_RELOAD="maybe")
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("API_RELOAD must be true or false", result.stderr)
         self.assertFalse(invocation_log.exists())
 
 

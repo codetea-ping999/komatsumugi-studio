@@ -1,61 +1,70 @@
 # KomaTsumugi Studio
 
-![KomaTsumugi Studio — 物語から絵コンテ、ライブラリ、MP4へ。制作工程のイメージ図。](docs/assets/studio-hero.svg)
+![KomaTsumugi Studio — an illustration of the story, storyboard, library, and MP4 assembly workflow.](docs/assets/studio-hero.svg)
 
-物語から絵コンテ、画像・動画・音楽まで、手元の PC だけで一コマずつ紡ぐための制作スタジオです。
-アプリ内の表示名は「Creative AI Studio」です。
-開発中の版は [VERSION](VERSION) を参照してください。v1.1.0 はまだ公開していません。
+**Turn a story into a video, one frame at a time.**
 
-## できること
+A local-first creative workspace for drafting stories, building storyboards, organizing reusable assets, and assembling MP4 videos. Start with the model-free workflow, then connect supported AI models as your project needs them.
 
-- **物語から映像まで一続きに作れる**: ストーリーの下書き → 絵コンテ → シーンの画像・動画 → 字幕付き MP4 の書き出しまでを、同じ画面とジョブの仕組みで扱います。
-- **画像・動画・音楽・3D をローカルで生成**: SDXL・FLUX.1-dev の画像、CogVideoX の動画、MusicGen の音楽は、対応するモデルの重みと実行環境を用意すればクラウドに送らずに手元で作れます。3D は重みなしで基本形の GLB を生成できます（試験機能）。
-- **作ったものを探して使い回せる**: ライブラリで成果物を探し、比較し、プロジェクトにまとめ、作り直しや書き出しができます。3D はその場で回して確認できます。
+[![CI](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml) [MIT License](LICENSE) · [Releases](https://github.com/codetea-ping999/komatsumugi-studio/releases) · [日本語](README.ja.md)
 
-重みが無くても、テンプレートのストーリー → 手続き型の絵コンテ → MP4 の書き出しまでは動きます。
+### Studio in action
 
-## 画面
+![Actual Create workspace in Chrome](docs/assets/create-desktop.png)
 
-「つくる / ライブラリ / ストーリー / 比較 / 準備」の 5 画面です。`#/create` などの URL で直接開けます。
-画面の言語は日本語と英語、テーマは色付き 10 種類とライト・ダークから選べます。
+*Actual Chrome rendering of the rc.7 development candidate (Windows, synthetic API data; no generation performed). [Mobile-width view](docs/assets/create-mobile.png). This is not a released build or a guarantee of all features.*
 
-## すぐに起動
+## Why KomaTsumugi?
 
-標準の `./setup.sh` による導入は macOS（Apple Silicon で手動検証）と Linux（Ubuntu で CI 検証）向けです。
-Python 3.10〜3.14 に対応し、Python 3.12 と Node.js 24 を推奨します（[`.python-version`](.python-version)、[`.nvmrc`](.nvmrc)）。Python 3.15 以降は未対応です。
+- **One connected workflow.** Develop a story, create scene visuals, compare assets, and assemble an MP4 instead of manually moving files between tools.
+- **Local by design.** The app runs on your computer, uses a local library, and disables remote providers by default.
+- **Start without model weights.** Template stories, procedural storyboards, asset reuse, and MP4 assembly form a model-free starting workflow. Optional learned models require their own weights, runtime, and suitable hardware.
+
+## How it works
+
+```text
+Project → Story → Storyboard → Library / Reuse → Assembly MP4
+```
+
+The Studio UI (displayed as **Creative AI Studio** inside the app) has five workspaces: Create, Library, Story, Compare, and Prepare. Japanese and English UI languages are available. Optional narration and music can be added separately.
+
+![Architecture overview: stable core workflow and optional preview/experimental models](docs/assets/studio-architecture.svg)
+
+## Quick start
+
+Standard source setup targets macOS and Linux. Install Python **3.12** and Node.js **24 LTS** (see [Python version](.python-version) and [Node version](.nvmrc)), then run:
 
 ```bash
 git clone https://github.com/codetea-ping999/komatsumugi-studio.git
 cd komatsumugi-studio
-./setup.sh                 # 依存関係と .env を用意します
-./scripts/start_studio.sh  # API と Web UI を起動してブラウザを開きます
+./setup.sh
+./scripts/start_studio.sh
 ```
 
-配布された tar.gz から入れる場合は [docs/release/install-from-artifact.md](docs/release/install-from-artifact.md) を見てください。
-起動は `./scripts/run_studio.sh` で、Node は不要です。API は既定で手元（loopback）にだけ公開します。
+The first setup installs dependencies; network access may be needed. To use a release archive instead, follow [installation from an artifact](docs/release/install-from-artifact.md). Its built Web UI runs via `./scripts/run_studio.sh` without Node.js at runtime.
 
-Windows の Git Bash / MSYS2 / Cygwin では `./setup.sh` は開始前に終了します。標準導入を試す場合は WSL2 上の Linux を使ってください。Windows 11 ネイティブの既存 CUDA 環境では API・Web UI・画像生成 6 枚の限定的な実機確認済みですが、正式なネイティブ対応やクリーンインストールの保証ではありません。
+**Platform notes:** Ubuntu is CI-tested and Apple Silicon macOS has been tested manually. The POSIX setup script does not support native Windows; use Linux under WSL2 for standard setup. Native Windows and desktop-shell development are not a general Windows installation or compatibility guarantee. See [installer design](docs/release/installer.md) and the [detailed reference](docs/reference.md).
 
-試験的なデスクトップ版は Windows の NSIS Phase 1 まで実装済みです。macOS の `bootstrap.command`、コード署名・公証、リリースへのインストーラー添付は未実装です（[インストーラー設計](docs/release/installer.md)）。デスクトップ版は tar.gz の配布物には含まれません。
+## What is supported?
 
-## v1.0 で約束する範囲
+The v1.0 feature contract distinguishes these maturity levels:
 
-| 段階 | 主な機能 |
-|---|---|
-| Stable | ジョブの実行・キャンセル・再起動後のジョブ状態の整理（中断したジョブの再開はしません）、テンプレートのストーリー、手続き型の絵コンテ、MP4 の書き出し、ライブラリ |
-| Preview | SDXL の画像、バリエーションの一括生成、評価の記録 |
-| Experimental | FLUX.1-dev、MusicGen、CogVideoX、実 TTS、実 LLM、3D、デスクトップ版 |
+| Status | Features |
+| --- | --- |
+| **Stable** | Runtime safety, single-lane job lifecycle, cooperative cancellation and restart reconciliation, scoped persistence; template stories, procedural storyboards, gallery/reuse, MP4 assembly |
+| **Preview** | SDXL/SSD-1B image generation, variation/batch generation, feedback and quality metrics |
+| **Experimental** | FLUX.1-dev, CogVideoX, MusicGen, external/local TTS and LLMs, semantic judge and optional providers |
 
-実 TTS はローカルパッケージまたは別プロセスの endpoint が必要です。詳しい範囲と既知の問題は [詳細リファレンス](docs/reference.md#v10-で約束する範囲)、v1.1.0 の変更は [変更履歴](CHANGELOG.md) にあります。
+The current development version is in [VERSION](VERSION). The published release and development branch are distinct; v1.1.0 is not yet a stable published release. The desktop shell and 3D development are outside the v1.0 stable contract. Restart reconciliation does not resume interrupted jobs; quality metrics are technical proxies, not an assessment of artistic or semantic fidelity. See the [detailed feature contract](docs/reference.md#v10-で約束する範囲) and [changelog](CHANGELOG.md).
 
-## もっと詳しく
+Model weights are not bundled. Review [model installation](docs/model-download-guide.md) and each model's license (for example, FLUX.1-dev has non-commercial restrictions). Optional TTS requires a local package or separately running endpoint. The API is unauthenticated and binds to loopback by default; do not expose it without appropriate authentication. Only use trusted learned-runtime bundles, which may execute Python adapters.
 
-- [詳細リファレンス](docs/reference.md)（以前の README の全文。セットアップ手順、API の例、トラブルシューティング）
-- [変更履歴](CHANGELOG.md)
-- [設計](docs/architecture.md) / [設定](docs/configuration.md) / [モデルの配置](docs/model-download-guide.md)
-- [リリース手順](docs/release/runbook.md) / [Git の運用](docs/git-workflow.md)
+## Documentation
 
-## ライセンス
+- [Setup and troubleshooting reference](docs/reference.md)
+- [Architecture](docs/architecture.md) · [Configuration](docs/configuration.md) · [Models](docs/model-download-guide.md)
+- [Release runbook](docs/release/runbook.md) · [Git workflow](docs/git-workflow.md) · [Changelog](CHANGELOG.md)
 
-本体は MIT License（[LICENSE](LICENSE)）です。依存パッケージは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を見てください。
-生成に使うモデルは、それぞれのライセンスに従ってください（例: FLUX.1-dev は非商用）。
+## License
+
+MIT for the application code: [LICENSE](LICENSE). Dependency notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Models retain their own licenses.

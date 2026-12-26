@@ -117,6 +117,17 @@ function stubStudioApi(
                     is_available: learnedVideoReady(),
                     runtime_status: learnedVideoReady() ? "ready" : "missing_files",
                     availability_message: learnedVideoReady() ? "" : "Video weights are missing",
+                    install_path: "/studio/models/video/cogvideox-2b",
+                    supports_local_install: true,
+                    download: {
+                      repo_id: "zai-org/CogVideoX-2b",
+                      page_url: "https://huggingface.co/zai-org/CogVideoX-2b",
+                      approx_size_bytes: 13775527819,
+                      license_name: "Apache-2.0",
+                      license_url: "https://huggingface.co/zai-org/CogVideoX-2b/blob/main/LICENSE",
+                      commercial_use: true,
+                      requires_login: false,
+                    },
                   }] : []),
                 ]
               : mediaType === "image"
@@ -131,6 +142,15 @@ function stubStudioApi(
                       is_available: imageReady,
                       runtime_status: imageReady ? "ready" : "missing_files",
                       availability_message: imageReady ? "" : "Diffusers model files are missing",
+                      download: {
+                        repo_id: "stabilityai/stable-diffusion-xl-base-1.0",
+                        page_url: "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+                        approx_size_bytes: 6979321856,
+                        license_name: "CreativeML Open RAIL++-M",
+                        license_url: "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+                        commercial_use: true,
+                        requires_login: false,
+                      },
                     },
                   ]
                 : mediaType === "3d"
@@ -522,6 +542,8 @@ describe("Model readiness", () => {
       await screen.findByRole("heading", { name: "画像のモデルがまだ置かれていません" }),
     ).toBeTruthy();
     expect(screen.getByText("SDXL Local")).toBeTruthy();
+    // The missing model can be fetched right here, not only on the setup screen.
+    expect(screen.getByRole("button", { name: "ダウンロード…" })).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "プロンプト" })).toBeNull();
 
     await user.click(await screen.findByRole("button", { name: "動画をつくる" }));
@@ -538,10 +560,10 @@ describe("Model readiness", () => {
 
     await user.click(await screen.findByRole("button", { name: "ローカルAI動画を準備" }));
     expect(await screen.findByRole("heading", { name: "ローカルAI動画の準備" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "公式配布元を開く" }).getAttribute("href"))
-      .toBe("https://huggingface.co/zai-org/CogVideoX-2b");
+    const videoSetup = screen.getByRole("region", { name: "ローカルAI動画の準備" });
+    expect(within(videoSetup).getByRole("button", { name: "ダウンロード…" })).toBeTruthy();
     expect(screen.getByText("約 12.8 GiB")).toBeTruthy();
-    expect(screen.getByText("models/video/cogvideox-2b")).toBeTruthy();
+    expect(screen.getByText("/studio/models/video/cogvideox-2b")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "CogVideoX-2Bで作成画面へ" })).toBeNull();
 
     ready = true;
@@ -564,7 +586,9 @@ describe("Model readiness", () => {
     });
     expect(within(section).getByText("Procedural Mesh (no weights)")).toBeTruthy();
     expect(within(section).getAllByText(/準備が必要/).length).toBe(2);
-    expect(within(section).getByText("未配置のモデル 1 件と配置先")).toBeTruthy();
+    // Missing models are listed openly, not behind a collapsed section.
+    expect(document.querySelector("details.setup-row__details")).toBeNull();
+    expect(within(section).getByText("SDXL Local")).toBeTruthy();
   });
 });
 

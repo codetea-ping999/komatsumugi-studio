@@ -212,7 +212,10 @@ describe("batch comparison helpers", () => {
 });
 
 describe("StoryPanel", () => {
+  const pendingKey = "creative-ai-studio.pending-story-stage";
+
   beforeEach(() => {
+    window.localStorage.clear();
     stubFetch([["/stories", { items: [], formats: ["short-video"] }]]);
   });
 
@@ -288,6 +291,55 @@ describe("StoryPanel", () => {
     expect(onGenerate).toHaveBeenCalledWith(
       expect.objectContaining({ id: "scene_01", image_prompt: "rooftop at dawn" }),
     );
+  });
+
+  it("applies a stage that finished after the screen was left", async () => {
+    const calls = stubFetch([
+      [
+        "/stories/story_1/apply",
+        { story: makeStory({ logline: "できた案", source_job_ids: ["job_1"] }), missing_assets: [] },
+        "POST",
+      ],
+      ["/stories/story_1/expand", { job_id: "job_1", status: "queued" }, "POST"],
+      ["/stories/story_1", { story: makeStory({}), missing_assets: [] }],
+      ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 0 }] }],
+    ]);
+    const user = userEvent.setup();
+    let finishFirst = (_status: string) => {};
+    const first = render(
+      <StoryPanel
+        modelId=""
+        initialStoryId="story_1"
+        awaitJob={() => new Promise<string>((resolve) => { finishFirst = resolve; })}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: /ログライン/ }));
+    await waitFor(() => expect(window.localStorage.getItem(pendingKey)).toContain("job_1"));
+    first.unmount();
+    finishFirst("succeeded");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls.some((call) => call.url.endsWith("/apply"))).toBe(false);
+
+    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+
+    expect(await screen.findByText("ログラインをストーリーへ反映しました。")).toBeTruthy();
+    expect(calls.filter((call) => call.url.endsWith("/apply"))).toHaveLength(1);
+    expect(window.localStorage.getItem(pendingKey)).toBeNull();
+  });
+
+  it("does not apply a stage twice", async () => {
+    window.localStorage.setItem(
+      pendingKey,
+      JSON.stringify({ storyId: "story_1", task: "beats", jobId: "job_1" }),
+    );
+    const calls = stubFetch([
+      ["/stories/story_1", { story: makeStory({ source_job_ids: ["job_1"] }), missing_assets: [] }],
+      ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 0 }] }],
+    ]);
+    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+
+    await waitFor(() => expect(window.localStorage.getItem(pendingKey)).toBeNull());
+    expect(calls.some((call) => call.url.endsWith("/apply"))).toBe(false);
   });
 
   it("keeps an unsaved premise when the timeline refreshes the story", async () => {
@@ -410,7 +462,7 @@ describe("StoryPanel", () => {
     await user.selectOptions(screen.getByLabelText("編集中のストーリー"), "story_1");
 
     await user.click(
-      await screen.findByRole("button", { name: "絵コンテ動画を生成（モデル不要）" }),
+      await screen.findByRole("button", { name: "絵コンテ動画を作る（AI なし）" }),
     );
 
     const generate = calls.find((call) => call.url.includes("/scenes/scene_01/generate"));

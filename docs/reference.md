@@ -1,6 +1,4 @@
-# KomaTsumugi Studio 詳細リファレンス
-
-> このページは以前の README を移した詳細リファレンスです。v1.0 の約束範囲は保持し、現行の導入手順を案内します。概要はリポジトリ直下の [README](../README.md)、v1.1.0 の変更と公開状況は [CHANGELOG](../CHANGELOG.md) を見てください。
+# KomaTsumugi Studio
 
 物語から絵コンテ、映像まで、一コマずつ紡ぐための制作環境です。
 アプリ内の表示名は引き続き「Creative AI Studio」です。
@@ -27,19 +25,17 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 
 ## Repository Basics
 
-- Git 管理前提の作業ルートは、リポジトリ直下の [README.md](../README.md) があるディレクトリです
+- Git 管理前提の作業ルートは、この `README.md` があるディレクトリです
 - 新規作業は `git clone https://github.com/codetea-ping999/komatsumugi-studio.git` で取得したリポジトリ直下で行ってください
 - `.env`、`venv/`、`data/*.db`、`outputs/`、`apps/web/node_modules/` はローカル専用で Git には含めません
 - 実モデル本体は Git 管理対象外です。`models/manifests/` と軽量な補助ファイルだけをリポジトリに含め、重い checkpoint や weight は各開発環境で配置します
-- ブランチ、commit、PR、worktree、並列エージェント作業のルールは [docs/git-workflow.md](git-workflow.md) を参照してください
+- ブランチ、commit、PR、worktree、並列エージェント作業のルールは [docs/git-workflow.md](../docs/git-workflow.md) を参照してください
 
 ## すぐに起動
 
-標準の `./setup.sh` による導入は Linux と macOS 向けです（Ubuntu は CI 検証済み、macOS Apple Silicon は手動検証）。
-Windows の Git Bash / MSYS2 / Cygwin 上では `./setup.sh` は開始前に終了します。
-標準導入を試す場合は WSL2 上の Linux を使ってください。Windows 11 ネイティブの既存 CUDA 環境では API・Web UI・画像生成 6 枚の限定的な実機確認済みですが、正式なネイティブ対応やクリーンインストールの保証ではありません。
-
-試験的なデスクトップ版は Windows の NSIS Phase 1 まで実装済みです。macOS の `bootstrap.command`、コード署名・公証、リリースへのインストーラー添付は未実装です。デスクトップ版は tar.gz の配布物には含まれません（[インストーラー設計](release/installer.md)）。
+対応 OS は Linux と macOS です（Ubuntu は CI 検証済み、macOS Apple Silicon は手動検証）。
+Windows は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
+Windows で試す場合は WSL2 上の Linux を使ってください。
 
 推奨（canonical）バージョンは [`.python-version`](../.python-version)（Python 3.12）と
 [`.nvmrc`](../.nvmrc)（Node.js 24 LTS）が唯一の定義元です。Python 3.10 / 3.11 と
@@ -64,7 +60,7 @@ Python 3.15 以降（`torch~=2.10.0` の配布物がない）、Node.js 20.19 �
 
 `run_studio.sh` は Node を実行時に必要としません。既定では loopback にのみ bind します。
 配布された tarball から導入する手順は
-[docs/release/install-from-artifact.md](release/install-from-artifact.md) にあります。
+[docs/release/install-from-artifact.md](../docs/release/install-from-artifact.md) にあります。
 
 起動スクリプトはルートの `.env` にある `API_PORT` と `WEB_PORT` をそろえて
 利用し、ブラウザを開きます。失敗時は表示された API / Web ログを確認してください。
@@ -99,7 +95,7 @@ heuristic quality score（`heuristic_local_v1`）は Stable 出力に付随し�
 
 | 機能 | 補足 |
 |---|---|
-| SDXL Image | ローカル配置した SDXL 系 checkpoint と optional LoRA が必要です。Apple Silicon では MPS 実行時に安定性優先で `float32` を使います |
+| SDXL / SSD-1B Image | モデルは画面の「ダウンロード…」から取得できます（LoRA は任意で、自分で `models/loras/` に置きます）。Apple Silicon では MPS 実行時に安定性優先で `float32` を使います |
 | Variation Matrix / Batch | 軸展開による多重生成。既知の問題は下記 [既知の問題](#既知の問題) を参照 |
 | Feedback / Calibration / metrics | 人手評価の記録と集計。較正用サンプルはまだ十分に蓄積されていません |
 
@@ -109,11 +105,11 @@ opt-in の開発者向け機能です。安定性の約束はありません。
 
 | 機能 | 補足 |
 |---|---|
-| FLUX.1-dev Image | `models/image/flux-1-dev/` に Diffusers 形式の weight が必要。negative prompt は使われません。Apple M1 Max での実測は未実施です |
-| MusicGen（音楽生成） | 実 weight の配置が必要。weight 未配置では利用できません |
-| CogVideoX / learned video | 実 weight の配置が必要。**learned runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。信頼できるバンドルのみ `MODELS_ROOT` に置いてください** |
-| 実 TTS（kokoro / VOICEVOX / cloud） | ローカルパッケージまたは別プロセスの endpoint が必要 |
-| 実 LLM（GGUF / OpenAI 互換 endpoint） | 既定の Story Engine は template runtime です。実 LLM への差し替えは Experimental |
+| FLUX.1-dev Image | 画面から取得できますが、先に Hugging Face での利用条件への同意とサインインが必要。非商用ライセンスです。negative prompt は使われません。Apple M1 Max での実測は未実施です |
+| MusicGen（音楽生成） | Small と Melody は画面から取得できます（非商用ライセンス）。Medium と Long-form は画面から取得できず、手動の配置が必要です |
+| CogVideoX / learned video | CogVideoX-2B は「準備」画面から取得できます。**learned runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。信頼できるバンドルのみ `MODELS_ROOT` に置いてください** |
+| 実 TTS（kokoro / VOICEVOX / cloud） | VOICEVOX は別アプリで、インストールして起動しておく必要があります。kokoro と cloud は画面から有効にできず、manifest の編集が必要です |
+| 実 LLM（GGUF / OpenAI 互換 endpoint） | 既定の Story Engine は template runtime です。実 LLM は画面から有効にできず、manifest の編集とモデルの配置が必要です |
 | Semantic Judge | `QUALITY_ENABLE_SEMANTIC_JUDGE=true` のときだけ動作します（既定 false） |
 | WorkerPool / `JOB_LANES` | v1.0 では production に配線されていません。設定しても shipped runtime には影響しません |
 | cloud / remote provider | `ALLOW_REMOTE_TEXT_ENDPOINTS` / `ALLOW_REMOTE_AUDIO_ENDPOINTS` / `ALLOW_CLOUD_PROVIDERS` はすべて既定 false です |
@@ -132,7 +128,7 @@ Desktop Shell は v1.0 の成果物にも約束にも含みません（v1.1 へ�
 curl -s http://127.0.0.1:8000/version
 ```
 
-版数の上げ方とタグの切り方は [docs/release/runbook.md](release/runbook.md) を参照してください。
+版数の上げ方とタグの切り方は [docs/release/runbook.md](../docs/release/runbook.md) を参照してください。
 
 ### ライセンス
 
@@ -152,7 +148,6 @@ curl -s http://127.0.0.1:8000/version
 
 - Ubuntu: CI 検証済み
 - macOS Apple Silicon: 手動検証
-- Windows 11 ネイティブ: 既存 CUDA 環境で API・Web UI・画像生成 6 枚の限定確認（標準セットアップ／クリーンインストールの検証ではない）
 
 これらは検証状況の表明であり、最終的なエンドユーザー向けサポート宣言ではありません。
 
@@ -160,8 +155,6 @@ curl -s http://127.0.0.1:8000/version
 
 | 参照 | 内容 |
 |---|---|
-| [#390](https://github.com/codetea-ping999/komatsumugi-studio/issues/390) | v1.0 時点では Matrix パネルが batch の stage-advance エラーを表示しない（v1.1.0-rc.4 の変更履歴では #394 で修正済み） |
-| [#421](https://github.com/codetea-ping999/komatsumugi-studio/issues/421) | CogVideoX-2B と MusicGen の実 weight が未取得（Experimental 機能。Stable ジャーニーには影響しません） |
 | [#422](https://github.com/codetea-ping999/komatsumugi-studio/issues/422) | runtime-surface AST guard の alias / dataflow 迂回の余地 |
 | [#405](https://github.com/codetea-ping999/komatsumugi-studio/issues/405) | `JOB_LANES` / WorkerPool は production 未配線 |
 | [#7](https://github.com/codetea-ping999/komatsumugi-studio/issues/7) / [#10](https://github.com/codetea-ping999/komatsumugi-studio/issues/10) | SDXL の実 weight を使った通し検証とドッグフードが未完了（SDXL は Preview） |
@@ -171,12 +164,12 @@ curl -s http://127.0.0.1:8000/version
 
 ## 企画メモ
 
-- ローカルAIを「プロンプト＋調整」で運用するための実行プラン: [docs/local-ai-creative-studio-plan.md](local-ai-creative-studio-plan.md)
-- 構想 → 執筆 → 素材生成 → ナレーション/BGM → 完成動画を 1 フローにする設計: [docs/multimedia-content-generation-plan.md](multimedia-content-generation-plan.md)
+- ローカルAIを「プロンプト＋調整」で運用するための実行プラン: [docs/local-ai-creative-studio-plan.md](../docs/local-ai-creative-studio-plan.md)
+- 構想 → 執筆 → 素材生成 → ナレーション/BGM → 完成動画を 1 フローにする設計: [docs/multimedia-content-generation-plan.md](../docs/multimedia-content-generation-plan.md)
 
 ## アーキテクチャ詳細
 
-全体の読み順は [docs/README.md](README.md)、コードの入口は [docs/codebase-guide.md](codebase-guide.md)、モデル解決の仕組みは [docs/model-system.md](model-system.md) を参照してください。
+全体の読み順は [docs/README.md](../docs/README.md)、コードの入口は [docs/codebase-guide.md](../docs/codebase-guide.md)、モデル解決の仕組みは [docs/model-system.md](../docs/model-system.md) を参照してください。
 
 ### レイヤー構成
 
@@ -263,19 +256,19 @@ creative-ai-studio/
 
 ## ドキュメント
 
-- [Documentation Guide](README.md) - まず読む順番とドキュメントの使い分け
-- [Codebase Guide](codebase-guide.md) - コードを勉強しながら読むための入口
-- [API Contract](api-contract.md) - APIスペック
-- [Setup Guide](setup-guide.md) - セットアップと起動確認
-- [Model System](model-system.md) - manifest、resolver、runtime cache の構成
-- [Model Download Guide](model-download-guide.md) - モデル配置と manifest 管理
-- [Release Runbook](release/runbook.md) - 版数の扱いとリリース手順
-- [Install from Artifact](release/install-from-artifact.md) - 配布物からの導入手順
-- [Validation Window](release/validation-window.md) - RC を実機で検証する手順と所見の記録
+- [Documentation Guide](../docs/README.md) - まず読む順番とドキュメントの使い分け
+- [Codebase Guide](../docs/codebase-guide.md) - コードを勉強しながら読むための入口
+- [API Contract](../docs/api-contract.md) - APIスペック
+- [Setup Guide](../docs/setup-guide.md) - セットアップと起動確認
+- [Model System](../docs/model-system.md) - manifest、resolver、runtime cache の構成
+- [Model Download Guide](../docs/model-download-guide.md) - モデル配置と manifest 管理
+- [Release Runbook](../docs/release/runbook.md) - 版数の扱いとリリース手順
+- [Install from Artifact](../docs/release/install-from-artifact.md) - 配布物からの導入手順
+- [Validation Window](../docs/release/validation-window.md) - RC を実機で検証する手順と所見の記録
 - [CHANGELOG](../CHANGELOG.md) - リリースごとの利用者向け変更点
-- [Issue Execution Plan](issue-execution-plan.md) - v0.3 期の着手順（履歴。v1.0 の正は Issue #425）
-- [Next Tasks](next-tasks.md) - v0.3 トラックの内訳（履歴）
-- [Initial Issues](initial_issues.md) - 初期段階での課題
+- [Issue Execution Plan](../docs/issue-execution-plan.md) - v0.3 期の着手順（履歴。v1.0 の正は Issue #425）
+- [Next Tasks](../docs/next-tasks.md) - v0.3 トラックの内訳（履歴）
+- [Initial Issues](../docs/initial_issues.md) - 初期段階での課題
 
 補足:
 
@@ -366,7 +359,7 @@ loopback port を使います。既存の `data/`、`outputs/`、起動中の 80
 
 #### 前提条件
 
-- Python: 3.10〜3.14 に対応し、推奨は `.python-version`（3.12）。3.10 / 3.11 は移行用に WARN で継続。3.15 以降は未対応
+- Python: 推奨は `.python-version`（3.12）。3.10 / 3.11 は移行用に WARN で継続
 - Node.js: 推奨は `.nvmrc`（24 LTS）。20.19+ / 22.12+ は WARN で継続
 - npm
 
@@ -377,7 +370,7 @@ loopback port を使います。既存の `data/`、`outputs/`、起動中の 80
 cd komatsumugi-studio
 
 # 仮想環境を作成（推奨）
-python3.12 -m venv venv
+python3 -m venv venv
 source venv/bin/activate  # Linux/macOS
 # または
 # venv\Scripts\activate  # Windows
@@ -433,13 +426,16 @@ cd ../..
 **Stable の主要ジャーニーに weight の配置は不要です。** Template Story（`./models/text/template-writer`）と
 Procedural Visual（`./models/video/procedural`）はリポジトリに含まれる weight 不要の runtime です。
 
-実モデル本体は Git に含まれていないため、Preview / Experimental の機能を使う場合だけ別途配置します。
+実モデル本体は Git に含まれていないため、Preview / Experimental の機能を使う場合だけ用意します。
+Studio を起動してから、「つくる」または「準備」画面の「ダウンロード…」で取得するのがいちばん簡単です。
+SSD-1B（約 4.2 GiB）、SDXL、FLUX.1-dev、MusicGen Small / Melody、CogVideoX-2B に対応しています。
+自分で置く場合の配置先は次のとおりです。
 
 - image（Preview / SDXL）: `./models/image/sdxl`
 - audio（Experimental / MusicGen）: `./models/audio/musicgen-small`
 - video（Experimental / CogVideoX・learned）: `./models/video/cogvideox-2b`、`./models/video/learned-runtime`
 
-詳細は [docs/model-download-guide.md](model-download-guide.md) を参照してください。
+詳細は [docs/model-download-guide.md](../docs/model-download-guide.md) を参照してください。
 
 learned video runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。
 信頼できるバンドルだけを `MODELS_ROOT` に配置してください。
@@ -572,7 +568,7 @@ cp apps/web/.env.example apps/web/.env
 
 - API / bootstrap の設定は `./.env`
 - Web UI の設定は `apps/web/.env`
-- モデルと runtime の詳細は [docs/model-system.md](model-system.md) を参照
+- モデルと runtime の詳細は [docs/model-system.md](../docs/model-system.md) を参照
 
 | 変数名 | デフォルト値 | 説明 |
 |--------|-------------|------|
