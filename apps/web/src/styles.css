@@ -276,7 +276,7 @@ pre,
 .simple-brief__summary { margin-top: 12px; }
 .simple-brief__summary div { display: grid; gap: 2px; min-width: 0; }
 .simple-brief__summary span { color: var(--text-dim); font-size: 0.75rem; font-weight: 600; }
-.simple-brief__summary strong { overflow-wrap: anywhere; }
+.simple-brief__summary strong { white-space: pre-wrap; overflow-wrap: anywhere; }
 .secondary-button.is-selected { border-color: var(--accent); color: var(--accent); background: var(--surface-accent); }
 .quick-review-panel {
   display: grid;

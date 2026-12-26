@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PromptForm, type ModelOption } from "./components/PromptForm";
+import { LocaleProvider } from "./i18n/LocaleProvider";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import { createDraftFromRequestSnapshot, isVideoAsset } from "./studio";
 import { createOutputUrl, formatApiErrorDetail } from "./studioClient";
@@ -340,7 +341,96 @@ describe("PromptForm", () => {
     expect((screen.getByLabelText("プロンプト") as HTMLTextAreaElement).value).toContain(
       "夕暮れの花束",
     );
-    expect(screen.getByText("作られる内容の要約")).toBeTruthy();
+    expect(screen.getByText("送信するプロンプト")).toBeTruthy();
+  });
+
+  it("puts the quick image subject before purpose and visual presets, without changing advanced mode", async () => {
+    const user = userEvent.setup();
+    render(<PromptForm mediaType="image" modelOptions={[storyboardModel]} />);
+    const subject = screen.getByLabelText("1. 主役・内容");
+    const purpose = screen.getByRole("group", { name: "制作目的" });
+    const presets = screen.getByRole("group", { name: "プリセット" });
+    const prompt = screen.getByLabelText("プロンプト");
+
+    expect(subject.compareDocumentPosition(purpose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(purpose.compareDocumentPosition(presets) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(presets.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: "詳細" }));
+    expect(screen.queryByLabelText("1. 主役・内容")).toBeNull();
+    expect(screen.getByRole("group", { name: "プリセット" }).closest(".form-toolbar")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "かんたん" }));
+    expect(screen.getByLabelText("1. 主役・内容")).toBeTruthy();
+  });
+
+  it("previews exactly the quick-image prompt sent, including unchanged and explicitly replaced drafts", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<PromptForm mediaType="image" modelOptions={[storyboardModel]} onSubmit={onSubmit} />);
+    const subject = screen.getByLabelText("1. 主役・内容");
+    const prompt = screen.getByLabelText("プロンプト");
+    const preview = () => screen.getByText("送信するプロンプト").parentElement;
+    const warning = /入力済みのプロンプトを送信します/;
+
+    await user.type(subject, "Forest cabin");
+    expect(preview()?.textContent).toContain("Forest cabin, clear focal point, simple background, soft light");
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({
+      prompt: "Forest cabin, clear focal point, simple background, soft light",
+    }));
+
+    await user.type(prompt, "Existing beach scene");
+    expect(preview()?.textContent).toContain("Existing beach scene");
+    expect(screen.getByText(warning)).toBeTruthy();
+    await user.clear(subject);
+    await user.type(subject, "Mountain sunrise");
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: "Existing beach scene" }));
+
+    await user.click(screen.getByRole("button", { name: "プロンプトに反映" }));
+    const applied = "Mountain sunrise, clear focal point, simple background, soft light";
+    expect((prompt as HTMLTextAreaElement).value).toBe(applied);
+    expect(preview()?.textContent).toContain(applied);
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: applied }));
+  });
+
+  it.each([
+    { locale: "ja" as const, subjectLabel: "1. 主役・内容", applyLabel: "プロンプトに反映", submitLabel: "生成する", summaryLabel: "送信するプロンプト", emptyCopy: /主役・内容を入力すると/, filledCopy: /「プロンプトに反映」を押してください/ },
+    { locale: "en" as const, subjectLabel: "1. Subject", applyLabel: "Use as prompt", submitLabel: "Generate", summaryLabel: "Prompt to send", emptyCopy: /Enter a subject above to enable/, filledCopy: /choose Use as prompt/ },
+  ])("shows actionable non-live guidance and preserves prompt whitespace ($locale)", async ({
+    locale, subjectLabel, applyLabel, submitLabel, summaryLabel, emptyCopy, filledCopy,
+  }) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const multiline = "Forest cabin\n  mist   and rain\n" + "LongToken".repeat(120);
+    render(
+      <LocaleProvider initialLocale={locale}>
+        <PromptForm mediaType="image" formId="qa-form" modelOptions={[sdxlModel]} initialValues={{ prompt: "  " + multiline + "  " }} onSubmit={onSubmit} />
+      </LocaleProvider>,
+    );
+    const subject = screen.getByLabelText(subjectLabel);
+    const apply = screen.getByRole("button", { name: applyLabel });
+    const warning = screen.getByText(emptyCopy);
+    const preview = screen.getByText(summaryLabel).parentElement?.querySelector("strong");
+    expect(preview?.textContent).toBe(multiline);
+    expect(preview?.closest("[aria-live], [role=status]")).toBeNull();
+    expect(warning.id).toBe("qa-form-brief-prompt-warning");
+    expect(subject.getAttribute("aria-describedby")).toBe(warning.id);
+    expect((apply as HTMLButtonElement).disabled).toBe(true);
+    expect(warning.closest("[aria-live], [role=status]")).toBeNull();
+    await user.click(screen.getByRole("button", { name: submitLabel }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: multiline }));
+
+    await user.type(subject, "Mountain sunrise");
+    expect((apply as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText(filledCopy).id).toBe(warning.id);
+    expect(subject.getAttribute("aria-describedby")).toBe(warning.id);
+    await user.click(apply);
+    expect(subject.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText(filledCopy)).toBeNull();
   });
 
   it("submits structured MusicGen composition and sampling controls", async () => {

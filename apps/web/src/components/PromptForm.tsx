@@ -460,6 +460,18 @@ export function PromptForm({
     }));
   };
 
+  const usesSimpleBrief = mediaType === "image" && controlMode === "quick";
+  const simpleImagePrompt =
+    usesSimpleBrief && formValues.imageBriefSubject.trim()
+      ? buildSimpleImagePrompt(formValues)
+      : "";
+  const effectivePrompt = formValues.prompt.trim() || simpleImagePrompt;
+  const hasBriefPromptWarning =
+    usesSimpleBrief &&
+    Boolean(formValues.prompt.trim()) &&
+    simpleImagePrompt !== effectivePrompt;
+  const briefPromptWarningId = `${formId ?? "prompt-form"}-brief-prompt-warning`;
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // The keyboard shortcut reaches this even while the button is disabled.
@@ -467,12 +479,7 @@ export function PromptForm({
       return;
     }
 
-    const usesSimpleBrief = mediaType === "image" && controlMode === "quick";
-    const simpleImagePrompt =
-      usesSimpleBrief && formValues.imageBriefSubject.trim()
-        ? buildSimpleImagePrompt(formValues)
-        : "";
-    if (!formValues.prompt.trim() && !simpleImagePrompt) {
+    if (!effectivePrompt) {
       setPromptMissing(true);
       formRef.current
         ?.querySelector<HTMLElement>(
@@ -487,7 +494,7 @@ export function PromptForm({
       mediaType,
       modelId: formValues.modelId,
       outputFormat: formValues.outputFormat,
-      prompt: formValues.prompt.trim() || simpleImagePrompt,
+      prompt: effectivePrompt,
       negativePrompt: formValues.negativePrompt,
       imageBriefPurpose: formValues.imageBriefPurpose,
       imageBriefSubject: formValues.imageBriefSubject,
@@ -655,22 +662,8 @@ export function PromptForm({
         <div className="form-section__header">
           <div>
             <h3>{t("何を作りたいですか？")}</h3>
-            <p>{t("用途、主役、雰囲気を選ぶと、送信する内容を下に組み立てます。")}</p>
+            <p>{t("主役と雰囲気を決め、用途を選ぶとプロンプトの下書きになります。")}</p>
           </div>
-        </div>
-        <div className="preset-row" role="group" aria-label={t("制作目的")}>
-          {["SNS投稿", "キャラクター", "商品イメージ", "YouTube サムネイル", "自由入力"].map((purpose) => (
-            <button
-              key={purpose}
-              type="button"
-              className={`secondary-button ${formValues.imageBriefPurpose === purpose ? "is-selected" : ""}`}
-              onClick={() => setFieldValue("imageBriefPurpose", purpose)}
-              aria-pressed={formValues.imageBriefPurpose === purpose}
-              disabled={disabled}
-            >
-              {t(purpose)}
-            </button>
-          ))}
         </div>
         <div className="field-grid field-grid--balanced">
           <label className="field-group">
@@ -679,7 +672,9 @@ export function PromptForm({
               type="text"
               name="imageBriefSubject"
               aria-invalid={showPromptError || undefined}
-              aria-describedby={showPromptError ? promptErrorId : undefined}
+              aria-describedby={
+                showPromptError ? promptErrorId : hasBriefPromptWarning ? briefPromptWarningId : undefined
+              }
               value={formValues.imageBriefSubject}
               onChange={(event) => setFieldValue("imageBriefSubject", event.target.value)}
               placeholder={t("例：夕暮れのカフェで本を読む人物")}
@@ -700,6 +695,20 @@ export function PromptForm({
             </select>
           </label>
         </div>
+        <div className="preset-row" role="group" aria-label={t("制作目的")}>
+          {["SNS投稿", "キャラクター", "商品イメージ", "YouTube サムネイル", "自由入力"].map((purpose) => (
+            <button
+              key={purpose}
+              type="button"
+              className={`secondary-button ${formValues.imageBriefPurpose === purpose ? "is-selected" : ""}`}
+              onClick={() => setFieldValue("imageBriefPurpose", purpose)}
+              aria-pressed={formValues.imageBriefPurpose === purpose}
+              disabled={disabled}
+            >
+              {t(purpose)}
+            </button>
+          ))}
+        </div>
         {renderPromptError()}
         <label className="field-group field-group--full">
           <span>{t("避けたい要素")}</span>
@@ -715,12 +724,15 @@ export function PromptForm({
         {renderNegativePromptNote()}
         <div className="simple-brief__summary">
           <div>
-            <span>{t("作られる内容の要約")}</span>
-            <strong>{[
-              formValues.imageBriefSubject || t("主役を入力"),
-              formValues.imageBriefPurpose,
-              formValues.imageBriefMood,
-            ].join("、")}</strong>
+            <span>{t("送信するプロンプト")}</span>
+            <strong>{effectivePrompt || t("主役を入力")}</strong>
+            {hasBriefPromptWarning ? (
+              <p id={briefPromptWarningId} className="field-help">
+                {formValues.imageBriefSubject.trim()
+                  ? t("入力済みのプロンプトを送信します。上の下書きで置き換えるには「プロンプトに反映」を押してください。")
+                  : t("入力済みのプロンプトを送信します。上の主役・内容を入力すると、下書きをプロンプトに反映できます。")}
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -1371,6 +1383,84 @@ export function PromptForm({
     );
   };
 
+  const renderPresetButtons = () => (
+    <div className="preset-row" role="group" aria-label={t("プリセット")}>
+      {mediaType === "image"
+        ? productionImagePresets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="secondary-button"
+              onClick={() => applyProductionImagePreset(preset)}
+              disabled={disabled}
+              aria-pressed={activeImagePreset?.preset.id === preset.id}
+              title={preset.intent}
+            >
+              {t(preset.name)}
+            </button>
+          ))
+        : null}
+      {mediaType === "image"
+        ? imagePresets.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              className="secondary-button"
+              onClick={() => applyImagePreset(preset)}
+              disabled={disabled}
+            >
+              {t(preset.name)}
+            </button>
+          ))
+        : mediaType === "audio"
+          ? audioPresets.map((preset) => (
+              <button
+                key={preset.name}
+                type="button"
+                className="secondary-button"
+                onClick={() => applyAudioPreset(preset)}
+                disabled={disabled}
+              >
+                {t(preset.name)}
+              </button>
+            ))
+          : mediaType === "3d"
+            ? null
+            : videoPresets.map((preset) => (
+              <button
+                key={preset.name}
+                type="button"
+                className="secondary-button"
+                onClick={() => applyVideoPreset(preset)}
+                disabled={disabled}
+              >
+                {t(preset.name)}
+              </button>
+            ))}
+    </div>
+  );
+  const renderPresetSummary = () =>
+    mediaType === "image" && activeImagePreset ? (
+      <p className="form-status preset-summary" role="status" aria-live="polite">
+        {t(
+          "プリセット「{name}」の設定: {model} / {width}×{height} / {steps} ステップ / CFG {guidance}。値は下の欄でそのまま変更できます。",
+          {
+            name: t(activeImagePreset.preset.name),
+            model: formValues.modelId || "-",
+            width: formValues.width,
+            height: formValues.height,
+            steps: formValues.steps,
+            guidance: formValues.guidanceScale,
+          },
+        )}
+        {activeImagePreset.modelFallback
+          ? ` ${t("推奨モデル {model} が未配置のため、選択中のモデルのまま適用しました。", {
+              model: activeImagePreset.preset.modelId,
+            })}`
+          : null}
+      </p>
+    ) : null;
+
   return (
     <form
       id={formId}
@@ -1408,60 +1498,7 @@ export function PromptForm({
         </div>
 
         {isSpeech ? null : <div className="toolbar-actions">
-          <div className="preset-row" role="group" aria-label={t("プリセット")}>
-            {mediaType === "image"
-              ? productionImagePresets.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => applyProductionImagePreset(preset)}
-                    disabled={disabled}
-                    aria-pressed={activeImagePreset?.preset.id === preset.id}
-                    title={preset.intent}
-                  >
-                    {t(preset.name)}
-                  </button>
-                ))
-              : null}
-            {mediaType === "image"
-              ? imagePresets.map((preset) => (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => applyImagePreset(preset)}
-                    disabled={disabled}
-                  >
-                    {t(preset.name)}
-                  </button>
-                ))
-              : mediaType === "audio"
-                ? audioPresets.map((preset) => (
-                    <button
-                      key={preset.name}
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => applyAudioPreset(preset)}
-                      disabled={disabled}
-                    >
-                      {t(preset.name)}
-                    </button>
-                  ))
-                : mediaType === "3d"
-                  ? null
-                  : videoPresets.map((preset) => (
-                    <button
-                      key={preset.name}
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => applyVideoPreset(preset)}
-                      disabled={disabled}
-                    >
-                      {t(preset.name)}
-                    </button>
-                  ))}
-          </div>
+          {usesSimpleBrief ? null : renderPresetButtons()}
 
           <div className="mode-toggle" role="tablist" aria-label={t("設定の細かさ")}>
             <button
@@ -1492,29 +1529,19 @@ export function PromptForm({
         </div>}
       </div>
 
-      {mediaType === "image" && activeImagePreset ? (
-        <p className="form-status preset-summary" role="status" aria-live="polite">
-          {t(
-            "プリセット「{name}」の設定: {model} / {width}×{height} / {steps} ステップ / CFG {guidance}。値は下の欄でそのまま変更できます。",
-            {
-              name: t(activeImagePreset.preset.name),
-              model: formValues.modelId || "-",
-              width: formValues.width,
-              height: formValues.height,
-              steps: formValues.steps,
-              guidance: formValues.guidanceScale,
-            },
-          )}
-          {activeImagePreset.modelFallback
-            ? ` ${t("推奨モデル {model} が未配置のため、選択中のモデルのまま適用しました。", {
-                model: activeImagePreset.preset.modelId,
-              })}`
-            : null}
-        </p>
-      ) : null}
+      {usesSimpleBrief ? null : renderPresetSummary()}
 
       <div className="form-grid">
         {renderSimpleImageBrief()}
+        {usesSimpleBrief ? (
+          <section className="form-section">
+            <div className="form-section__header">
+              <div><h3>{t("画像のプリセット")}</h3></div>
+            </div>
+            {renderPresetButtons()}
+            {renderPresetSummary()}
+          </section>
+        ) : null}
         {renderPromptSection()}
         {renderPromptOrganizer()}
         {isSpeech
