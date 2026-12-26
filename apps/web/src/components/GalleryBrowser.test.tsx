@@ -66,6 +66,8 @@ it("selects works and applies a bulk tag update", async () => {
   fireEvent.click(screen.getByText("選択して一括操作"));
   fireEvent.click(screen.getByRole("checkbox", { name: "夏の海辺 を選択" }));
   expect(screen.getByText("1 件選択中")).toBeTruthy();
+  // More works can be picked before the editor is asked for.
+  expect(document.querySelector<HTMLDialogElement>("dialog.gallery-editor[open]")).toBeNull();
   fireEvent.click(screen.getAllByText("タグを一括編集")[0]);
   fireEvent.change(screen.getByRole("textbox", { name: "追加するタグ" }), { target: { value: "新タグ" } });
   fireEvent.click(screen.getByText("1件を更新"));

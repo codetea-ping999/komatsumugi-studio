@@ -173,6 +173,12 @@ export function SetupPanel({
               models.filter((model) => needsCard(model) && model !== learnedVideo),
               recommendedId,
             );
+            // Configured means "an engine you start yourself": it is only usable
+            // while that engine runs, which nothing checks ahead of time.
+            const needsEngine =
+              readiness === "ready" &&
+              !placeholderOnly &&
+              available.every((model) => model.runtimeStatus === "configured");
             return (
               <li key={media} className="setup-row">
                 <div className="setup-row__head">
@@ -181,9 +187,17 @@ export function SetupPanel({
                     className={`setup-status setup-status--${placeholderOnly ? "missing" : readiness}`}
                   >
                     <span aria-hidden="true">
-                      {placeholderOnly ? readinessMark.missing : readinessMark[readiness]}
+                      {placeholderOnly
+                        ? readinessMark.missing
+                        : needsEngine
+                          ? "▲"
+                          : readinessMark[readiness]}
                     </span>{" "}
-                    {placeholderOnly ? t("AI なし（仮の出力のみ）") : t(readinessText[readiness])}
+                    {placeholderOnly
+                      ? t("AI なし（仮の出力のみ）")
+                      : needsEngine
+                        ? t("起動が必要")
+                        : t(readinessText[readiness])}
                   </span>
                   <span className="setup-row__summary">
                     {readiness === "ready"

@@ -3,6 +3,7 @@ import { StagePreview } from "./MediaPreview";
 import { ImageTakeComparison } from "./ImageTakeComparison";
 import { Model3DFactsPanel } from "./Model3DFacts";
 import {
+  followsInstructions,
   getQuickReviewIssueOptions,
   type QuickReviewIssueTag,
 } from "../lib/quickReview";
@@ -13,6 +14,8 @@ import {
   type GalleryAssetDetailResponse,
   type ProjectResponse,
 } from "../studio";
+import { activeRuntimeName, assetDownloadUrl } from "../studioClient";
+import { useStoredText } from "../hooks/useStoredText";
 import { useT } from "../i18n";
 
 export type FeedbackFormValues = {
@@ -78,6 +81,7 @@ export function AssetDetailPanel({
 }: AssetDetailPanelProps) {
   const t = useT();
   const hasSavedSeed = typeof detail.seed === "number" || typeof detail.request_snapshot?.seed === "number";
+  const canRevise = followsInstructions(detail.model_id);
   const [isQuickReviewOpen, setIsQuickReviewOpen] = useState(false);
   const [quickReviewIssueTags, setQuickReviewIssueTags] = useState<QuickReviewIssueTag[]>([]);
   const [feedbackQuality, setFeedbackQuality] = useState("4");
@@ -86,7 +90,7 @@ export function AssetDetailPanel({
   const [feedbackReuseIntent, setFeedbackReuseIntent] = useState(false);
   const [feedbackExportReady, setFeedbackExportReady] = useState(false);
   const [feedbackIssueTags, setFeedbackIssueTags] = useState("");
-  const [feedbackComments, setFeedbackComments] = useState("");
+  const [feedbackComments, setFeedbackComments] = useStoredText(`feedback.${detail.asset_id}`);
 
   function closeQuickReview(): void {
     setIsQuickReviewOpen(false);
@@ -180,7 +184,11 @@ export function AssetDetailPanel({
         {isQuickReviewOpen ? (
           <fieldset className="quick-review-panel">
             <legend>{t("どこを直しますか？")}</legend>
-            <p>{t("選んだ修正理由を保存し、その内容を反映した派生案を作ります。")}</p>
+            <p>
+              {canRevise
+                ? t("選んだ修正理由を保存し、その内容を反映した派生案を作ります。")
+                : t("このモデルは直しの指示を読み取れません。直したい点を選ぶと記録し、入力欄で言葉や設定を変えられます。")}
+            </p>
             <div className="quick-review-options">
               {getQuickReviewIssueOptions(detail.media_type).map((option) => {
                 const isSelected = quickReviewIssueTags.includes(option.id);
@@ -229,16 +237,18 @@ export function AssetDetailPanel({
               >
                 {t("設定とモデルを見直す")}
               </button>
-              <button
-                type="button"
-                className="dock-submit"
-                onClick={() => {
-                  void runQuickReview("revise", quickReviewIssueTags);
-                }}
-                disabled={isFeedbackBusy || isAssetBusy || quickReviewIssueTags.length === 0}
-              >
-                {t("選んだ内容で再生成")}
-              </button>
+              {canRevise ? (
+                <button
+                  type="button"
+                  className="dock-submit"
+                  onClick={() => {
+                    void runQuickReview("revise", quickReviewIssueTags);
+                  }}
+                  disabled={isFeedbackBusy || isAssetBusy || quickReviewIssueTags.length === 0}
+                >
+                  {t("選んだ内容で再生成")}
+                </button>
+              ) : null}
             </div>
           </fieldset>
         ) : null}
@@ -262,7 +272,7 @@ export function AssetDetailPanel({
           ) : null}
           {!hasSavedSeed ? (
             <small id="missing-source-seed" className="field-help">
-              {t("元のシードが保存されていないため、同じ設定では再試行できません。")}
+              {t("この作品は同じ結果を再現できません（乱数の種が残っていません）。似たものを作るには「別テイクを作る」を使ってください。")}
             </small>
           ) : null}
           <button
@@ -281,6 +291,11 @@ export function AssetDetailPanel({
           >
             {t("書き出す")}
           </button>
+          {activeRuntimeName() === "browser" ? (
+            <a className="secondary-button" href={assetDownloadUrl(detail.asset_id)} download>
+              {t("ダウンロード")}
+            </a>
+          ) : null}
         </div>
         {detail.media_type === "audio" ? (
           <div className="melody-conditioning-action">
