@@ -15,7 +15,7 @@ from core.prompting import PromptOrganizeError, local_llm, organize_prompt
 from core.prompting.framing import FRAMING_CHOICES
 
 PARTS = {
-    "composition": "close-up",
+    "shot": "close-up",
     "subject": "a small robot keeping a lighthouse",
     "action": "waving",
     "setting": "stormy coast at night",
@@ -65,6 +65,13 @@ def test_language_model_parts_are_ordered_and_picked_framing_wins() -> None:
 
     free = organize_prompt("灯台", ask=_answer(subject=["a robot", "a lamp"]))
     assert free.prompt.startswith("close-up, a robot, a lamp, waving")
+
+
+def test_picked_axis_keeps_the_framing_the_idea_gives_for_the_others() -> None:
+    ask = _answer(shot="full body shot", angle="from above", subject="a knight", action="")
+    result = organize_prompt("騎士の全身", framing={"angle": "back"}, ask=ask)
+    assert result.prompt.startswith("seen from behind, full body shot, a knight, ")
+    assert "from above" not in result.prompt
 
 
 def test_long_result_is_reported() -> None:

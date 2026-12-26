@@ -70,12 +70,13 @@ describe("PromptOrganizer", () => {
     expect(promptField().value).toBe("ロボット");
   });
 
-  it("does not offer to restore once the applied prompt was edited", async () => {
+  it.each(["プロンプト", "避けたい要素"])("does not offer to restore once %s was edited", async (field) => {
     const user = userEvent.setup();
     render(<PromptForm mediaType="image" initialValues={{ prompt: "ロボット" }} />);
     await user.click(organize());
     await user.click(await screen.findByRole("button", { name: "この内容を使う" }));
-    await user.type(promptField(), "!");
+    expect(screen.getByRole("button", { name: "元の文に戻す" })).toBeTruthy();
+    await user.type(screen.getByLabelText(field), "!");
     expect(screen.queryByRole("button", { name: "元の文に戻す" })).toBeNull();
   });
 

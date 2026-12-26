@@ -25,7 +25,8 @@ type PromptOrganizerProps = {
 };
 
 type Proposal = { result: OrganizedPrompt; usedHelper: boolean };
-type Previous = { prompt: string; negativePrompt: string; applied: string };
+type Texts = { prompt: string; negativePrompt: string };
+type Previous = Texts & { applied: Texts };
 
 const WITHOUT_HELPER = "none";
 
@@ -59,7 +60,10 @@ export function PromptOrganizer({
   }, []);
 
   const source = prompt.trim() || fallbackPrompt.trim();
-  const canUndo = previous !== null && previous.applied === prompt;
+  const canUndo =
+    previous !== null &&
+    previous.applied.prompt === prompt &&
+    previous.applied.negativePrompt === negativePrompt;
 
   const chooseHelper = (available: PromptHelper[]): PromptHelper | null =>
     selectedKey === WITHOUT_HELPER
@@ -97,8 +101,12 @@ export function PromptOrganizer({
 
   const applyProposal = () => {
     if (!proposal) return;
-    setPrevious({ prompt, negativePrompt, applied: proposal.result.prompt });
-    onApply(proposal.result.prompt, proposal.result.negative_prompt);
+    const applied = {
+      prompt: proposal.result.prompt,
+      negativePrompt: proposal.result.negative_prompt,
+    };
+    setPrevious({ prompt, negativePrompt, applied });
+    onApply(applied.prompt, applied.negativePrompt);
     setProposal(null);
   };
 
