@@ -1,0 +1,141 @@
+"""GNM adapter unit/API contract tests. Real weights are explicitly opt-in."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from apps.api.main import create_app
+from bootstrap import create_application_services
+from core.jobs.context import GenerationCancelled, GenerationContext
+from core.model3d import TriangleMesh
+from core.models.gnm_body import ENV_ROOT, configured_gnm_body
+from generators.model3d.gnm_provider import validate_pose
+
+
+class GnmBodyTests(TestCase):
+    def test_unconfigured_is_unavailable_and_not_queued(self) -> None:
+        with patch.dict(os.environ, {ENV_ROOT: ""}), TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            services = create_application_services(
+                db_path=root / "jobs.db", output_dir=root / "outputs" / "images"
+            )
+            client = TestClient(create_app(services, start_job_runner=False))
+            models = {m["id"]: m for m in client.get("/models?media_type=3d").json()["models"]}
+            self.assertFalse(models["gnm-body-preview"]["is_available"])
+            self.assertTrue(models["procedural-mesh"]["is_default"])
+            response = client.post(
+                "/generate/3d", json={"model_id": "gnm-body-preview", "prompt": "fixed mannequin"}
+            )
+            self.assertEqual(response.status_code, 422, response.text)
+            self.assertIn("GNM Body", response.json()["detail"])
+            self.assertIsNone(services.job_runner.run_once())
+
+    def test_windows_provider_is_unavailable_even_when_operator_hints_exist(self) -> None:
+        with (
+            patch("core.models.gnm_body.sys.platform", "win32"),
+            patch.dict(os.environ, {ENV_ROOT: "C:/synthetic"}),
+            self.assertRaisesRegex(ValueError, "only been verified on macOS"),
+        ):
+            configured_gnm_body()
+
+    def test_params_are_explicit_and_bounded(self) -> None:
+        self.assertEqual(validate_pose({}), "neutral")
+        self.assertEqual(validate_pose({"pose": "wave", "preview_size": 128}), "wave")
+        for params in ({"pose": "spin"}, {"pose": ["wave"]}, {"pose": 1},
+                       {"weight": "/etc/passwd"}, {"output_format": "obj"}, {"shape": "box"}):
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                validate_pose(params)
+
+    def test_job_contract_with_injected_synthetic_geometry(self) -> None:
+        # No GNM installation or real human assets needed in ordinary CI.
+        mesh = TriangleMesh(
+            positions=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
+            normals=[(0.0, 0.0, 1.0)] * 3, indices=[0, 1, 2],
+        )
+        with (
+            TemporaryDirectory() as tmp,
+            patch("core.models.gnm_body.configured_gnm_body"),
+            patch("generators.model3d.generator.configured_gnm_body"),
+            patch("generators.model3d.generator.build_gnm_mesh", return_value=mesh) as build,
+        ):
+            root = Path(tmp)
+            services = create_application_services(
+                db_path=root / "jobs.db", output_dir=root / "outputs" / "images"
+            )
+            client = TestClient(create_app(services, start_job_runner=False))
+            response = client.post("/generate/3d", json={
+                "model_id": "gnm-body-preview", "prompt": "fixed mannequin",
+                "params": {"pose": "wave", "preview_size": 128},
+            })
+            self.assertEqual(response.status_code, 201, response.text)
+            job = services.job_runner.run_once()
+            assert job is not None
+            self.assertEqual(job.status, "succeeded", job.error_message)
+            assert job.result is not None
+            self.assertEqual(job.status, "succeeded", job.error_message)
+            self.assertEqual(build.call_args.args[0], "wave")
+            metadata = job.result.metadata
+            self.assertFalse(metadata["provenance"]["prompt_applied"])
+            self.assertFalse(metadata["provenance"]["seed_applied"])
+            self.assertFalse(metadata["provenance"]["source_revision_verified"])
+            self.assertEqual(metadata["model3d"]["triangle_count"], 1)
+            self.assertTrue(metadata["model3d"]["validation"]["valid"])
+            gallery = client.get("/gallery?media_type=3d").json()
+            self.assertEqual(len(gallery), 1)
+            self.assertTrue(gallery[0]["output_path"].endswith(".glb"))
+            self.assertTrue(Path(job.result.previews[0]).exists())
+            detail = client.get(f"/gallery/{gallery[0]['asset_id']}").json()
+            self.assertTrue(detail["can_replay_without_seed"])
+            self.assertIsNone(detail["request_snapshot"]["seed"])
+            rerun = client.post(
+                f"/gallery/{gallery[0]['asset_id']}/reuse",
+                json={"action": "rerun", "seed_mode": "same"},
+            )
+            self.assertEqual(rerun.status_code, 201, rerun.text)
+            derived = services.job_runner.run_once()
+            assert derived is not None
+            self.assertEqual(derived.status, "succeeded", derived.error_message)
+            self.assertEqual(build.call_args.args[0], "wave")
+            self.assertEqual(build.call_count, 2)
+            self.assertIsNone(derived.request.seed)
+            self.assertNotIn("reference_asset_path", derived.result.metadata["params"])
+            override = client.post(
+                f"/gallery/{gallery[0]['asset_id']}/reuse",
+                json={"action": "rerun", "seed_mode": "same", "params": {"pose": "neutral"}},
+            )
+            self.assertEqual(override.status_code, 422, override.text)
+
+    def test_worker_rejects_bad_weight_before_importing_gnm(self) -> None:
+        from core.models.gnm_body import WEIGHT_SHA256
+        worker = Path(__file__).resolve().parents[1] / "generators/model3d/gnm_worker.py"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            weight = root / "fake.npz"
+            weight.write_bytes(b"synthetic corrupt weight")
+            result = root / "mesh.json"
+            run = subprocess.run(
+                [sys.executable, "-I", "-B", str(worker),
+                 "--source", str(root / "missing-source"), "--weight", str(weight),
+                 "--sha256", WEIGHT_SHA256, "--pose", "neutral", "--output", str(result)],
+                capture_output=True, timeout=10, check=False,
+            )
+            self.assertEqual(run.returncode, 3)
+            self.assertFalse(result.exists())
+
+    def test_pre_cancelled_worker_never_spawns(self) -> None:
+        from generators.model3d.gnm_provider import build_gnm_mesh
+        with (
+            patch("generators.model3d.gnm_provider.configured_gnm_body"),
+            patch("generators.model3d.gnm_provider.subprocess.Popen") as popen,
+            self.assertRaises(GenerationCancelled),
+        ):
+            build_gnm_mesh("neutral", GenerationContext(is_cancelled=lambda: True))
+        popen.assert_not_called()

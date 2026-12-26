@@ -15,11 +15,15 @@ from typing import TYPE_CHECKING, Any
 from core.jobs.context import GenerationCancelled
 from core.model3d import write_glb
 from core.models import ModelService
+from core.models.gnm_body import (
+    IDENTITY_SHA256, SOURCE_REVISION, WEIGHT_SHA256, configured_gnm_body,
+)
 from core.quality import evaluate_model3d_output
 from core.schemas import GenerationRequest, GenerationResult
 from generators.base import BaseGenerator
 from generators.common import safe_is_cancelled
 
+from .gnm_provider import build_gnm_mesh, validate_pose
 from .procedural import (
     DETAIL_SEGMENTS,
     SHAPES,
@@ -33,6 +37,7 @@ if TYPE_CHECKING:
     from core.jobs.context import GenerationContext
 
 MODEL3D_OUTPUT_FORMATS = frozenset({"glb"})
+_GNM_MODEL_IDS = frozenset({"gnm-body-preview", "gnm-body-preview-local"})
 _CANCELLATION_POLL_SECONDS = 0.1
 _GENERATOR_LABEL = "Creative AI Studio procedural-mesh"
 _MIN_SIZE_M = 0.05
@@ -97,6 +102,16 @@ class Model3DGenerator(BaseGenerator):
             raise ValueError("3D prompt must not be empty.")
         if request.output_format and request.output_format.lower() not in MODEL3D_OUTPUT_FORMATS:
             raise ValueError("3D generation supports glb output only.")
+        if request.model_id.strip() in _GNM_MODEL_IDS:
+            configured_gnm_body()
+            validate_pose(request.params)
+            if request.negative_prompt:
+                raise ValueError(
+                    "GNM Body is a fixed identity preview; negative prompts are not supported."
+                )
+            if "preview_size" in request.params:
+                _coerce_preview_size(request.params["preview_size"])
+            return
         shape = request.params.get("shape")
         if shape not in (None, "", "auto") and shape not in SHAPES:
             raise ValueError(f"shape must be one of auto, {', '.join(SHAPES)}.")
@@ -132,6 +147,11 @@ class Model3DGenerator(BaseGenerator):
             raise probe_error
         if cancelled:
             raise GenerationCancelled()
+        if isinstance(runtime_obj, dict) and runtime_obj.get("gnm_body"):
+            if requested_model_id not in _GNM_MODEL_IDS:
+                raise ValueError("GNM Body preview requires explicit model selection.")
+            params = {**manifest.default_params, **request.params}
+            return self._generate_gnm(request, context, manifest, runtime_type, params)
         if not (isinstance(runtime_obj, dict) and runtime_obj.get("procedural_mesh")):
             raise ValueError(
                 f"3D model {manifest.public_model_id!r} has no runtime this generator can drive."
@@ -216,6 +236,66 @@ class Model3DGenerator(BaseGenerator):
                     "detail": detail,
                     "seed": request.seed,
                     "pipeline": ["procedural_mesh", "glb_export", "preview_render"],
+                },
+                "quality_report": quality_report,
+            },
+            error_message=None,
+        )
+
+    def _generate_gnm(
+        self, request: GenerationRequest, context: "GenerationContext | None",
+        manifest: Any, runtime_type: str, params: dict[str, Any],
+    ) -> GenerationResult:
+        # Same output/preview/metadata contract as the existing 3D workflow.
+        # A fixed identity with two pose controls, not text-to-character.
+        pose = validate_pose(params)
+        preview_size = _coerce_preview_size(params.get("preview_size", _DEFAULT_PREVIEW_SIZE))
+        mesh = build_gnm_mesh(pose, context)
+        output_id = uuid.uuid4().hex
+        glb_path = self.output_dir / f"{output_id}.glb"
+        preview_path = self.output_dir / f"{output_id}_preview.png"
+        try:
+            write_glb(mesh, glb_path, generator="Creative AI Studio GNM Body preview")
+            if context is not None:
+                context.report_progress(0.6)
+                context.raise_if_cancelled()
+            render_preview(mesh, size=preview_size).save(preview_path, format="PNG")
+            if context is not None:
+                context.raise_if_cancelled()
+            quality_report, model3d_metadata = evaluate_model3d_output(glb_path)
+            validation = model3d_metadata.get("validation")
+            if not isinstance(validation, dict) or validation.get("valid") is not True:
+                raise ValueError("GNM Body GLB failed Studio structural validation.")
+            if context is not None:
+                context.raise_if_cancelled()
+        except BaseException:
+            glb_path.unlink(missing_ok=True)
+            preview_path.unlink(missing_ok=True)
+            raise
+        return GenerationResult(
+            job_id=output_id, status="succeeded", outputs=[str(glb_path)],
+            previews=[str(preview_path)],
+            metadata={
+                "stub": False, "generator": self.__class__.__name__,
+                "media_type": request.media_type, "task_type": self.task_type,
+                "prompt": request.prompt, "negative_prompt": request.negative_prompt,
+                "requested_model_id": request.model_id,
+                "model_id": manifest.public_model_id, "manifest_id": manifest.id,
+                "model_display_name": manifest.display_name, "model_runtime": manifest.runtime,
+                "model_provider": manifest.provider, "loader": manifest.loader,
+                "runtime_type": runtime_type, "output_format": "glb",
+                "default_params": dict(manifest.default_params),
+                "params": {"pose": pose, "preview_size": preview_size, "output_format": "glb"},
+                "seed": request.seed, "model3d": model3d_metadata,
+                "provenance": {
+                    "source": "gnm_body_preview", "runtime": manifest.runtime,
+                    "pose": pose, "identity_sha256": IDENTITY_SHA256,
+                    "checkpoint_sha256": WEIGHT_SHA256,
+                    "expected_source_revision": SOURCE_REVISION,
+                    "source_revision_verified": False,
+                    "seed_applied": False, "prompt_applied": False,
+                    "device": "cpu", "presentation": "clay body mesh",
+                    "pipeline": ["gnm_numpy", "glb_export", "preview_render"],
                 },
                 "quality_report": quality_report,
             },

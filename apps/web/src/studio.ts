@@ -136,6 +136,7 @@ export type GalleryItemResponse = {
 
 export type GalleryAssetDetailResponse = GalleryItemResponse & {
   seed_decimal?: string | null;
+  can_replay_without_seed?: boolean;
   quality_report: Record<string, unknown>;
   request_snapshot: GenerationRequestSnapshot;
   metadata: Record<string, unknown>;
@@ -545,7 +546,9 @@ export function createDraftFromRequestSnapshot(
       outputFormat: request.output_format ?? "glb",
       prompt: request.prompt,
       negativePrompt: request.negative_prompt ?? "",
-      meshShape: asString(params.shape) ?? defaultSubmitValues["3d"].meshShape,
+      meshShape: request.model_id === "gnm-body-preview"
+        ? (params.pose === "wave" ? "wave" : "neutral")
+        : asString(params.shape) ?? defaultSubmitValues["3d"].meshShape,
       meshDetail: asString(params.detail) ?? defaultSubmitValues["3d"].meshDetail,
       seed: request.seed,
     };

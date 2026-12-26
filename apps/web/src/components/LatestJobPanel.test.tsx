@@ -218,3 +218,14 @@ describe("LatestJobPanel", () => {
     expect(screen.getByText(raw)).toBeTruthy();
   });
 });
+
+
+it("labels a 3D result as a technical shape check", () => {
+  render(<LatestJobPanel latestJob={{
+    ...succeededJob, media_type: "3d",
+    request: { ...succeededJob.request, media_type: "3d", model_id: "gnm-body-preview" },
+    result: { outputs: [], previews: [], metadata: { quality_report: {quality_score: 98.6} } },
+  }} onCancel={async () => undefined} />);
+  expect(screen.getByText("形状検査（技術）")).toBeTruthy();
+  expect(screen.getByText("98.6")).toBeTruthy();
+});

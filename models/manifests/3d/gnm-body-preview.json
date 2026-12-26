@@ -1,0 +1,17 @@
+{
+  "id": "gnm-body-preview-local",
+  "public_id": "gnm-body-preview",
+  "display_name": "GNM Body (experimental / fixed identity CPU preview)",
+  "media_type": "3d",
+  "task_type": "text-to-3d",
+  "provider": "local",
+  "runtime": "gnm_body_preview",
+  "loader": "gnm_body_loader",
+  "default_params": {
+    "pose": "neutral",
+    "output_format": "glb"
+  },
+  "tags": ["3d", "local", "experimental", "fixed-identity", "cpu"],
+  "is_default": false,
+  "enabled": true
+}

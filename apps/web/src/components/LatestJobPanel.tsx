@@ -239,8 +239,8 @@ export function LatestJobPanel({
               <strong>{latestJob.project_id ?? t("プロジェクトなし")}</strong>
             </div>
             <div className="metadata-item">
-              <span>{t("品質")}</span>
-              <strong>{placeholderNote ? t("対象外（AI なし）") : formatScore(extractJobQualityScore(latestJob))}</strong>
+              <span>{t(latestJob.media_type === "3d" ? "形状検査（技術）" : "品質")}</span>
+              <strong>{placeholderNote && latestJob.media_type !== "3d" ? t("対象外（AI なし）") : formatScore(extractJobQualityScore(latestJob))}</strong>
             </div>
             <div className="metadata-item">
               <span>{t("更新")}</span>

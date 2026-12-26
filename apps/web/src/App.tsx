@@ -1335,7 +1335,11 @@ function App() {
       );
       setAssetMessage(
         action === "rerun"
-          ? sameSeed ? t("保存されたシードと設定で再試行します。") : t("新しいシードで別テイクを作ります。")
+          ? sameSeed
+            ? sourceAsset.can_replay_without_seed
+              ? t("保存された固定人物とポーズで再試行します。")
+              : t("保存されたシードと設定で再試行します。")
+            : t("新しいシードで別テイクを作ります。")
           : action === "melody"
             ? t("選んだ成果物をメロディの参照に使います。")
           : t("判定を反映した別案を作ります。"),

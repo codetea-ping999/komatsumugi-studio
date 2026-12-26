@@ -84,3 +84,30 @@ def test_existing_rerun_without_same_mode_still_uses_a_new_seed(monkeypatch):
     )
     assert request.model_dump() == exact.model_copy(update={"seed": 314159}).model_dump()
     assert request.params["source_asset_id"] == asset.id
+
+
+def test_gnm_only_bypasses_missing_seed_with_matching_saved_provenance():
+    from core.models.gnm_body import IDENTITY_SHA256, WEIGHT_SHA256
+
+    asset, services = fixture_source(None)
+    base = GenerationRequest(
+        media_type="3d", model_id="gnm-body-preview", prompt="Fixed synthetic body",
+        output_format="glb", seed=None, params={"pose": "wave"},
+    )
+    asset.media_type = "3d"
+    asset.model_id = "gnm-body-preview"
+    asset.metadata = {
+        "request_snapshot": base.model_dump(),
+        "provenance": {
+            "source": "gnm_body_preview", "pose": "wave", "seed_applied": False,
+            "identity_sha256": IDENTITY_SHA256, "checkpoint_sha256": WEIGHT_SHA256,
+        },
+    }
+    request, _ = _build_reuse_request(
+        asset, services, ReuseAssetRequest(action="rerun", seed_mode="same")
+    )
+    assert request.seed is None and request.params["pose"] == "wave"
+    asset.metadata["provenance"]["identity_sha256"] = "wrong"
+    with pytest.raises(HTTPException) as caught:
+        _build_reuse_request(asset, services, ReuseAssetRequest(seed_mode="same"))
+    assert caught.value.detail["code"] == "source_seed_unavailable"

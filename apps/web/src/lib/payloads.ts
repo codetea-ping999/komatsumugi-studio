@@ -58,6 +58,14 @@ function buildGenerationPayload(
   }
 
   if (values.mediaType === "3d") {
+    if (values.modelId === "gnm-body-preview") {
+      return {
+        ...common,
+        seed: null,
+        output_format: "glb",
+        params: { pose: values.meshShape === "wave" ? "wave" : "neutral" },
+      };
+    }
     return {
       ...common,
       output_format: "glb",

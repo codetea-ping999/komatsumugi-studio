@@ -53,6 +53,17 @@ describe("generation payloads", () => {
     });
   });
 
+  it("sends only the selected GNM pose with no seed or procedural params", () => {
+    const payload = buildGeneratePayload(
+      { ...baseValues, mediaType: "3d", modelId: "gnm-body-preview", meshShape: "wave" },
+      null,
+    );
+    expect(payload).toEqual({
+      prompt: "studio portrait", model_id: "gnm-body-preview",
+      seed: null, project_id: null, output_format: "glb", params: { pose: "wave" },
+    });
+  });
+
   it("includes optional LoRA fields only when a LoRA is selected", () => {
     const withoutLora = buildGeneratePayload(baseValues, "project-1");
     expect(withoutLora).toMatchObject({

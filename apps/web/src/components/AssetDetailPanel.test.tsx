@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GalleryAssetDetailResponse } from "../studio";
 import { AssetDetailPanel } from "./AssetDetailPanel";
@@ -118,5 +118,36 @@ describe("AssetDetailPanel stage preview", () => {
     expect(container.querySelector(".stage-surface img")?.getAttribute("src")).toMatch(
       /full_preview\.png$/,
     );
+  });
+});
+
+
+describe("3D geometry checks and fixed identity replay", () => {
+  it("replays a proven fixed identity without a seed and labels only raw geometry", () => {
+    renderPanel({
+      ...assemblyDetail,
+      media_type: "3d", model_id: "gnm-body-preview",
+      output_path: "outputs/models3d/body.glb",
+      preview_path: "outputs/models3d/body_preview.png",
+      quality_score: 98.6, quality_score_calibrated: 87,
+      semantic_alignment_score_calibrated: 70, creative_alignment_score_calibrated: 60,
+      can_replay_without_seed: true,
+      request_snapshot: {
+        ...assemblyDetail.request_snapshot, media_type: "3d", model_id: "gnm-body-preview",
+        seed: null, output_format: "glb", params: { pose: "wave" },
+      },
+    });
+    expect((screen.getByRole("button", {name: "同じ設定でもう一度"}) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/元のシードが保存されていない/)).toBeNull();
+    expect(screen.getByText("形状検査（技術）")).toBeTruthy();
+    expect(screen.getByText("98.6")).toBeTruthy();
+    expect(screen.queryByText("87.0")).toBeNull();
+    expect(screen.getAllByText("自動評価なし")).toHaveLength(2);
+    expect((screen.getByLabelText("表現") as HTMLSelectElement).value).toBe("");
+  });
+
+  it("does not bypass missing seed without the backend replay proof", () => {
+    renderPanel({ ...assemblyDetail, media_type: "3d", model_id: "gnm-body-preview" });
+    expect((screen.getByRole("button", {name: "同じ設定でもう一度"}) as HTMLButtonElement).disabled).toBe(true);
   });
 });

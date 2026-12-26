@@ -36,6 +36,7 @@ from bootstrap import ApplicationServices
 from core.assets import Asset
 from core.audio_conditioning import inspect_wav_reference
 from core.quality import calibrate_quality_report
+from core.models.gnm_body import IDENTITY_SHA256, POSES, WEIGHT_SHA256
 from core.reference_capabilities import MissingReferenceAssetError, UnsupportedReferenceError
 from core.schemas import GenerationRequest
 
@@ -81,6 +82,7 @@ class GalleryAssetDetailResponse(GalleryItemResponse):
     """Detailed gallery asset payload with metadata and feedback."""
 
     seed_decimal: str | None = None
+    can_replay_without_seed: bool = False
 
     quality_report: dict[str, Any] = Field(default_factory=dict)
     request_snapshot: dict[str, Any] = Field(default_factory=dict)
@@ -324,6 +326,7 @@ def _serialize_gallery_detail(
     exact_seed = request_snapshot.seed
     return GalleryAssetDetailResponse(
         seed_decimal=str(exact_seed) if exact_seed is not None else None,
+        can_replay_without_seed=_gnm_fixed_preview_replay(asset, request_snapshot),
         **summary.model_dump(),
         quality_report=quality_report,
         request_snapshot=request_snapshot.model_dump(mode="json"),
@@ -366,6 +369,26 @@ def _rebind_source_job_project(
     services.asset_repository.bind_job_assets(job_id, project_id)
 
 
+def _gnm_fixed_preview_replay(asset: Asset, request: GenerationRequest) -> bool:
+    """Only a persisted, matching fixed-identity preview can bypass a saved seed."""
+    provenance = asset.metadata.get("provenance")
+    if request.media_type != "3d" or request.model_id != "gnm-body-preview":
+        return False
+    if asset.media_type != "3d" or asset.model_id != "gnm-body-preview":
+        return False
+    pose = request.params.get("pose", "neutral")
+    return (
+        isinstance(pose, str)
+        and pose in POSES
+        and isinstance(provenance, dict)
+        and provenance.get("source") == "gnm_body_preview"
+        and provenance.get("seed_applied") is False
+        and provenance.get("identity_sha256") == IDENTITY_SHA256
+        and provenance.get("checkpoint_sha256") == WEIGHT_SHA256
+        and provenance.get("pose") == pose
+    )
+
+
 def _build_reuse_request(
     source_asset: Asset,
     services: ApplicationServices,
@@ -396,7 +419,19 @@ def _build_reuse_request(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="seed_mode=same requires rerun without an explicit seed.",
             )
-        if source_request.seed is None:
+        fixed_identity = _gnm_fixed_preview_replay(source_asset, source_request)
+        if fixed_identity and (
+            selected_model_id != source_request.model_id
+            or req.params
+            or req.prompt is not None
+            or req.negative_prompt is not None
+            or req.output_format is not None
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Fixed identity replay must keep the saved model and settings.",
+            )
+        if source_request.seed is None and not fixed_identity:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail={
@@ -404,11 +439,15 @@ def _build_reuse_request(
                     "message": "No saved seed is available for this asset.",
                 },
             )
-        seed = source_request.seed
+        seed = None if fixed_identity else source_request.seed
     elif req.seed is not None:
         seed = req.seed
     elif req.action == "rerun":
-        seed = secrets.randbits(63)
+        seed = (
+            None if selected_model_id == "gnm-body-preview"
+            and _gnm_fixed_preview_replay(source_asset, source_request)
+            else secrets.randbits(63)
+        )
     else:
         seed = source_request.seed
 
