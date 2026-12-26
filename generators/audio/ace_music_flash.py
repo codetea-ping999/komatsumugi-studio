@@ -36,10 +36,14 @@ def run_ace_music_flash(
             str(runtime_obj["models_root"]),
             "--backend",
             "pytorch",
-            # Plain Transformers: Flash's default on Windows is a third-party
-            # vLLM build. Staged, so the two models never share the GPU.
+            # Flash's own captured-graph runtime, about four times as fast as plain
+            # Transformers; its default on Windows is a third-party vLLM build.
             "--lm-backend",
-            "transformers",
+            "nanovllm",
+            # The released precision; this runtime would otherwise pack to 4 bits.
+            "--bits",
+            "16",
+            # Staged, so the two models never share the GPU.
             "--staged",
             "--whole-song",
             "--abc",

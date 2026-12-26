@@ -561,8 +561,10 @@ text runtime の `api_key_env` 規約（`core/models/text_runtimes.py`）と同�
 
 - `ace_music_flash_loader` も専用の Python で 1 曲ごとに子プロセスを起動します
   （`generators/audio/ace_music_flash.py`）。常駐サービスは使いません
-- 言語モデルは素の Transformers で動かします。Flash が Windows で既定にする vLLM は
-  個人が配布する build のため使いません
+- 言語モデルは Flash に同梱の `nanovllm` で、公開時の精度（BF16）のまま動かします。素の Transformers の
+  約 4 倍の速さです。NVIDIA GPU と、Flash の環境に Triton が必要です。Flash が Windows で既定にする
+  vLLM は個人が配布する build のため使いません
+- 1 曲ごとに環境と重みを読み直すので、`local-runtime.json` の 3 つの場所はどれも SSD を勧めます
 - 言語モデルと音声モデルを順番に読み込む（`--staged`）ため、16GB の GPU で動きます
 - `local_path` 直下の `local-runtime.json` で場所を指定します。相対パスは `local_path` から数えます。
   省略すると `.venv`、`local_path` 自身、`models/` を使います

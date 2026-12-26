@@ -35,7 +35,8 @@ _FAKE_GENERATE = '''
 import argparse, json, os, subprocess, sys, time, wave
 from pathlib import Path
 parser = argparse.ArgumentParser()
-for name in ("models", "backend", "lm-backend", "out", "caption", "lyrics", "duration", "seed"):
+names = "models backend lm-backend bits out caption lyrics duration seed"
+for name in names.split():
     parser.add_argument("--" + name)
 for name in ("staged", "whole-song", "abc"):
     parser.add_argument("--" + name, action="store_true")
@@ -125,7 +126,8 @@ def test_sings_the_lyrics_and_never_uses_the_third_party_backend(generator, root
     sent = _last(root)
     assert sent["lyrics"] == lyrics.strip()
     assert "128" in sent["caption"] and "instrumental" not in sent["caption"]
-    assert (sent["lm_backend"], sent["offline"], sent["seed"]) == ("transformers", "1", "7")
+    assert (sent["lm_backend"], sent["bits"]) == ("nanovllm", "16")
+    assert (sent["offline"], sent["seed"]) == ("1", "7")
     metadata = result.metadata
     assert (metadata["sampling_rate"], metadata["channels"]) == (48_000, 2)
     assert metadata["duration_seconds_generated"] == 2.0
