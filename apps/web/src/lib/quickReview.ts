@@ -64,11 +64,22 @@ export function getQuickReviewIssueOptions(
   );
 }
 
+/**
+ * The procedural models draw or match the prompt's own words, so an added
+ * instruction would show up as text in the storyboard instead of changing it.
+ */
+const literalPromptModels: ReadonlySet<string> = new Set(["storyboard-video", "procedural-mesh"]);
+
+export function followsInstructions(modelId: string): boolean {
+  return !literalPromptModels.has(modelId);
+}
+
 export function buildQuickReviewPrompt(
   prompt: string,
   issueTags: QuickReviewIssueTag[],
+  modelId = "",
 ): string {
-  if (issueTags.length === 0) {
+  if (issueTags.length === 0 || !followsInstructions(modelId)) {
     return prompt;
   }
 

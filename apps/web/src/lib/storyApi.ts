@@ -282,13 +282,15 @@ export function loglineCandidates(story: StoryDocument | null): string[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  return raw
+  const texts = raw
     .map((entry) =>
       entry && typeof entry === "object" && typeof (entry as { text?: unknown }).text === "string"
-        ? (entry as { text: string }).text
+        ? (entry as { text: string }).text.trim()
         : "",
     )
     .filter(Boolean);
+  // Identical candidates are not a choice.
+  return [...new Set(texts)];
 }
 
 export type SceneRole = "visual" | "narration" | "music";
