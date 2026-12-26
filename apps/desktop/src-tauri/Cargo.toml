@@ -33,6 +33,11 @@ url = "2"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Console"] }
 
+# Only for the backend supervisor's graceful-shutdown signal (SIGTERM on
+# macOS/Linux); see src/backend_supervisor.rs.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [profile.release]
 codegen-units = 1
 lto = true

@@ -97,13 +97,18 @@ WebView2 は `downloadBootstrapper`（約 2 MB のブートストラッパを同
 | --- | --- | --- |
 | `API_PORT` | `%APPDATA%\com.creativeaistudio.desktop\.env` | `locate_dotenv` の候補 3（インストール済みアプリ用） |
 | チェックアウトの場所 | ユーザー環境変数 `CREATIVE_AI_STUDIO_ROOT` | `locate_studio_root` の候補 1 |
+| チェックアウトの場所 | `%APPDATA%\com.creativeaistudio.desktop\.env` の `CREATIVE_AI_STUDIO_ROOT=` 行 | `locate_studio_root` の候補 3 |
 
-`locate_studio_root` は **app config dir を候補にしない**（`.env` しか置かれない
-前提のため）。インストール済みの実行ファイルは `Program Files` 配下にあり、
-チェックアウトの中にはいない。したがって **`CREATIVE_AI_STUDIO_ROOT` が、
-インストール版でバックエンドの場所を指せる唯一の経路**である。
-`bootstrap.ps1` がこれを設定することで、PR #507 の `BackendSupervisor` は
-インストール版でもそのまま機能する（下記 4 を参照）。
+`locate_studio_root` は app config dir **そのもの**をチェックアウトとして扱わない
+（`.env` しか置かれないため）。インストール済みの実行ファイルは `Program Files` 配下にあり、
+チェックアウトの中にはいない。そのため、インストール版がバックエンドの場所を知る経路は
+環境変数 `CREATIVE_AI_STUDIO_ROOT` と、app config dir の `.env` に書いた
+`CREATIVE_AI_STUDIO_ROOT=` 行の 2 つで、`bootstrap.ps1` は両方を書く。
+これで PR #507 の `BackendSupervisor` はインストール版でもそのまま機能する（下記 4 を参照）。
+
+macOS の `.app` を Finder や Dock から開くと、`~/.zshrc` で export した環境変数は届かない。
+macOS ではセットアップ用スクリプトが未実装なので、`.env` の行
+（`~/Library/Application Support/com.creativeaistudio.desktop/.env`）が自動起動の唯一の経路になる。
 
 `is_studio_root()` は `scripts/run_api_dev.sh` と `apps/api/` の存在で判定するため、
 プロビジョニングはリリース tarball の構造をそのまま保つ。
@@ -210,14 +215,14 @@ Phase 1 の完了条件は「`cargo tauri build` で Windows インストーラ�
   （アプリ内ウィザードは Phase 2）。
 - アンインストールしても `%LOCALAPPDATA%\CreativeAIStudio` と
   `CREATIVE_AI_STUDIO_ROOT` は残る（意図的）。完全に消す場合は手動で削除する。
-- **supervisor 経由の起動は `.env` を読まない。** Python 側のどこも `load_dotenv()` を
-  呼んでおらず、`.env` は `scripts/run_api_dev.sh` が `set -a; source .env` で
-  プロセス環境に流し込んでいるだけ。#507 の `spawn_backend()` は `PYTHONUTF8` しか
-  渡さないため、**`DB_PATH` / `OUTPUT_DIR` / `MODELS_ROOT` などが既定値に戻る**。
-  `bootstrap.ps1` が生成する `start-backend.cmd` は `.env` を読み込むので影響を受けないが、
-  アイコンから起動した場合（= supervisor 経由）は既定値になる。
-  Rust 側で `.env` を子プロセス環境に流す修正が必要（この PR では Rust を触らないため未対応）。
-- **`CREATIVE_AI_STUDIO_ROOT` は、設定より後に起動したプロセスにしか届かない。**
+- **supervisor 経由の起動も Studio フォルダの `.env` を読む。** Python 側のどこも
+  `load_dotenv()` を呼ばないため、`backend_supervisor.rs` の `spawn_backend()` が
+  `scripts/run_api_dev.sh` / `start-backend.cmd` と同じく root の `.env` を子プロセスの環境に
+  流し込む（`$VAR` の展開はしない）。以前は `PYTHONUTF8` しか渡さず、アイコンから起動すると
+  `DB_PATH` / `OUTPUT_DIR` / `MODELS_ROOT` などが既定値に戻っていた。
+- **環境変数の `CREATIVE_AI_STUDIO_ROOT` は、設定より後に起動したプロセスにしか届かない。**
+  app config dir の `.env` にも同じ行を書くようにしたため、自動起動はこの制約を受けなくなった。
+  以下は環境変数だけに頼っていたときの記録。
   `[Environment]::SetEnvironmentVariable(..., 'User')` はレジストリに書き、
   `WM_SETTINGCHANGE` をブロードキャストするので、Explorer（＝スタートメニュー）は
   取り込み直す。一方、**セットアップ前から開いているシェルやアプリの子プロセスは

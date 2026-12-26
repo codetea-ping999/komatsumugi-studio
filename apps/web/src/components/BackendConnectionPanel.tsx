@@ -236,7 +236,7 @@ export function BackendConnectionPanel({
           <details className="project-disclosure">
             <summary>{t("API の起動方法")}</summary>
             <p className="section-footnote">
-              {t("このアプリは API を起動しません。API を動かす端末の Studio フォルダで ./scripts/run_api_dev.sh を実行し、起動を待ってから「再試行」を押してください。接続できると自動で画面が使えるようになります。")}
+              {t("このアプリが API を自動で起動できるのは、Studio フォルダの場所が分かるときだけです（アプリ設定フォルダの .env に CREATIVE_AI_STUDIO_ROOT=Studio フォルダのパス を書きます）。手動で起動するときは、Mac・Linux では Studio フォルダで ./scripts/run_api_dev.sh を、Windows ではスタートメニューの「Creative AI Studio Backend」を実行し、起動を待ってから「再試行」を押してください。接続できると自動で画面が使えるようになります。")}
             </p>
           </details>
         </>

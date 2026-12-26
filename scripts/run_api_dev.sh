@@ -34,15 +34,33 @@ else
   UVICORN_BIN="uvicorn"
 fi
 
-exec "$UVICORN_BIN" apps.api.main:app \
-  --host "$API_HOST_VALUE" \
-  --port "${API_PORT:-8000}" \
-  --reload \
-  --reload-dir apps \
-  --reload-dir bootstrap \
-  --reload-dir core \
-  --reload-dir generators \
-  --reload-dir models \
-  --reload-exclude 'venv/*' \
-  --reload-exclude 'apps/web/node_modules/*' \
-  --reload-exclude 'apps/web/dist/*'
+# API_RELOAD (.env, default true) restarts the API when its source changes.
+# --no-reload always wins: scripts/start_studio.sh passes it because a restart
+# kills the generation that is running, and existing .env files say true.
+RELOAD_VALUE="$(printf '%s' "${API_RELOAD:-true}" | tr '[:upper:]' '[:lower:]')"
+if [[ "${1:-}" == "--no-reload" ]]; then
+  RELOAD_VALUE=false
+fi
+
+UVICORN_ARGS=(apps.api.main:app --host "$API_HOST_VALUE" --port "${API_PORT:-8000}")
+case "$RELOAD_VALUE" in
+  true|1|yes|on)
+    # Watch apps/api, not apps: uvicorn's "dir/*" excludes cover one level only,
+    # so any .py deep in apps/web/node_modules used to restart the API.
+    UVICORN_ARGS+=(
+      --reload
+      --reload-dir apps/api
+      --reload-dir bootstrap
+      --reload-dir core
+      --reload-dir generators
+      --reload-dir models
+    )
+    ;;
+  false|0|no|off) ;;
+  *)
+    printf 'API_RELOAD must be true or false, got %q.\n' "$RELOAD_VALUE" >&2
+    exit 2
+    ;;
+esac
+
+exec "$UVICORN_BIN" "${UVICORN_ARGS[@]}"

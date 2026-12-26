@@ -370,15 +370,14 @@ only, implemented once, in one reviewed module.
    (`tauri::RunEvent::Exit`, not window close-to-tray) and only for a backend this supervisor itself
    spawned: on Windows, `GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, ...)` against the child's own
    process group (created via `CREATE_NEW_PROCESS_GROUP`, so the signal can never reach the shell
-   process itself), which uvicorn's Windows signal handling treats as a graceful stop; after a
-   5-second grace period, or on any non-Windows platform where no graceful signal is sent in v1, the
-   child is forcibly terminated (`Child::kill`) and waited on, so no orphaned Python/uvicorn process
+   process itself), which uvicorn's Windows signal handling treats as a graceful stop, and on
+   macOS/Linux `SIGTERM` to the child, uvicorn's own graceful-shutdown signal; after a
+   5-second grace period the child is forcibly terminated (`Child::kill`) and waited on, so no orphaned Python/uvicorn process
    is ever left behind. A spawn that is still in flight when shutdown is requested observes a
    `Stopped` state and self-terminates immediately instead of racing shutdown and outliving the app.
-5. **Graceful (SIGTERM-equivalent) shutdown on non-Windows platforms is deferred past v1** and
-   tracked in `docs/next-tasks.md`; Windows 11 is this milestone's verified target platform per
-   `docs/desktop/desktop-shell-runbook.md`, and the bounded force-kill fallback still guarantees no
-   process leak on every platform, just without uvicorn's own graceful-shutdown path on non-Windows.
+5. **Graceful shutdown on macOS/Linux** (originally deferred past v1) now sends `SIGTERM` before
+   the same bounded force-kill fallback, so every platform gets uvicorn's own graceful-shutdown
+   path first.
 
 ### Consequences
 
@@ -392,11 +391,9 @@ only, implemented once, in one reviewed module.
   "Initial implementation sequence" is only partially delivered by this amendment. Treat a
   supervised backend as always safe to force-kill on app exit, the same way a manually started one
   already was; this is not yet improved.
-- Cost: non-Windows graceful shutdown is weaker than Windows (force-kill only in v1).
 
 ### Revisit conditions
 
 Revisit this amendment if: packaged/sidecar distribution is undertaken (needs dynamic endpoint
 publication, not just loopback-port supervision); generation jobs need to survive a requested app
-exit (needs busy/deferred-stop semantics); or non-Windows desktop usage becomes a verified target
-(needs a real graceful-shutdown signal there, not just force-kill).
+exit (needs busy/deferred-stop semantics).

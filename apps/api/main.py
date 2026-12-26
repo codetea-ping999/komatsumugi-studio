@@ -5,12 +5,16 @@ import os
 from pathlib import Path
 from threading import Event, Thread
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import RequestResponseEndpoint
 
 from bootstrap import ApplicationServices, create_application_services
 from core.jobs.startup_recovery import run_startup_recovery
+from core.model_download import remove_stale_downloads
+from core.model_install import local_install_destination, remove_stale_staging
 from apps.api.host_check import HostCheckMiddleware
 from apps.api.routes.agent import router as agent_router
 from apps.api.routes.batches import router as batches_router
@@ -22,8 +26,11 @@ from apps.api.routes.generate import router as generate_router
 from apps.api.routes.health import router as health_router
 from apps.api.routes.jobs import router as jobs_router
 from apps.api.routes.metrics import router as metrics_router
+from apps.api.routes.model_download import router as model_download_router
+from apps.api.routes.model_install import router as model_install_router
 from apps.api.routes.models import router as models_router
 from apps.api.routes.projects import router as projects_router
+from apps.api.routes.prompts import router as prompts_router
 from apps.api.routes.stories import router as stories_router
 from core.remote import AgentProtocol
 from core.storage.ownership import DataDirectoryOwnership
@@ -60,6 +67,28 @@ def _release_after_workers_stop(
     for worker in workers:
         worker.join()
     ownership.release()
+
+
+def _remove_stale_model_import_staging(services: ApplicationServices) -> None:
+    """Delete staging folders a model import left behind when the API was stopped."""
+
+    try:
+        destinations = [
+            destination
+            for manifest in services.model_service.list_models()
+            if (
+                destination := local_install_destination(
+                    manifest.runtime, manifest.local_path, manifest.default_params
+                )
+            )
+            is not None
+        ]
+        for stale in remove_stale_staging(destinations):
+            logger.info("Removed an interrupted model import: %s", stale)
+        # A download is never resumed across restarts: its folder is only partial.
+        remove_stale_downloads(destinations)
+    except Exception:  # cleanup must never stop the API from starting
+        logger.exception("Could not clean up interrupted model imports")
 
 
 def _local_web_origins() -> list[str]:
@@ -206,6 +235,8 @@ def create_app(
                     len(recovery_report.requeued),
                 )
 
+            _remove_stale_model_import_staging(resolved_services)
+
             if start_job_runner:
                 stop_event = Event()
                 worker = Thread(
@@ -276,10 +307,26 @@ def create_app(
         app.state.services = resolved_services
     app.state.agent_protocol = AgentProtocol()
 
+    @app.middleware("http")
+    async def answer_unhandled_errors(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        # Starlette's own 500 is written outside the CORS middleware, so the
+        # web UI on another port could not read it and reported "cannot
+        # connect". Answering here keeps a server fault recognisable as one.
+        try:
+            return await call_next(request)
+        except Exception:
+            logger.exception("Unhandled error in %s %s", request.method, request.url.path)
+            return JSONResponse({"detail": "Internal Server Error"}, status_code=500)
+
     app.add_middleware(HostCheckMiddleware, allowed_hosts=_allowed_hosts())
+    allowed_origins = [*_local_web_origins(), *_tauri_webview_origins()]
+    # Routes that act on the API host's files check Origin against the same list.
+    app.state.allowed_origins = tuple(allowed_origins)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[*_local_web_origins(), *_tauri_webview_origins()],
+        allow_origins=allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -294,11 +341,14 @@ def create_app(
     app.include_router(jobs_router)
     app.include_router(projects_router)
     app.include_router(models_router)
+    app.include_router(model_install_router)
+    app.include_router(model_download_router)
     app.include_router(metrics_router)
     app.include_router(catalog_router)
     app.include_router(gallery_router)
     app.include_router(feedback_router)
     app.include_router(generate_router)
+    app.include_router(prompts_router)
     app.include_router(bible_router)
     app.include_router(batches_router)
     app.include_router(stories_router)

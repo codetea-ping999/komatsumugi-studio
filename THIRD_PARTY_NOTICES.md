@@ -13,7 +13,7 @@ The release artifact ships no Python packages and no `node_modules`: it carries
 installed by the operator at install time; the web packages below are build-time
 dependencies, some of which are compiled into `apps/web/dist`.
 
-## Python (91 packages)
+## Python (92 packages)
 
 | Package | Version | License |
 |---|---|---|
@@ -77,6 +77,7 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | [opentelemetry-api](https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api) | 1.46.2 | Apache-2.0 |
 | [packaging](https://github.com/pypa/packaging) | 26.4 | Apache-2.0 OR BSD-2-Clause |
 | pathspec | 1.1.1 | Mozilla Public License 2.0 (MPL 2.0) |
+| [peft](https://github.com/huggingface/peft) | 0.22.0 | Apache Software License |
 | [pillow](https://python-pillow.org) | 13.0.0 | MIT-CMU |
 | [pluggy](https://github.com/pytest-dev/pluggy) | 1.7.0 | MIT License |
 | [psutil](https://github.com/giampaolo/psutil) | 7.2.2 | BSD-3-Clause |

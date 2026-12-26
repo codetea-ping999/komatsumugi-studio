@@ -1,3 +1,5 @@
+import { isPlaceholderModel, placeholderNote } from "../lib/placeholderModels";
+import { needsEnglishPrompt } from "../lib/promptLanguage";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   audioGenreOptions,
@@ -21,6 +23,7 @@ import type {
   PromptFormSubmitValues,
   VideoPreset,
 } from "./promptFormTypes";
+import { PromptOrganizer } from "./PromptOrganizer";
 import { useT } from "../i18n";
 import {
   applyPresetPrompt,
@@ -153,10 +156,29 @@ function serializeDraft(
   };
 }
 
+/**
+ * What the brief's buttons mean to an image model. The models read English, and
+ * a literal "social post" would draw a screenshot of an app.
+ */
+const briefPhrases: Record<string, string> = {
+  "SNS投稿": "clear focal point, simple background",
+  "キャラクター": "character illustration",
+  "商品イメージ": "product photography, clean background",
+  "YouTube サムネイル": "bold composition, high contrast, clear focal point",
+  "自由入力": "",
+  "やわらかい光": "soft light",
+  "明るくクリーン": "bright and clean lighting",
+  "映画のような光": "cinematic lighting",
+  "落ち着いたトーン": "calm muted tones",
+};
+
 function buildSimpleImagePrompt(formValues: PromptFormState): string {
-  const purpose =
-    formValues.imageBriefPurpose === "自由入力" ? "" : formValues.imageBriefPurpose;
-  return [formValues.imageBriefSubject.trim(), purpose, formValues.imageBriefMood]
+  const phrase = (choice: string) => briefPhrases[choice] ?? choice;
+  return [
+    formValues.imageBriefSubject.trim(),
+    phrase(formValues.imageBriefPurpose),
+    phrase(formValues.imageBriefMood),
+  ]
     .filter(Boolean)
     .join(", ");
 }
@@ -550,7 +572,7 @@ export function PromptForm({
               : mediaType === "audio"
                 ? t("細かな設定の前に、まず雰囲気を言葉で決めます")
                 : mediaType === "3d"
-                  ? t("細かな設定の前に、まず作りたい立体を言葉で決めます")
+                  ? t("箱・球・円柱・円錐・ドーナツ型・結晶の基本形を、言葉から選んで作ります")
                   : t("細かな設定の前に、まず見せたい場面を言葉で決めます")}
           </p>
         </div>
@@ -579,6 +601,11 @@ export function PromptForm({
           aria-describedby={showPromptError ? promptErrorId : undefined}
         />
       </label>
+      {needsEnglishPrompt(mediaType, selectedModel, formValues.prompt) ? (
+        <p className="model-availability-note" role="status">
+          {t("このモデルは英語の指示で学習しています。日本語では、書いた内容が結果に出ないことがあります。英語で書くと伝わりやすくなります。")}
+        </p>
+      ) : null}
       {mediaType === "image" && controlMode === "quick" ? null : renderPromptError()}
 
       {(controlMode === "advanced" || mediaType === "video") &&
@@ -601,6 +628,22 @@ export function PromptForm({
       ) : null}
     </section>
   );
+
+  const renderPromptOrganizer = () =>
+    mediaType === "image" ? (
+      <PromptOrganizer
+        prompt={formValues.prompt}
+        negativePrompt={formValues.negativePrompt}
+        fallbackPrompt={
+          formValues.imageBriefSubject.trim() ? buildSimpleImagePrompt(formValues) : ""
+        }
+        modelId={formValues.modelId}
+        disabled={disabled}
+        onApply={(prompt, negativePrompt) =>
+          setFormValues((current) => ({ ...current, prompt, negativePrompt }))
+        }
+      />
+    ) : null;
 
   const renderSimpleImageBrief = () => {
     if (mediaType !== "image" || controlMode !== "quick") {
@@ -960,12 +1003,14 @@ export function PromptForm({
               type="number"
               inputMode="numeric"
               min="2"
+              max="60"
               step="1"
               name="durationSeconds"
               value={formValues.durationSeconds}
               onChange={(event) => setFieldValue("durationSeconds", event.target.value)}
               disabled={disabled}
             />
+            <small className="field-help">{t("2〜60 秒")}</small>
           </label>
           <label className="field-group">
             <span>{t("カメラの動き")}</span>
@@ -1471,6 +1516,7 @@ export function PromptForm({
       <div className="form-grid">
         {renderSimpleImageBrief()}
         {renderPromptSection()}
+        {renderPromptOrganizer()}
         {isSpeech
           ? null
           : controlMode === "quick"
@@ -1492,8 +1538,8 @@ export function PromptForm({
                   : mediaType === "audio"
                     ? t("使える音声モデルから選びます")
                     : mediaType === "3d"
-                      ? t("使える 3D モデルから選びます。重みがなくても基本の立体は作れます")
-                      : t("使える動画モデルから選びます。重みがなくても絵コンテは作れます")}
+                      ? t("使える 3D モデルから選びます")
+                      : t("使える動画モデルから選びます")}
               </p>
             </div>
             {modelOptions.length > 0 ? (
@@ -1530,6 +1576,7 @@ export function PromptForm({
                       disabled={!option.isAvailable}
                     >
                       {option.displayName}
+                      {isPlaceholderModel(option) ? t("（AI なし）") : ""}
                       {option.isAvailable ? "" : " (not installed)"}
                     </option>
                   ))}
@@ -1564,6 +1611,9 @@ export function PromptForm({
             ) : null}
           </div>
 
+          {isPlaceholderModel(selectedModel) ? (
+            <p className="model-availability-note">{t(placeholderNote(mediaType))}</p>
+          ) : null}
           {unavailableModels.length > 0 ? (
             <p className="model-availability-note" role="status" aria-live="polite">
               {t("未配置: {names}。配置先と必要なファイルは「準備」画面で確認できます。", {

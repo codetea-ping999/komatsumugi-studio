@@ -13,7 +13,8 @@
          tarball, or the GitHub release for this version);
       3. create venv/ and install requirements.txt into it;
       4. create the runtime directories and the root .env (same content as setup.sh);
-      5. publish the endpoint to the desktop shell: <AppConfig>\.env plus the
+      5. publish the endpoint and the runtime location to the desktop shell:
+         <AppConfig>\.env (API_PORT and CREATIVE_AI_STUDIO_ROOT) plus the
          CREATIVE_AI_STUDIO_ROOT user environment variable;
       6. drop start-backend.cmd and a Start Menu shortcut for it.
 
@@ -414,13 +415,19 @@ $apiPort = Get-ApiPort $rootEnv
 
 Write-Step "デスクトップアプリから見えるようにしています"
 # 1. The shell reads <app config dir>\.env for API_PORT when the executable is
-#    not inside a checkout (locate_dotenv candidate 3).
+#    not inside a checkout (locate_dotenv candidate 3). The same file names the
+#    runtime for the backend supervisor (locate_studio_root candidate 3), so an
+#    app started from a shell opened before this setup, whose environment block
+#    predates the variable below, still finds the backend to start.
 $appConfigDir = Join-Path $env:APPDATA $AppIdentifier
 New-Item -ItemType Directory -Path $appConfigDir -Force | Out-Null
-Set-Content -Path (Join-Path $appConfigDir '.env') -Value "API_PORT=$apiPort" -Encoding UTF8
-# 2. The backend supervisor resolves the checkout to run from
-#    CREATIVE_AI_STUDIO_ROOT; for an installed app this is the only candidate
-#    that can point outside Program Files.
+Set-Content -Path (Join-Path $appConfigDir '.env') -Value @(
+    "API_PORT=$apiPort",
+    "CREATIVE_AI_STUDIO_ROOT=`"$Target`""
+) -Encoding UTF8
+# 2. The backend supervisor also accepts CREATIVE_AI_STUDIO_ROOT from the
+#    process environment (locate_studio_root candidate 1), which wins over the
+#    file above.
 [Environment]::SetEnvironmentVariable('CREATIVE_AI_STUDIO_ROOT', $Target, 'User')
 Write-Ok "CREATIVE_AI_STUDIO_ROOT = $Target"
 

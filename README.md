@@ -95,7 +95,7 @@ heuristic quality score（`heuristic_local_v1`）は Stable 出力に付随し�
 
 | 機能 | 補足 |
 |---|---|
-| SDXL Image | ローカル配置した SDXL 系 checkpoint と optional LoRA が必要です。Apple Silicon では MPS 実行時に安定性優先で `float32` を使います |
+| SDXL / SSD-1B Image | モデルは画面の「ダウンロード…」から取得できます（LoRA は任意で、自分で `models/loras/` に置きます）。Apple Silicon では MPS 実行時に安定性優先で `float32` を使います |
 | Variation Matrix / Batch | 軸展開による多重生成。既知の問題は下記 [既知の問題](#既知の問題) を参照 |
 | Feedback / Calibration / metrics | 人手評価の記録と集計。較正用サンプルはまだ十分に蓄積されていません |
 
@@ -105,11 +105,11 @@ opt-in の開発者向け機能です。安定性の約束はありません。
 
 | 機能 | 補足 |
 |---|---|
-| FLUX.1-dev Image | `models/image/flux-1-dev/` に Diffusers 形式の weight が必要。negative prompt は使われません。Apple M1 Max での実測は未実施です |
-| MusicGen（音楽生成） | 実 weight の配置が必要。weight 未配置では利用できません |
-| CogVideoX / learned video | 実 weight の配置が必要。**learned runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。信頼できるバンドルのみ `MODELS_ROOT` に置いてください** |
-| 実 TTS（kokoro / VOICEVOX / cloud） | ローカルパッケージまたは別プロセスの endpoint が必要 |
-| 実 LLM（GGUF / OpenAI 互換 endpoint） | 既定の Story Engine は template runtime です。実 LLM への差し替えは Experimental |
+| FLUX.1-dev Image | 画面から取得できますが、先に Hugging Face での利用条件への同意とサインインが必要。非商用ライセンスです。negative prompt は使われません。Apple M1 Max での実測は未実施です |
+| MusicGen（音楽生成） | Small と Melody は画面から取得できます（非商用ライセンス）。Medium と Long-form は画面から取得できず、手動の配置が必要です |
+| CogVideoX / learned video | CogVideoX-2B は「準備」画面から取得できます。**learned runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。信頼できるバンドルのみ `MODELS_ROOT` に置いてください** |
+| 実 TTS（kokoro / VOICEVOX / cloud） | VOICEVOX は別アプリで、インストールして起動しておく必要があります。kokoro と cloud は画面から有効にできず、manifest の編集が必要です |
+| 実 LLM（GGUF / OpenAI 互換 endpoint） | 既定の Story Engine は template runtime です。実 LLM は画面から有効にできず、manifest の編集とモデルの配置が必要です |
 | Semantic Judge | `QUALITY_ENABLE_SEMANTIC_JUDGE=true` のときだけ動作します（既定 false） |
 | WorkerPool / `JOB_LANES` | v1.0 では production に配線されていません。設定しても shipped runtime には影響しません |
 | cloud / remote provider | `ALLOW_REMOTE_TEXT_ENDPOINTS` / `ALLOW_REMOTE_AUDIO_ENDPOINTS` / `ALLOW_CLOUD_PROVIDERS` はすべて既定 false です |
@@ -155,8 +155,6 @@ curl -s http://127.0.0.1:8000/version
 
 | 参照 | 内容 |
 |---|---|
-| [#390](https://github.com/codetea-ping999/komatsumugi-studio/issues/390) | Matrix パネルが batch の stage-advance エラーを表示しない（Preview 機能） |
-| [#421](https://github.com/codetea-ping999/komatsumugi-studio/issues/421) | CogVideoX-2B と MusicGen の実 weight が未取得（Experimental 機能。Stable ジャーニーには影響しません） |
 | [#422](https://github.com/codetea-ping999/komatsumugi-studio/issues/422) | runtime-surface AST guard の alias / dataflow 迂回の余地 |
 | [#405](https://github.com/codetea-ping999/komatsumugi-studio/issues/405) | `JOB_LANES` / WorkerPool は production 未配線 |
 | [#7](https://github.com/codetea-ping999/komatsumugi-studio/issues/7) / [#10](https://github.com/codetea-ping999/komatsumugi-studio/issues/10) | SDXL の実 weight を使った通し検証とドッグフードが未完了（SDXL は Preview） |
@@ -428,7 +426,10 @@ cd ../..
 **Stable の主要ジャーニーに weight の配置は不要です。** Template Story（`./models/text/template-writer`）と
 Procedural Visual（`./models/video/procedural`）はリポジトリに含まれる weight 不要の runtime です。
 
-実モデル本体は Git に含まれていないため、Preview / Experimental の機能を使う場合だけ別途配置します。
+実モデル本体は Git に含まれていないため、Preview / Experimental の機能を使う場合だけ用意します。
+Studio を起動してから、「つくる」または「準備」画面の「ダウンロード…」で取得するのがいちばん簡単です。
+SSD-1B（約 4.2 GiB）、SDXL、FLUX.1-dev、MusicGen Small / Melody、CogVideoX-2B に対応しています。
+自分で置く場合の配置先は次のとおりです。
 
 - image（Preview / SDXL）: `./models/image/sdxl`
 - audio（Experimental / MusicGen）: `./models/audio/musicgen-small`

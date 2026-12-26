@@ -5,6 +5,10 @@ import type {
   PromptFormSubmitValues,
 } from "./components/promptFormTypes";
 import { readStoredLocale } from "./i18n";
+import {
+  normalizeDownloadOffer,
+  type ModelDownloadOfferPayload,
+} from "./lib/modelDownloads";
 
 export type JobStatus =
   | "queued"
@@ -58,11 +62,30 @@ export type ModelSummary = {
   is_default: boolean;
   runtime_status?: string;
   availability_message?: string;
+  install_path?: string | null;
+  supports_local_install?: boolean;
   supports_negative_prompt?: boolean;
+  download?: ModelDownloadOfferPayload | null;
 };
 
 export type ModelsResponse = {
   models: ModelSummary[];
+};
+
+export type PickFolderResponse = {
+  path: string | null;
+};
+
+export type InstallModelResponse = {
+  model_id: string;
+  destination: string;
+  source: string;
+  replaced_to: string | null;
+  copied_bytes: number;
+  is_available: boolean;
+  runtime_status: string;
+  availability_message: string;
+  restart_required?: boolean;
 };
 
 export type LoraCatalogResponse = {
@@ -348,7 +371,10 @@ export function normalizeModelOption(item: ModelSummary): ModelOption {
     isDefault: item.is_default,
     runtimeStatus: item.runtime_status ?? (item.is_available ? "ready" : "missing_files"),
     availabilityMessage: item.availability_message ?? "",
+    installPath: item.install_path ?? "",
+    supportsLocalInstall: item.supports_local_install ?? false,
     supportsNegativePrompt: item.supports_negative_prompt ?? true,
+    download: normalizeDownloadOffer(item.download),
   };
 }
 
