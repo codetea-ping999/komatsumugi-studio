@@ -160,6 +160,24 @@ describe("generation payloads", () => {
     });
   });
 
+  it("clears the source's lyrics and sound-effect mode when they are switched off", () => {
+    const audio = { ...baseValues, mediaType: "audio" as const };
+    expect(buildReusePayload(audio, null).params).toMatchObject({
+      lyrics: "",
+      sound_effect: false,
+    });
+    expect(buildReusePayload({ ...audio, lyrics: "la la" }, null).params).toMatchObject({
+      lyrics: "la la",
+      sound_effect: false,
+    });
+    expect(buildReusePayload({ ...audio, soundEffect: true }, null).params).toMatchObject({
+      lyrics: "",
+      sound_effect: true,
+    });
+    expect(buildReusePayload(audio, null, { speech: true }).params).toEqual({});
+    expect(buildReusePayload(baseValues, null).params).not.toHaveProperty("lyrics");
+  });
+
   it("keeps a quick-review action and tags with the reused request", () => {
     expect(
       buildReusePayload(baseValues, "project-1", {

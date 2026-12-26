@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
+import secrets
 from tempfile import TemporaryDirectory
 from typing import Any
 
@@ -24,6 +25,10 @@ def run_ace_music_flash(
 ) -> tuple[np.ndarray, int, dict[str, Any]] | None:
     """Generate one song; return (channels x samples, rate, info), or ``None`` if stopped."""
 
+    seed = payload.get("seed")
+    if seed is None:
+        # Chosen here so an unseeded song can still be reproduced.
+        seed = secrets.randbelow(2**31)
     with TemporaryDirectory(prefix="ace_music_flash_", ignore_cleanup_errors=True) as tmp_dir:
         work_dir = Path(tmp_dir)
         log_path = work_dir / "generate.log"
@@ -53,9 +58,8 @@ def run_ace_music_flash(
             f"--caption={payload['prompt']}",
             f"--lyrics={payload.get('lyrics') or ''}",
             f"--duration={payload['duration_seconds']}",
+            f"--seed={seed}",
         ]
-        if payload.get("seed") is not None:
-            command.append(f"--seed={payload['seed']}")
         finished = run_child(
             command,
             label="ACE Music V1 Flash",
@@ -71,7 +75,7 @@ def run_ace_music_flash(
         if len(songs) != 1:
             raise RuntimeError(f"ACE Music V1 Flash returned no song: {log_tail(log_path)}")
         samples, sampling_rate = read_pcm(songs[0], label="ACE Music V1 Flash")
-        return samples, sampling_rate, {"seed": payload.get("seed")}
+        return samples, sampling_rate, {"seed": seed}
 
 
 __all__ = ["MAX_TEXT_CHARACTERS", "run_ace_music_flash"]

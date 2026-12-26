@@ -18,6 +18,7 @@ from core.models import AceMusicFlashLoader, ModelManifest, create_default_loade
 from core.models.cache import ModelRuntimeCache
 from core.models.service import ModelService
 from core.schemas import GenerationRequest
+from generators.audio import ace_music_flash
 from generators.audio.external_process import read_pcm
 from generators.audio.generator import AudioGenerator
 
@@ -138,6 +139,13 @@ def test_sings_the_lyrics_and_never_uses_the_third_party_backend(generator, root
 def test_without_lyrics_it_asks_for_an_instrumental(generator, root) -> None:
     generator.run(_request("lo-fi piano"))
     assert _last(root)["caption"].endswith("lo-fi piano, instrumental")
+
+
+def test_an_unseeded_song_records_the_seed_it_used(generator, root, monkeypatch) -> None:
+    monkeypatch.setattr(ace_music_flash.secrets, "randbelow", lambda _: 1234)
+    result = generator.run(_request().model_copy(update={"seed": None}))
+    assert result.metadata["seed"] == 1234
+    assert _last(root)["seed"] == "1234"
 
 
 def test_failure_reports_the_child_output(generator) -> None:

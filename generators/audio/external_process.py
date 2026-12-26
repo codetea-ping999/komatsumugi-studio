@@ -9,13 +9,13 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 import os
 from pathlib import Path
-import signal
 import subprocess
-import sys
 import time
 import wave
 
 import numpy as np
+
+from .process_tree import ProcessTree
 
 POLL_SECONDS = 0.2
 TIMEOUT_SECONDS = 1_800.0
@@ -37,15 +37,15 @@ def run_child(
     # A log file rather than pipes: these runtimes are chatty, and an unread
     # pipe would fill up and deadlock the child while we poll for cancellation.
     with log_path.open("wb") as log_file:
-        process = subprocess.Popen(
+        tree = ProcessTree(
             list(command),
             stdin=subprocess.DEVNULL,
             stdout=log_file,
             stderr=subprocess.STDOUT,
             cwd=str(cwd),
             env=dict(env),
-            start_new_session=sys.platform != "win32",
         )
+        process = tree.process
         try:
             deadline = time.monotonic() + timeout_seconds
             while process.poll() is None:
@@ -57,9 +57,9 @@ def run_child(
                     )
                 time.sleep(POLL_SECONDS)
         finally:
-            if process.poll() is None:
-                _kill_tree(process)
-            process.wait()
+            # Also after a normal exit: a surviving worker would keep the GPU
+            # while the caller hands it to the next generation.
+            tree.stop()
 
     if process.returncode != 0:
         raise RuntimeError(
@@ -107,26 +107,6 @@ def read_pcm(path: Path, *, label: str) -> tuple[np.ndarray, int]:
     else:
         raise RuntimeError(f"{label} must return 16-bit or 24-bit PCM audio.")
     return samples.reshape(-1, channels).T, sampling_rate
-
-
-def _kill_tree(process: subprocess.Popen[bytes]) -> None:
-    """Kill the child and its own workers, which would otherwise keep the GPU."""
-
-    if sys.platform == "win32":
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    else:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-    if process.poll() is None:
-        process.kill()
 
 
 __all__ = ["child_environment", "log_tail", "read_pcm", "run_child"]
