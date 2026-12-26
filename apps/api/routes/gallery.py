@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import re
 import secrets
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
@@ -999,6 +1001,35 @@ def reuse_gallery_asset(
     )
 
 
+def _readable_file_name(asset: Asset) -> str:
+    """Name a copy after what it shows and when, so a folder of them is legible."""
+
+    words = re.sub(r"[^\w\-]+", "-", asset.prompt, flags=re.UNICODE).strip("-_")[:40].strip("-_")
+    suffix = Path(asset.path).suffix
+    stem = "_".join(part for part in (words, f"{asset.created_at.astimezone():%Y-%m-%d}", Path(asset.path).stem[-8:]) if part)
+    return f"{stem}{suffix}"
+
+
+def _require_asset_file(asset: Asset) -> None:
+    if not Path(asset.path).is_file():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Asset file is missing from the output folder.",
+        )
+
+
+@router.get("/{asset_id}/download", response_class=FileResponse)
+def download_gallery_asset(
+    asset_id: str,
+    services: ApplicationServices = Depends(get_services),
+) -> FileResponse:
+    asset = services.asset_repository.get(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
+    _require_asset_file(asset)
+    return FileResponse(asset.path, filename=_readable_file_name(asset))
+
+
 @router.post("/{asset_id}/export", response_model=ExportAssetResponse)
 def export_gallery_asset(
     asset_id: str,
@@ -1009,12 +1040,13 @@ def export_gallery_asset(
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
 
+    _require_asset_file(asset)
     destination_dir = resolve_export_dir(
         services,
         req.destination_dir,
         default_subpath=asset.media_type,
     )
-    destination_name = sanitize_export_name(req.destination_name)
+    destination_name = sanitize_export_name(req.destination_name) or _readable_file_name(asset)
     exported = services.asset_repository.export_asset(
         asset_id,
         export_root=destination_dir,

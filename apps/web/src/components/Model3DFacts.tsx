@@ -2,6 +2,7 @@ import { createOutputUrl } from "../studioClient";
 import { formatDimensions, readModel3DFacts } from "../lib/model3d";
 import { useT } from "../i18n";
 import { GlbViewer } from "./GlbViewer";
+import { meshShapeOptions } from "./promptFormConfig";
 
 type Model3DFactsPanelProps = {
   metadata: Record<string, unknown> | null | undefined;
@@ -15,6 +16,7 @@ type Model3DFactsPanelProps = {
 export function Model3DFactsPanel({ metadata, outputPath }: Model3DFactsPanelProps) {
   const t = useT();
   const facts = readModel3DFacts(metadata);
+  const provenance = metadata?.provenance as Record<string, unknown> | undefined;
   const glbUrl = createOutputUrl(outputPath);
 
   return (
@@ -30,6 +32,13 @@ export function Model3DFactsPanel({ metadata, outputPath }: Model3DFactsPanelPro
           </a>
         ) : null}
       </div>
+      {provenance?.shape_source === "fallback" ? (
+        <p className="readiness-banner is-warning">
+          {t("言葉から形を決められなかったので「{shape}」にしました。箱・球・円柱・円錐・ドーナツ型・結晶から選べます。", {
+            shape: t(meshShapeOptions.find((option) => option.value === provenance.shape)?.label ?? ""),
+          })}
+        </p>
+      ) : null}
       <GlbViewer key={glbUrl} url={glbUrl} />
       {facts ? (
         <>

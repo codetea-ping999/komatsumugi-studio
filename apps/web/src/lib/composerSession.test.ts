@@ -1,11 +1,18 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { defaultSubmitValues } from "../studio";
-import { readStoredDrafts, storeDrafts } from "./composerSession";
+import { readStoredDrafts, readStoredProjectId, storeDrafts, storeProjectId } from "./composerSession";
 
 const KEY = "creative-ai-studio.composer-drafts.v1";
 
 describe("composer drafts", () => {
   afterEach(() => window.localStorage.clear());
+
+  it("remembers the chosen project until it is cleared", () => {
+    storeProjectId("project_1");
+    expect(readStoredProjectId()).toBe("project_1");
+    storeProjectId("");
+    expect(readStoredProjectId()).toBe("");
+  });
 
   it("restores what was typed, per media type", () => {
     storeDrafts(

@@ -1,5 +1,5 @@
 import { GallerySearchOptions } from "./GallerySearchOptions";
-import { defaultOptions, type GroupMode, type SearchOptions } from "../lib/galleryOptions";
+import { defaultOptions, orders, targets, type GroupMode, type SearchOptions } from "../lib/galleryOptions";
 import { defaultViewState, type GalleryViewState } from "../lib/galleryViews";
 import { readRecentTags, rememberRecentTags } from "../lib/recentTags";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
@@ -133,8 +133,8 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, ...panel }: 
     ...(untagged ? [{ key: "untagged", label: t("未分類のみ"), clear: () => filter(tags, false) }] : []),
     ...(search.trim() ? [{ key: "search", label: t("検索: {q}", { q: search.trim() }), clear: () => { setSearch(""); setPage(0); } }] : []),
     ...(options.days ? [{ key: "days", label: t("過去{count}日間", { count: options.days }), clear: () => { setOptions({ ...options, days: 0 }); setPage(0); } }] : []),
-    ...(options.order !== "newest" ? [{ key: "order", label: t("並び順: {order}", { order: options.order }), clear: () => { setOptions({ ...options, order: "newest" }); setPage(0); } }] : []),
-    ...(options.target !== "all" ? [{ key: "target", label: t("対象: {target}", { target: options.target }), clear: () => { setOptions({ ...options, target: "all" }); setPage(0); } }] : []),
+    ...(options.order !== "newest" ? [{ key: "order", label: t("並び順: {order}", { order: t(orders.find(([key]) => key === options.order)?.[1] ?? options.order) }), clear: () => { setOptions({ ...options, order: "newest" }); setPage(0); } }] : []),
+    ...(options.target !== "all" ? [{ key: "target", label: t("対象: {target}", { target: t(targets.find(([key]) => key === options.target)?.[1] ?? options.target) }), clear: () => { setOptions({ ...options, target: "all" }); setPage(0); } }] : []),
     ...(batch ? [{ key: "batch", label: t("バッチ"), clear: () => { setBatch(null); setPage(0); } }] : []),
   ];
 

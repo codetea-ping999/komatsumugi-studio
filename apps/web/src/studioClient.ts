@@ -196,6 +196,11 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   return responseText ? (JSON.parse(responseText) as T) : (undefined as T);
 }
 
+/** Serves the file as an attachment, named after its prompt and date. */
+export function assetDownloadUrl(assetId: string): string {
+  return `${currentBaseUrlSync()}/gallery/${encodeURIComponent(assetId)}/download`;
+}
+
 export function createOutputUrl(pathValue: string | null | undefined): string | null {
   if (!pathValue) {
     return null;
