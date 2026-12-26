@@ -26,7 +26,7 @@ from core.projects import ProjectRepository
 from core.prompting import PromptComposer
 from core.story import SceneBinder, StoryRepository
 from core.storage.repositories.job_repository import JobRepository
-from generators.audio import AudioGenerator, SpeechGenerator
+from generators.audio import AudioGenerator, SoundEffectGenerator, SpeechGenerator
 from generators.image import ImageGenerator
 from generators.model3d import Model3DGenerator
 from generators.registry import GeneratorRegistry
@@ -365,6 +365,14 @@ def create_default_generator_registry(
             max_cached_models=max_cached_models,
         ),
         task_type="text-to-speech",
+    )
+    registry.register(
+        "audio",
+        SoundEffectGenerator(
+            resolved_model_service,
+            output_dir=_resolve_audio_output_dir(resolved_output_dir),
+        ),
+        task_type="text-to-sound-effect",
     )
     video_generator = create_default_video_generator(
         output_dir=resolved_output_dir,

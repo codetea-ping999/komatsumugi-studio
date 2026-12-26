@@ -32,13 +32,14 @@ DEFAULT_JOB_LANES = "heavy:1,light:1"
 
 # (media_type, task_type) pairs that are the *exception* within their
 # media type: cheap/CPU-bound work that must not queue behind the heavy
-# lane even though its media_type otherwise routes there. Both are
-# CPU-bound today (imageio/PIL assembly, template or small-model TTS) and
+# lane even though its media_type otherwise routes there. All are
+# CPU-bound today (imageio/PIL assembly, small-model TTS, numpy effects) and
 # are meant to run alongside the next heavy image/video/music job, not
 # wait for it.
 _LIGHT_TASK_TYPE_OVERRIDES: frozenset[tuple[str, str]] = frozenset(
     {
         ("audio", "text-to-speech"),
+        ("audio", "text-to-sound-effect"),
         ("video", "assembly"),
     }
 )

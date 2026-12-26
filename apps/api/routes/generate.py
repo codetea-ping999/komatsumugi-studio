@@ -80,6 +80,12 @@ class GenerateSpeechRequest(BaseGenerateRequest):
     task_type: ClassVar[str | None] = "text-to-speech"
 
 
+class GenerateSoundEffectRequest(BaseGenerateRequest):
+    """Convenience request shape for a short retro sound effect."""
+
+    task_type: ClassVar[str | None] = "text-to-sound-effect"
+
+
 class GenerateVideoRequest(BaseGenerateRequest):
     """Convenience request shape for video generation."""
 
@@ -317,6 +323,28 @@ def generate_speech(
     generation_request = request.to_generation_request("audio")
     try:
         services.generator_registry.get("audio", "text-to-speech").validate_request(
+            generation_request
+        )
+    except (LookupError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    return _enqueue_generation(services, "audio", request)
+
+
+@router.post(
+    "/sound-effect",
+    response_model=CreateJobResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def generate_sound_effect(
+    request: GenerateSoundEffectRequest,
+    services: ApplicationServices = Depends(get_services),
+) -> CreateJobResponse:
+    generation_request = request.to_generation_request("audio")
+    try:
+        services.generator_registry.get("audio", "text-to-sound-effect").validate_request(
             generation_request
         )
     except (LookupError, ValueError) as exc:

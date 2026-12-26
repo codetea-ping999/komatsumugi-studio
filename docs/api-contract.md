@@ -36,6 +36,7 @@ http://127.0.0.1:8000
 | Generate | `POST` | `/generate/image` | 画像生成開始 |
 | Generate | `POST` | `/generate/audio` | 音声生成開始 |
 | Generate | `POST` | `/generate/speech` | ナレーション音声生成開始 |
+| Generate | `POST` | `/generate/sound-effect` | レトロな効果音の生成開始（Experimental） |
 | Generate | `POST` | `/generate/video` | 動画生成開始 |
 | Generate | `POST` | `/generate/assembly` | timeline の動画組み立て開始 |
 | Generate | `POST` | `/generate/3d` | 3D アセット（GLB）生成開始 |
@@ -309,7 +310,7 @@ request の `seed`（省略時は生成時に確定して result へ保存）を
 variation index ごとに `base_seed + index` を使います。
 
 `task_type` は同一 media type 内の生成種別です。`null` は media type の既定 generator に
-ルーティングされます（後方互換）。現行の値: `story`（text）、`text-to-speech`（audio）、
+ルーティングされます（後方互換）。現行の値: `story`（text）、`text-to-speech`・`text-to-sound-effect`（audio）、
 `assembly`（video）。
 
 ### 宣言的な params
@@ -866,6 +867,26 @@ output も削除し、部分成功の asset は作成しません。
 CogVideoX-2B learned runtimeは`model_id=learned-video`、`output_format=mp4`を使います。
 既定値は720x480、49 frames、8 fps、20 inference stepsです。weight未配置時は
 `GET /models`が`is_available=false`を返し、procedural runtimeへ自動fallbackしません。
+
+### POST /generate/sound-effect
+
+Experimental。重みを使わず、短いレトロゲーム風の効果音を計算で作ります。
+
+```json
+{
+  "prompt": "宝箱を開けた音",
+  "model_id": "retro-sound-effects",
+  "seed": 7,
+  "params": { "effect": "coin" }
+}
+```
+
+- `media_type` は `audio`、`task_type` は `text-to-sound-effect`。出力は WAV（44.1kHz・モノラル・16bit）のみです。
+- `params.effect`: `coin`（既定）/ `jump` / `laser` / `explosion` / `hit` / `power_up` / `select` / `error`。
+  不正な値と `wav` 以外の `output_format` は queue 前に 422 を返します。
+- `prompt` はライブラリで探すための名前で、音には影響しません。
+- 同じ `effect` と `seed` は同じ音になります。`seed` を省くと毎回変わり、使った値は `result.metadata.seed` に残ります。
+- 音の長さが 2 秒未満で音楽向けの採点に合わないため、`quality_report` は付きません。
 
 ### POST /generate/3d
 

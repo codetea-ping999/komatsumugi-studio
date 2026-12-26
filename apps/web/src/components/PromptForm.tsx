@@ -11,6 +11,7 @@ import {
   imagePresets,
   meshDetailOptions,
   meshShapeOptions,
+  soundEffectOptions,
   videoPresets,
 } from "./promptFormConfig";
 import type {
@@ -84,6 +85,7 @@ function createInitialState(
     visualStyle: merged.visualStyle,
     meshShape: merged.meshShape,
     meshDetail: merged.meshDetail,
+    soundEffect: merged.soundEffect,
   };
 }
 
@@ -153,6 +155,7 @@ function serializeDraft(
     visualStyle: formValues.visualStyle,
     meshShape: formValues.meshShape,
     meshDetail: formValues.meshDetail,
+    soundEffect: formValues.soundEffect,
   };
 }
 
@@ -241,6 +244,8 @@ export function PromptForm({
   const isLongFormAudio =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
   const isSpeech = mediaType === "audio" && selectedModel?.taskType === "text-to-speech";
+  const isSoundEffect =
+    mediaType === "audio" && selectedModel?.taskType === "text-to-sound-effect";
   const promptErrorId = `${formId ?? "prompt-form"}-prompt-error`;
   const imageFormatValue = resolveImageFormatPreset(
     parseRequiredInteger(formValues.width, defaultValues.width),
@@ -285,9 +290,11 @@ export function PromptForm({
       return;
     }
 
-    const preferredModel =
-      modelOptions.find((option) => option.isAvailable && option.isDefault) ??
-      modelOptions.find((option) => option.isAvailable);
+    const available = modelOptions.filter((option) => option.isAvailable);
+    // The built-in sound effects are always there; a placed music or speech model wins.
+    const aiModels = available.filter((option) => !isPlaceholderModel(option));
+    const candidates = mediaType === "audio" && aiModels.length > 0 ? aiModels : available;
+    const preferredModel = candidates.find((option) => option.isDefault) ?? candidates[0];
     const nextModelId = preferredModel?.id ?? "";
     if (nextModelId === formValues.modelId) {
       return;
@@ -472,7 +479,14 @@ export function PromptForm({
       usesSimpleBrief && formValues.imageBriefSubject.trim()
         ? buildSimpleImagePrompt(formValues)
         : "";
-    if (!formValues.prompt.trim() && !simpleImagePrompt) {
+    // The kind says everything an effect needs, so its label stands in for a name.
+    const soundEffectName = isSoundEffect
+      ? t(
+          soundEffectOptions.find((option) => option.value === formValues.soundEffect)?.label ??
+            formValues.soundEffect,
+        )
+      : "";
+    if (!formValues.prompt.trim() && !simpleImagePrompt && !soundEffectName) {
       setPromptMissing(true);
       formRef.current
         ?.querySelector<HTMLElement>(
@@ -487,7 +501,7 @@ export function PromptForm({
       mediaType,
       modelId: formValues.modelId,
       outputFormat: formValues.outputFormat,
-      prompt: formValues.prompt.trim() || simpleImagePrompt,
+      prompt: formValues.prompt.trim() || simpleImagePrompt || soundEffectName,
       negativePrompt: formValues.negativePrompt,
       imageBriefPurpose: formValues.imageBriefPurpose,
       imageBriefSubject: formValues.imageBriefSubject,
@@ -528,6 +542,7 @@ export function PromptForm({
       visualStyle: formValues.visualStyle,
       meshShape: formValues.meshShape,
       meshDetail: formValues.meshDetail,
+      soundEffect: formValues.soundEffect,
     });
   };
 
@@ -626,6 +641,65 @@ export function PromptForm({
           {renderNegativePromptNote()}
         </>
       ) : null}
+    </section>
+  );
+
+  const renderSoundEffectSection = () => (
+    <section className="form-section">
+      <div className="form-section__header">
+        <div>
+          <h3>{t("効果音の種類")}</h3>
+          <p>{t("種類を選んで作ります。シードが空なら、作るたびに少し違う音になります")}</p>
+        </div>
+      </div>
+      <div className="preset-row" role="group" aria-label={t("効果音の種類")}>
+        {soundEffectOptions.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            className={`secondary-button ${formValues.soundEffect === option.value ? "is-selected" : ""}`}
+            onClick={() => setFieldValue("soundEffect", option.value)}
+            aria-pressed={formValues.soundEffect === option.value}
+            disabled={disabled}
+          >
+            {t(option.label)}
+          </button>
+        ))}
+      </div>
+      <div className="field-grid field-grid--balanced">
+        <label className="field-group">
+          <span>{t("名前（任意）")}</span>
+          <input
+            type="text"
+            name="prompt"
+            value={formValues.prompt}
+            onChange={(event) => setFieldValue("prompt", event.target.value)}
+            placeholder={t("例：宝箱を開けた音")}
+            aria-describedby="sound-effect-name-help"
+            disabled={disabled}
+          />
+          <small id="sound-effect-name-help" className="field-help">
+            {t("ライブラリで見つけるための名前です。音には影響しません。")}
+          </small>
+        </label>
+        <label className="field-group">
+          <span>{t("シード")}</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            step="1"
+            name="seed"
+            placeholder={t("ランダム")}
+            value={formValues.seed}
+            onChange={(event) => setFieldValue("seed", event.target.value)}
+            aria-describedby="sound-effect-seed-help"
+            disabled={disabled}
+          />
+          <small id="sound-effect-seed-help" className="field-help">
+            {t("同じ種類と同じシードなら、同じ音になります。")}
+          </small>
+        </label>
+      </div>
     </section>
   );
 
@@ -1385,6 +1459,8 @@ export function PromptForm({
               ? t("画像の下書き")
               : isSpeech
                 ? t("ナレーションの下書き")
+              : isSoundEffect
+                ? t("効果音の下書き")
               : mediaType === "audio"
                 ? t("音楽の下書き")
                 : mediaType === "3d"
@@ -1398,6 +1474,8 @@ export function PromptForm({
                 ? t("書いた文章を {model} が読み上げます。読み上げソフトを先に起動しておいてください。", {
                     model: selectedModel?.displayName ?? "",
                   })
+              : isSoundEffect
+                ? t("レトロゲーム風の短い音を、このパソコンの計算だけで作ります。")
               : mediaType === "audio"
                 ? t("雰囲気、テンポ、長さを先に決めて、すぐに再生できるローカルループを作ります。")
                 : mediaType === "3d"
@@ -1406,7 +1484,7 @@ export function PromptForm({
           </p>
         </div>
 
-        {isSpeech ? null : <div className="toolbar-actions">
+        {isSpeech || isSoundEffect ? null : <div className="toolbar-actions">
           <div className="preset-row" role="group" aria-label={t("プリセット")}>
             {mediaType === "image"
               ? productionImagePresets.map((preset) => (
@@ -1514,9 +1592,9 @@ export function PromptForm({
 
       <div className="form-grid">
         {renderSimpleImageBrief()}
-        {renderPromptSection()}
+        {isSoundEffect ? renderSoundEffectSection() : renderPromptSection()}
         {renderPromptOrganizer()}
-        {isSpeech
+        {isSpeech || isSoundEffect
           ? null
           : controlMode === "quick"
             ? renderQuickControls()

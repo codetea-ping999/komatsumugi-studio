@@ -36,6 +36,7 @@ export const defaultPromptFormValues: PromptFormSubmitValues = {
   visualStyle: "storyboard",
   meshShape: "auto",
   meshDetail: "medium",
+  soundEffect: "coin",
 };
 
 export const imagePresets: ImagePreset[] = [
@@ -164,4 +165,16 @@ export const meshDetailOptions: { value: string; label: string }[] = [
   { value: "low", label: "粗い（軽い）" },
   { value: "medium", label: "ふつう" },
   { value: "high", label: "細かい" },
+];
+
+/** Kinds the no-weights sound effect runtime can make. */
+export const soundEffectOptions: { value: string; label: string }[] = [
+  { value: "coin", label: "コイン" },
+  { value: "jump", label: "ジャンプ" },
+  { value: "laser", label: "レーザー" },
+  { value: "explosion", label: "爆発" },
+  { value: "hit", label: "ダメージ" },
+  { value: "power_up", label: "パワーアップ" },
+  { value: "select", label: "決定" },
+  { value: "error", label: "エラー" },
 ];

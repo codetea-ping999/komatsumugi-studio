@@ -124,6 +124,63 @@ describe("PromptForm", () => {
     expect(screen.queryByRole("tab", { name: "詳細" })).toBeNull();
   });
 
+  it("makes a sound effect from its kind alone", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    const effects: ModelOption = {
+      ...storyboardModel,
+      id: "retro-sound-effects",
+      displayName: "Retro Sound Effects",
+      taskType: "text-to-sound-effect",
+      tags: ["audio", "no-weights"],
+    };
+    render(
+      <PromptForm
+        mediaType="audio"
+        modelOptions={[effects]}
+        initialValues={{ mediaType: "audio", modelId: effects.id }}
+        onSubmit={handleSubmit}
+      />,
+    );
+
+    expect(screen.queryByLabelText("BPM")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "ジャンプ" }));
+    expect(screen.getByRole("button", { name: "ジャンプ" }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+
+    expect(handleSubmit.mock.calls[0][0]).toMatchObject({
+      modelId: "retro-sound-effects",
+      soundEffect: "jump",
+      prompt: "ジャンプ",
+    });
+  });
+
+  it("prefers a placed audio model over the built-in sound effects", async () => {
+    const effects: ModelOption = {
+      ...storyboardModel,
+      id: "retro-sound-effects",
+      taskType: "text-to-sound-effect",
+      tags: ["audio", "no-weights"],
+    };
+    const melody: ModelOption = {
+      ...storyboardModel,
+      id: "musicgen-melody",
+      taskType: "text-to-music",
+      tags: ["audio"],
+      isDefault: false,
+    };
+    render(
+      <PromptForm
+        mediaType="audio"
+        modelOptions={[effects, melody]}
+        initialValues={{ mediaType: "audio", modelId: "not-placed" }}
+      />,
+    );
+    await waitFor(() =>
+      expect((screen.getByLabelText("モデル") as HTMLSelectElement).value).toBe("musicgen-melody"),
+    );
+  });
+
   it("builds a 3D request from the shape and detail controls", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();
@@ -743,6 +800,7 @@ describe("studio helpers", () => {
       visualStyle: "storyboard",
       meshShape: "auto",
       meshDetail: "medium",
+      soundEffect: "coin",
     };
 
     expect(buildGeneratePayload(values, "project_1")).toEqual({

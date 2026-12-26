@@ -1,9 +1,12 @@
 import type { PromptFormSubmitValues } from "../components/promptFormTypes";
 
+/** Which non-music audio task the chosen model runs, if any. */
+type AudioTaskOptions = { speech?: boolean; soundEffect?: boolean };
+
 function buildGenerationPayload(
   values: PromptFormSubmitValues,
   projectId: string | null,
-  speech = false,
+  { speech = false, soundEffect = false }: AudioTaskOptions = {},
 ): Record<string, unknown> {
   const common = {
     prompt: values.prompt,
@@ -28,6 +31,10 @@ function buildGenerationPayload(
           : {}),
       },
     };
+  }
+
+  if (values.mediaType === "audio" && soundEffect) {
+    return { ...common, output_format: "wav", params: { effect: values.soundEffect } };
   }
 
   if (values.mediaType === "audio" && speech) {
@@ -86,21 +93,20 @@ function buildGenerationPayload(
 export function buildGeneratePayload(
   values: PromptFormSubmitValues,
   projectId: string | null,
-  options: { speech?: boolean } = {},
+  options: AudioTaskOptions = {},
 ): Record<string, unknown> {
-  return buildGenerationPayload(values, projectId, options.speech);
+  return buildGenerationPayload(values, projectId, options);
 }
 
 export function buildReusePayload(
   values: PromptFormSubmitValues,
   projectId: string | null,
-  options: {
+  options: AudioTaskOptions & {
     action?: "variation" | "rerun" | "melody";
     params?: Record<string, unknown>;
-    speech?: boolean;
   } = {},
 ): Record<string, unknown> {
-  const generationPayload = buildGenerationPayload(values, projectId, options.speech);
+  const generationPayload = buildGenerationPayload(values, projectId, options);
   const generationParams = generationPayload.params;
   return {
     action: options.action ?? "variation",

@@ -20,6 +20,9 @@ export function placeholderNote(mediaType: MediaType | "text"): string {
   if (mediaType === "3d") {
     return "AI は使いません。立方体や円柱などの基本の立体だけを作り、入力した物の形にはなりません。";
   }
+  if (mediaType === "audio") {
+    return "AI は使いません。選んだ種類の短いレトロゲーム風の効果音だけを作り、音楽や声は作れません。";
+  }
   if (mediaType === "text") {
     return "AI は使いません。入力した言葉を定型文に当てはめた下書きです。";
   }

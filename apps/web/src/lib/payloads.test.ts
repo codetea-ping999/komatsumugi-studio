@@ -35,6 +35,7 @@ const baseValues: PromptFormSubmitValues = {
   visualStyle: "storyboard",
   meshShape: "auto",
   meshDetail: "medium",
+  soundEffect: "coin",
 };
 
 describe("generation payloads", () => {
@@ -50,6 +51,26 @@ describe("generation payloads", () => {
       project_id: null,
       output_format: "glb",
       params: { shape: "torus", detail: "low" },
+    });
+  });
+
+  it("sends only the kind for a sound effect", () => {
+    const values = {
+      ...baseValues,
+      mediaType: "audio" as const,
+      modelId: "retro-sound-effects",
+      soundEffect: "jump",
+    };
+    expect(buildGeneratePayload(values, null, { soundEffect: true })).toEqual({
+      prompt: "studio portrait",
+      model_id: "retro-sound-effects",
+      seed: 42,
+      project_id: null,
+      output_format: "wav",
+      params: { effect: "jump" },
+    });
+    expect(buildReusePayload(values, null, { soundEffect: true }).params).toEqual({
+      effect: "jump",
     });
   });
 

@@ -1,0 +1,19 @@
+{
+  "id": "retro-sound-effects-local",
+  "public_id": "retro-sound-effects",
+  "display_name": "Retro Sound Effects",
+  "media_type": "audio",
+  "task_type": "text-to-sound-effect",
+  "provider": "local",
+  "runtime": "procedural",
+  "local_path": "./models/audio/sound-effects",
+  "loader": "procedural_sound_effect_loader",
+  "default_params": {
+    "effect": "coin",
+    "output_format": "wav"
+  },
+  "aliases": ["retro-sound-effects-local"],
+  "tags": ["audio", "sound-effect", "procedural", "local", "no-weights"],
+  "is_default": true,
+  "enabled": true
+}
