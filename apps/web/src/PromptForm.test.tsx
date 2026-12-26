@@ -181,6 +181,96 @@ describe("PromptForm", () => {
     );
   });
 
+  describe("audio task switch", () => {
+    const effects: ModelOption = {
+      ...storyboardModel,
+      id: "retro-sound-effects",
+      taskType: "text-to-sound-effect",
+      tags: ["audio", "no-weights"],
+    };
+    const music: ModelOption = {
+      ...storyboardModel,
+      id: "musicgen-small",
+      taskType: "text-to-music",
+      tags: ["audio"],
+      isAvailable: false,
+    };
+    const kokoro: ModelOption = {
+      ...storyboardModel,
+      id: "kokoro-tts",
+      displayName: "Kokoro (JA/EN)",
+      taskType: "text-to-speech",
+      tags: ["audio", "speech", "tts", "local"],
+      defaultParams: { voice: "jf_alpha", voices: ["jf_alpha", "jm_kumo", "af_heart"], speed: 1 },
+    };
+
+    it("submits the chosen voice and speed", async () => {
+      const user = userEvent.setup();
+      const handleSubmit = vi.fn();
+      render(
+        <PromptForm
+          mediaType="audio"
+          modelOptions={[effects, music, kokoro]}
+          initialValues={{ mediaType: "audio", modelId: effects.id }}
+          onSubmit={handleSubmit}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: "声" }));
+      expect(screen.queryByLabelText("BPM")).toBeNull();
+      const voice = screen.getByLabelText("声の種類") as HTMLSelectElement;
+      expect(voice.value).toBe("jf_alpha");
+      await user.selectOptions(voice, "日本語・男性（Kumo）");
+      const speed = screen.getByLabelText(/読む速さ/);
+      await user.clear(speed);
+      await user.type(speed, "9");
+      await user.type(screen.getByLabelText("プロンプト"), "こんにちは");
+      await user.click(screen.getByRole("button", { name: "生成する" }));
+      expect(handleSubmit.mock.calls[0][0]).toMatchObject({
+        modelId: "kokoro-tts",
+        voice: "jm_kumo",
+        speechSpeed: 2,
+        prompt: "こんにちは",
+      });
+    });
+
+    it("warns when the voice cannot read the language of the text", async () => {
+      const user = userEvent.setup();
+      render(
+        <PromptForm
+          mediaType="audio"
+          modelOptions={[kokoro]}
+          initialValues={{ mediaType: "audio", modelId: kokoro.id, prompt: "こんにちは" }}
+        />,
+      );
+      expect(screen.queryByText(/この声は英語用です/)).toBeNull();
+      await user.selectOptions(screen.getByLabelText("声の種類"), "af_heart");
+      expect(screen.getByText(/この声は英語用です/)).toBeTruthy();
+    });
+
+    it("opens a task without a model on what it needs, and keeps it there", async () => {
+      const user = userEvent.setup();
+      const handleDraft = vi.fn();
+      render(
+        <PromptForm
+          mediaType="audio"
+          modelOptions={[effects, music, { ...kokoro, isAvailable: false }]}
+          initialValues={{ mediaType: "audio", modelId: effects.id }}
+          onDraftChange={handleDraft}
+          renderMissingModels={(models) => <p>needs {models.map((model) => model.id).join()}</p>}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: /^声/ }));
+      expect(screen.getByText("needs kokoro-tts")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "生成する" })).toBeNull();
+      expect(handleDraft.mock.lastCall?.[0]).toMatchObject({
+        audioTask: "text-to-speech",
+        modelId: "",
+      });
+      await user.click(screen.getByRole("button", { name: "効果音" }));
+      expect(screen.getByRole("button", { name: "生成する" })).toBeTruthy();
+    });
+  });
+
   it("builds a 3D request from the shape and detail controls", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();
@@ -801,6 +891,9 @@ describe("studio helpers", () => {
       meshShape: "auto",
       meshDetail: "medium",
       soundEffect: "coin",
+      audioTask: "",
+      voice: "",
+      speechSpeed: 1,
     };
 
     expect(buildGeneratePayload(values, "project_1")).toEqual({

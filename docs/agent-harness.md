@@ -104,7 +104,7 @@ npm --prefix apps/web run build
 | ffmpeg | `imageio-ffmpeg` 同梱。**システム ffmpeg は無い**ので前提にしない |
 | 画像モデル | SDXL weight 未配置。画像生成は実行できない |
 | テキストモデル | `template-writer` のみ有効（weight 不要、決定的） |
-| TTS | `kokoro` は無効、`voicevox` は外部エンジン必須。**既定では合成できない** |
+| TTS | `kokoro` は追加ソフトとモデルの配置が必要、`voicevox` は外部エンジン必須。**既定では合成できない** |
 
 weight が要る検証は、この環境では**できません**。必要な場合は報告に
 「ローカル実機が必要」と明記してください。推測で「動作確認した」と書かないでください。

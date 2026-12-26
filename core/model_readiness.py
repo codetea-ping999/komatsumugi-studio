@@ -16,9 +16,12 @@ without pulling in the FastAPI/pydantic stack.
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import json
+import os
 import re
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePath
@@ -29,6 +32,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 STATUS_READY = "ready"
 STATUS_CONFIGURED = "configured"
 STATUS_NOT_RUNNING = "not_running"
+STATUS_MISSING_DEPENDENCY = "missing_dependency"
+STATUS_UNSUPPORTED_PYTHON = "unsupported_python"
 STATUS_MISSING_FILES = "missing_files"
 STATUS_INVALID_CONFIGURATION = "invalid_configuration"
 STATUS_SCAFFOLD = "scaffold"
@@ -60,6 +65,24 @@ _AUDIOCRAFT_T5_FILES: tuple[str, ...] = (
     "model.safetensors",
     "spiece.model",
 )
+
+#: Kokoro's packages (``requirements-kokoro.txt``); each entry lists alternatives.
+#: ``en_core_web_sm`` is here because misaki would otherwise download it mid-job.
+_KOKORO_MODULES: tuple[tuple[str, ...], ...] = (
+    ("kokoro",),
+    ("misaki",),
+    ("spacy",),
+    ("en_core_web_sm",),
+    ("espeakng_loader",),
+    ("pyopenjtalk",),
+    ("fugashi",),
+    ("unidic_lite", "unidic"),
+    ("jaconv",),
+    ("mojimoji",),
+)
+_KOKORO_REQUIREMENTS = "requirements-kokoro.txt"
+#: kokoro 0.9.4 and misaki 0.9.4 are published for Python 3.10 to 3.12 only.
+_KOKORO_MAX_PYTHON = (3, 12)
 
 #: ``GET /models`` waits at most this long for a local engine to answer.
 _ENGINE_PROBE_TIMEOUT_SECONDS = 0.5
@@ -135,9 +158,67 @@ def evaluate_manifest_availability(
     """
 
     readiness = evaluate_manifest_readiness(manifest, repo_root=repo_root)
+    setup = missing_runtime_setup(manifest.runtime)
+    # On an unsupported Python the files cannot help, so that is the reason to show.
+    if setup and (readiness.is_ready or setup.status == STATUS_UNSUPPORTED_PYTHON):
+        return setup
     if manifest.runtime != "voicevox_http" or readiness.status != STATUS_CONFIGURED:
         return readiness
     return _probe_voicevox(getattr(manifest, "remote_ref", None))
+
+
+def missing_runtime_setup(runtime: str) -> ModelReadiness | None:
+    """What this Python lacks to run ``runtime``, or ``None`` when nothing is missing.
+
+    Kept apart from the file checks so a model folder can still be placed before
+    the optional packages are installed.
+    """
+
+    if runtime != "kokoro":
+        return None
+    if sys.version_info[:2] > _KOKORO_MAX_PYTHON:
+        return ModelReadiness(
+            STATUS_UNSUPPORTED_PYTHON,
+            "Kokoro runs on Python 3.10 to 3.12, but the Studio is using Python "
+            f"{sys.version_info[0]}.{sys.version_info[1]}. Set the Studio up again with "
+            "Python 3.12, or use VOICEVOX.",
+        )
+    importlib.invalidate_caches()  # packages may have been installed since the start
+    missing = [
+        " or ".join(names)
+        for names in _KOKORO_MODULES
+        if not any(_module_installed(name) for name in names)
+    ]
+    if not missing:
+        return None
+    return ModelReadiness(
+        STATUS_MISSING_DEPENDENCY,
+        f"Kokoro needs extra packages: {', '.join(missing)}. Run "
+        f"`{runtime_setup_command(runtime)}`, then restart the Studio.",
+        tuple(f"python:{name}" for name in missing),
+    )
+
+
+def runtime_setup_command(runtime: str) -> str | None:
+    """The command that installs what :func:`missing_runtime_setup` reports."""
+
+    if runtime != "kokoro":
+        return None
+    # The venv is not activated in the user's terminal, so name its Python in full.
+    python = sys.executable
+    requirements = str(_REPO_ROOT / _KOKORO_REQUIREMENTS)
+    if " " in requirements:
+        requirements = f'"{requirements}"'
+    if " " in python:
+        # PowerShell, the default Windows terminal, only runs a quoted path after "&".
+        python = f'& "{python}"' if os.name == "nt" else f'"{python}"'
+    return f"{python} -m pip install -r {requirements}"
+
+
+def _module_installed(name: str) -> bool:
+    if name in sys.modules:
+        return True
+    return importlib.util.find_spec(name) is not None
 
 
 def _probe_voicevox(remote_ref: str | None) -> ModelReadiness:
@@ -226,7 +307,7 @@ def evaluate_readiness(
     if runtime == "llama_cpp":
         return llama_cpp_model_readiness(model_root, params)
     if runtime == "kokoro":
-        return kokoro_model_readiness(model_root)
+        return kokoro_model_readiness(model_root, params)
     return ModelReadiness(STATUS_READY, "Local runtime files are ready.")
 
 
@@ -306,8 +387,10 @@ def llama_cpp_model_readiness(model_root: Path, params: Mapping[str, Any]) -> Mo
     )
 
 
-def kokoro_model_readiness(model_root: Path) -> ModelReadiness:
-    """Check for the Kokoro ``config.json`` and its single ``.pth`` weight file."""
+def kokoro_model_readiness(
+    model_root: Path, params: Mapping[str, Any] | None = None
+) -> ModelReadiness:
+    """Check for ``config.json``, one ``.pth`` weight and the default voice pack."""
 
     missing: list[str] = []
     if not (model_root / "config.json").is_file():
@@ -315,6 +398,11 @@ def kokoro_model_readiness(model_root: Path) -> ModelReadiness:
     weights = [path for path in model_root.glob("*.pth") if path.is_file()]
     if not weights:
         missing.append("*.pth")
+    voice = (params or {}).get("voice")
+    if isinstance(voice, str) and voice and not any(
+        (model_root / folder / f"{voice}.pt").is_file() for folder in ("voices", ".")
+    ):
+        missing.append(f"voices/{voice}.pt")
     if missing:
         return ModelReadiness(
             STATUS_MISSING_FILES,
@@ -723,7 +811,9 @@ def _missing_tokenizer_assets(
 __all__ = [
     "LOCAL_INSTALL_RUNTIMES",
     "STATUS_INVALID_CONFIGURATION",
+    "STATUS_MISSING_DEPENDENCY",
     "STATUS_MISSING_FILES",
+    "STATUS_UNSUPPORTED_PYTHON",
     "STATUS_NOT_RUNNING",
     "STATUS_READY",
     "STATUS_SCAFFOLD",
@@ -735,6 +825,8 @@ __all__ = [
     "evaluate_manifest_payload",
     "evaluate_manifest_readiness",
     "evaluate_readiness",
+    "missing_runtime_setup",
+    "runtime_setup_command",
     "kokoro_model_readiness",
     "llama_cpp_model_file",
     "llama_cpp_model_readiness",

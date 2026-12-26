@@ -61,6 +61,7 @@ export type ModelSummary = {
   is_available: boolean;
   is_default: boolean;
   runtime_status?: string;
+  setup_command?: string | null;
   availability_message?: string;
   install_path?: string | null;
   supports_local_install?: boolean;
@@ -255,6 +256,9 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     meshShape: "auto",
     meshDetail: "medium",
     soundEffect: "coin",
+    audioTask: "",
+    voice: "",
+    speechSpeed: 1,
   },
   audio: {
     mediaType: "audio",
@@ -288,6 +292,9 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     meshShape: "auto",
     meshDetail: "medium",
     soundEffect: "coin",
+    audioTask: "",
+    voice: "",
+    speechSpeed: 1,
   },
   video: {
     mediaType: "video",
@@ -321,6 +328,9 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     meshShape: "auto",
     meshDetail: "medium",
     soundEffect: "coin",
+    audioTask: "",
+    voice: "",
+    speechSpeed: 1,
   },
   "3d": {
     mediaType: "3d",
@@ -354,6 +364,9 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     meshShape: "auto",
     meshDetail: "medium",
     soundEffect: "coin",
+    audioTask: "",
+    voice: "",
+    speechSpeed: 1,
   },
 };
 
@@ -377,6 +390,7 @@ export function normalizeModelOption(item: ModelSummary): ModelOption {
     availabilityMessage: item.availability_message ?? "",
     installPath: item.install_path ?? "",
     supportsLocalInstall: item.supports_local_install ?? false,
+    setupCommand: item.setup_command ?? null,
     supportsNegativePrompt: item.supports_negative_prompt ?? true,
     download: normalizeDownloadOffer(item.download),
   };
@@ -539,6 +553,15 @@ export function createDraftFromRequestSnapshot(
       topK: asNumber(params.top_k) ?? defaultSubmitValues.audio.topK,
       topP: asNumber(params.top_p) ?? defaultSubmitValues.audio.topP,
       soundEffect: asString(params.effect) ?? defaultSubmitValues.audio.soundEffect,
+      // Keeps the right form open when the model that made it is gone.
+      audioTask:
+        typeof params.effect === "string"
+          ? "text-to-sound-effect"
+          : typeof params.speed === "number"
+            ? "text-to-speech"
+            : defaultSubmitValues.audio.audioTask,
+      voice: asString(params.voice) ?? defaultSubmitValues.audio.voice,
+      speechSpeed: asNumber(params.speed) ?? defaultSubmitValues.audio.speechSpeed,
       seed: request.seed,
     };
   }

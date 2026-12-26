@@ -1,7 +1,7 @@
 {
   "id": "kokoro-tts-local",
   "public_id": "kokoro-tts",
-  "display_name": "Kokoro TTS Local (JA/EN)",
+  "display_name": "Kokoro (JA/EN)",
   "media_type": "audio",
   "task_type": "text-to-speech",
   "provider": "local",
@@ -15,17 +15,66 @@
     "voices": [
       "jf_alpha",
       "jf_gongitsune",
+      "jf_nezumi",
+      "jf_tebukuro",
       "jm_kumo",
       "af_heart",
+      "af_bella",
       "am_michael",
-      "bf_emma"
+      "bf_emma",
+      "bm_george"
     ],
     "speed": 1.0,
     "max_chunk_characters": 240,
     "chunk_gap_seconds": 0.25
   },
-  "aliases": ["kokoro-tts-local", "kokoro"],
-  "tags": ["audio", "speech", "tts", "local"],
+  "aliases": [
+    "kokoro-tts-local",
+    "kokoro"
+  ],
+  "tags": [
+    "audio",
+    "speech",
+    "tts",
+    "local"
+  ],
   "is_default": false,
-  "enabled": false
+  "enabled": true,
+  "download": {
+    "source": "huggingface",
+    "repo_id": "hexgrad/Kokoro-82M",
+    "revision": "f3ff3571791e39611d31c381e3a41a3af07b4987",
+    "allow_patterns": [
+      "config.json",
+      "kokoro-v1_0.pth",
+      "voices/jf_alpha.pt",
+      "voices/jf_gongitsune.pt",
+      "voices/jf_nezumi.pt",
+      "voices/jf_tebukuro.pt",
+      "voices/jm_kumo.pt",
+      "voices/af_heart.pt",
+      "voices/af_bella.pt",
+      "voices/am_michael.pt",
+      "voices/bf_emma.pt",
+      "voices/bm_george.pt"
+    ],
+    "pickle_sha256": {
+      "kokoro-v1_0.pth": "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4",
+      "voices/jf_alpha.pt": "1bf4c9dc69e45ee46183b071f4db766349aac5592acbcfeaf051018048a5d787",
+      "voices/jf_gongitsune.pt": "1b171917f18f351e65f2bf9657700cd6bfec4e65589c297525b9cf3c20105770",
+      "voices/jf_nezumi.pt": "d83f007a7f01783b77014561a7d493d327a0210e143440e91c9b697590d27661",
+      "voices/jf_tebukuro.pt": "0d6917904438aec85f73a6fa1f7ac2be6481aae47c697834936930a91796c576",
+      "voices/jm_kumo.pt": "98340afd68b1cee84fe0cd95528cfa6d4b39e416aa75a9df64049d52c8b55896",
+      "voices/af_heart.pt": "0ab5709b8ffab19bfd849cd11d98f75b60af7733253ad0d67b12382a102cb4ff",
+      "voices/af_bella.pt": "8cb64e02fcc8de0327a8e13817e49c76c945ecf0052ceac97d3081480e8e48d6",
+      "voices/am_michael.pt": "9a443b79a4b22489a5b0ab7c651a0bcd1a30bef675c28333f06971abbd47bd37",
+      "voices/bf_emma.pt": "d0a423deabf4a52b4f49318c51742c54e21bb89bbbe9a12141e7758ddb5da701",
+      "voices/bm_george.pt": "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b"
+    },
+    "approx_size_bytes": 332448768,
+    "license_name": "Apache 2.0",
+    "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "commercial_use": true,
+    "requires_login": false
+  }
 }

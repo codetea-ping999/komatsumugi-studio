@@ -14,6 +14,7 @@ download folder, which also counts Hugging Face's partial ``.incomplete`` files.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -38,8 +39,8 @@ from core.model_install import (
     install_from_local_folder,
     occupied_entries,
 )
-from core.model_readiness import supports_local_install
-from core.models.manifest import DOWNLOAD_BLOCKED_PATTERNS, ModelDownloadSpec, ModelManifest
+from core.model_readiness import missing_runtime_setup, supports_local_install
+from core.models.manifest import ModelDownloadSpec, ModelManifest
 
 #: Hidden folder next to the model directory: ``models/image/.ssd-1b.download-ab12cd34``.
 DOWNLOAD_MARKER = ".download-"
@@ -165,7 +166,7 @@ def plan_download(spec: ModelDownloadSpec) -> int:
         filter_repo_objects(
             info.siblings or [],
             allow_patterns=spec.allow_patterns,
-            ignore_patterns=list(DOWNLOAD_BLOCKED_PATTERNS),
+            ignore_patterns=spec.ignore_patterns,
             key=lambda sibling: sibling.rfilename,
         )
     )
@@ -211,6 +212,7 @@ def spawn_download(spec: ModelDownloadSpec, target: Path) -> DownloadProcess:
             "repo_id": spec.repo_id,
             "revision": spec.revision,
             "allow_patterns": spec.allow_patterns,
+            "ignore_patterns": spec.ignore_patterns,
             "local_dir": str(target),
         }
     )
@@ -280,6 +282,23 @@ def _failure_from_output(spec: ModelDownloadSpec, output: str) -> ModelDownloadE
     lines = [line for line in output.strip().splitlines() if line.strip()]
     tail = lines[-1] if lines else "the download process stopped"
     return ModelDownloadError(f"Downloading {spec.repo_id} failed ({tail}).")
+
+
+def verify_pickle_files(spec: ModelDownloadSpec, folder: Path) -> None:
+    """Refuse files that could run code unless they are exactly the pinned ones."""
+
+    for name, expected in spec.pickle_sha256.items():
+        try:
+            with (folder / name).open("rb") as handle:
+                actual = hashlib.sha256()
+                while block := handle.read(1024 * 1024):
+                    actual.update(block)
+        except OSError as exc:
+            raise ModelDownloadError(f"{name} was not downloaded from {spec.repo_id}.") from exc
+        if actual.hexdigest() != expected:
+            raise ModelDownloadError(
+                f"{name} from {spec.repo_id} is not the expected file, so nothing was placed."
+            )
 
 
 def remove_stale_downloads(destinations: Iterable[Path]) -> None:
@@ -483,6 +502,7 @@ class ModelDownloadManager:
                 downloaded_bytes=total,
                 message="Checking and placing the files.",
             )
+            verify_pickle_files(spec, target)
             result = self._installer(
                 source_path=str(target),
                 runtime=manifest.runtime,
@@ -494,12 +514,13 @@ class ModelDownloadManager:
                 before_swap=before_swap,
             )
             restart_required = bool(after_install()) if after_install is not None else False
+            readiness = missing_runtime_setup(manifest.runtime) or result.readiness
             self._finish(
                 job_id,
                 STATUS_DONE,
-                result.readiness.message,
+                readiness.message,
                 destination=str(result.destination),
-                is_available=result.readiness.is_ready,
+                is_available=readiness.is_ready,
                 restart_required=restart_required,
             )
         except ModelInstallError as exc:
@@ -538,7 +559,7 @@ def _worker(argv: Sequence[str]) -> int:
         repo_id=payload["repo_id"],
         revision=payload["revision"],
         allow_patterns=payload["allow_patterns"],
-        ignore_patterns=list(DOWNLOAD_BLOCKED_PATTERNS),
+        ignore_patterns=payload["ignore_patterns"],
         local_dir=payload["local_dir"],
     )
     return 0

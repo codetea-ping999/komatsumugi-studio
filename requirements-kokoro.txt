@@ -1,0 +1,15 @@
+# Optional: local narration with Kokoro (Japanese and English).
+# Needs Python 3.10-3.12: kokoro and misaki are not published for 3.13+.
+# Everything here ships its dictionaries, so narration works offline once installed.
+-r requirements.txt
+kokoro==0.9.4
+misaki[en]==0.9.4
+# The parts of misaki[ja] Kokoro uses. The extra itself pulls pyopenjtalk (built from source)
+# and unidic (a separate dictionary download); these two replace them with ready packages.
+pyopenjtalk-plus==0.4.1.post11
+unidic-lite==1.0.8
+fugashi>=1.5.2
+jaconv>=0.5.0
+mojimoji>=0.0.13
+# Without it misaki would download this English tagger during the first job.
+en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

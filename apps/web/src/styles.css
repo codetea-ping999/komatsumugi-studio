@@ -1818,6 +1818,21 @@ pre,
   overflow-wrap: anywhere;
 }
 
+.setup-install__software code {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.voice-settings .field-group {
+  align-content: start;
+}
+
+.audio-task-switch {
+  margin-bottom: 14px;
+}
+
 .setup-install__facts {
   display: flex;
   flex-wrap: wrap;

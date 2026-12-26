@@ -924,7 +924,7 @@ describe("Composer across a reload", () => {
           seed: null,
           project_id: null,
           output_format: "wav",
-          params: {},
+          params: { speed: 1 },
         },
       });
     });

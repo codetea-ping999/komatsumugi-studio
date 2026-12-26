@@ -55,6 +55,13 @@ export function getInstallGuide(
         note: "文章の読み上げに使う別のアプリです。インストールして起動してから「再確認」を押すと使えます。",
       };
     }
+    if (normalizedId.includes("kokoro")) {
+      return {
+        label: "Kokoro",
+        url: "https://huggingface.co/hexgrad/Kokoro-82M",
+        note: "配布元から config.json、kokoro-v1_0.pth、voices フォルダを取得して `models/audio/kokoro-tts` に配置します。",
+      };
+    }
     if (normalizedId.includes("musicgen-long-form")) {
       return {
         label: "MusicGen Long-form (AudioCraft)",

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ModelDownloadOffer } from "../lib/modelDownloads";
 
 export type MediaType = "image" | "audio" | "video" | "3d";
@@ -12,6 +13,8 @@ export type ModelOption = {
   isAvailable: boolean;
   isDefault: boolean;
   runtimeStatus: string;
+  /** Installs the optional Python packages this model still needs. */
+  setupCommand?: string | null;
   availabilityMessage: string;
   installPath: string;
   supportsLocalInstall: boolean;
@@ -59,6 +62,9 @@ export type PromptFormState = {
   meshShape: string;
   meshDetail: string;
   soundEffect: string;
+  audioTask: string;
+  voice: string;
+  speechSpeed: string;
 };
 
 export type PromptFormSubmitValues = {
@@ -93,6 +99,10 @@ export type PromptFormSubmitValues = {
   meshShape: string;
   meshDetail: string;
   soundEffect: string;
+  /** What the audio form makes; empty until the user chooses, see lib/audioTasks. */
+  audioTask: string;
+  voice: string;
+  speechSpeed: number;
 };
 
 export type LocalModelInstallOptions = {
@@ -123,6 +133,8 @@ export type PromptFormProps = {
   onDraftChange?: (values: Partial<PromptFormSubmitValues>) => void;
   /** Jump from the action bar to the running or finished job. */
   resultLink?: { label: string; onClick: () => void };
+  /** What to show on the audio form when the chosen task has no usable model. */
+  renderMissingModels?: (models: ModelOption[]) => ReactNode;
 };
 
 export type ImagePreset = {

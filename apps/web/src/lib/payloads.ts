@@ -39,7 +39,11 @@ function buildGenerationPayload(
 
   if (values.mediaType === "audio" && speech) {
     // Narration takes the text as is; the music controls mean nothing to it.
-    return { ...common, output_format: "wav", params: {} };
+    return {
+      ...common,
+      output_format: "wav",
+      params: { ...(values.voice ? { voice: values.voice } : {}), speed: values.speechSpeed },
+    };
   }
 
   if (values.mediaType === "audio") {

@@ -36,6 +36,9 @@ const baseValues: PromptFormSubmitValues = {
   meshShape: "auto",
   meshDetail: "medium",
   soundEffect: "coin",
+  audioTask: "",
+  voice: "",
+  speechSpeed: 1,
 };
 
 describe("generation payloads", () => {
@@ -229,6 +232,18 @@ describe("generation payloads", () => {
       model_id: "learned-video",
       output_format: "mp4",
       params: { width: 720, height: 480, num_frames: 49, fps: 8 },
+    });
+  });
+
+  it("sends the voice and speed, and no music settings, for narration", () => {
+    const speech = { ...baseValues, mediaType: "audio" as const, voice: "jm_kumo", speechSpeed: 1.2 };
+    expect(buildGeneratePayload(speech, null, { speech: true }).params).toEqual({
+      voice: "jm_kumo",
+      speed: 1.2,
+    });
+    // An engine that picks its own voice gets no voice at all.
+    expect(buildGeneratePayload({ ...speech, voice: "" }, null, { speech: true }).params).toEqual({
+      speed: 1.2,
     });
   });
 });

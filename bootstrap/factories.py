@@ -11,6 +11,7 @@ from core.batches import BatchRepository, BatchService
 from core.bible import BibleRepository
 from core.jobs import CancellationRegistry, EventBus, JobQueue, JobRunner, JobService
 from core.jobs.completion import CompletionConverger
+from core.model_readiness import evaluate_manifest_availability
 from core.models import (
     ModelRuntimeCache,
     ModelRegistry,
@@ -19,7 +20,6 @@ from core.models import (
     create_default_loader_registry,
     release_runtime,
     resolve_media_cache_limits,
-    evaluate_manifest_readiness,
 )
 from core.feedback import FeedbackRepository
 from core.projects import ProjectRepository
@@ -142,7 +142,7 @@ def create_default_model_service(
     registry = ModelRegistry(manifest_root=resolved_manifest_root)
     resolver = ModelResolver(
         registry,
-        is_ready=lambda manifest: evaluate_manifest_readiness(manifest).is_ready,
+        is_ready=lambda manifest: evaluate_manifest_availability(manifest).is_ready,
     )
     loader_registry = create_default_loader_registry()
     runtime_cache = ModelRuntimeCache(

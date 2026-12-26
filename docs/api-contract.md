@@ -381,9 +381,14 @@ Behavior:
 - diffusers runtime は `model_index.json` に記載された component ごとに設定ファイル、tokenizer語彙、完全な weight set (`*.safetensors` / `*.bin`) が必要です。shardはindexの参照先または連番がすべて揃うまでreadyになりません
 - transformers runtime は `config.json`、完全なweight set、processor設定、tokenizer設定と語彙が必要です
 - learned runtime はadapter entrypoint、`pipeline_path` の component設定、weight一式が揃った場合だけ`is_available=true`です
-- `runtime_status` は主に `ready | missing_files | not_running | scaffold` です。`not_running` は
+- `runtime_status` は主に `ready | missing_files | missing_dependency | unsupported_python | not_running | scaffold` です。`not_running` は
   VOICEVOX だけが返し、設定した loopback の engine が `GET /version` に 0.5 秒以内に応答しなかった
   ことを表します（`is_available=false`）
+- `missing_dependency` と `unsupported_python` は今のところ Kokoro だけが返します。前者は追加の Python
+  パッケージが、後者は対応する Python（3.10〜3.12）が足りません。どちらもモデルのファイルの有無より先に
+  判定し、`is_available=false` です
+- `setup_command` は `missing_dependency` のときに利用者が端末で実行するコマンドで、それ以外は `null` です。
+  API がこのコマンドを実行することはありません
 - `availability_message` はUIへ表示可能なローカルfile readiness理由で、不足時は不足ファイルを列挙します
 - `supports_negative_prompt` は negative prompt が生成に使われるかどうかです。image で `pipeline_class` が
   `FluxPipeline` のモデルは `false`、それ以外は `true` です
@@ -481,7 +486,7 @@ Behavior:
   - `llama_cpp`: フォルダ直下に `*.gguf` に一致するものがちょうど 1 つで、それがファイル
     （loader と同じく、`x.gguf` という名前のフォルダも数えます）。`default_params.model_file` が
     あればそのファイルで、絶対パスや `..` を含む指定は受け付けません。コピーするのはその `.gguf` だけです
-  - `kokoro`: `config.json` と `.pth` が 1 つ。コピーするのはこの 2 つと `voices/`、`*.pt`
+  - `kokoro`: `config.json`、`.pth` が 1 つ、既定の声の `voices/<voice>.pt`。コピーするのは `config.json`、`.pth` と `voices/`、`*.pt`
     ファイルだけです
 - 隠しファイル・フォルダ（`.git`、`.cache` など）と `*.py` はコピーしません。どの runtime も
   weight のフォルダからコードを読み込まないためで、開発サーバーの `--reload` がコピー中に
@@ -843,6 +848,8 @@ output も削除し、部分成功の asset は作成しません。
   }
 }
 ```
+
+Web UI は `voice`（モデルの `default_params.voices` にあるとき）と `speed`（0.5〜2）だけを送ります。
 
 ### POST /generate/video
 
