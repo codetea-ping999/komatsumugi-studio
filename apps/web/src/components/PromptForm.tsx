@@ -466,6 +466,11 @@ export function PromptForm({
       ? buildSimpleImagePrompt(formValues)
       : "";
   const effectivePrompt = formValues.prompt.trim() || simpleImagePrompt;
+  const hasBriefPromptWarning =
+    usesSimpleBrief &&
+    Boolean(formValues.prompt.trim()) &&
+    simpleImagePrompt !== effectivePrompt;
+  const briefPromptWarningId = `${formId ?? "prompt-form"}-brief-prompt-warning`;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -667,7 +672,9 @@ export function PromptForm({
               type="text"
               name="imageBriefSubject"
               aria-invalid={showPromptError || undefined}
-              aria-describedby={showPromptError ? promptErrorId : undefined}
+              aria-describedby={
+                showPromptError ? promptErrorId : hasBriefPromptWarning ? briefPromptWarningId : undefined
+              }
               value={formValues.imageBriefSubject}
               onChange={(event) => setFieldValue("imageBriefSubject", event.target.value)}
               placeholder={t("例：夕暮れのカフェで本を読む人物")}
@@ -719,9 +726,11 @@ export function PromptForm({
           <div>
             <span>{t("送信するプロンプト")}</span>
             <strong>{effectivePrompt || t("主役を入力")}</strong>
-            {formValues.prompt.trim() && simpleImagePrompt !== effectivePrompt ? (
-              <p className="field-help">
-                {t("入力済みのプロンプトを送信します。上の下書きで置き換えるには「プロンプトに反映」を押してください。")}
+            {hasBriefPromptWarning ? (
+              <p id={briefPromptWarningId} className="field-help">
+                {formValues.imageBriefSubject.trim()
+                  ? t("入力済みのプロンプトを送信します。上の下書きで置き換えるには「プロンプトに反映」を押してください。")
+                  : t("入力済みのプロンプトを送信します。上の主役・内容を入力すると、下書きをプロンプトに反映できます。")}
               </p>
             ) : null}
           </div>

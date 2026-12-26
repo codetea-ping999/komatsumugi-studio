@@ -265,6 +265,7 @@ export const en: Record<string, string> = {
   "作った別案": "Variations made",
   "送信するプロンプト": "Prompt to send",
   "入力済みのプロンプトを送信します。上の下書きで置き換えるには「プロンプトに反映」を押してください。": "Your existing prompt will be sent. To replace it with the brief above, choose Use as prompt.",
+  "入力済みのプロンプトを送信します。上の主役・内容を入力すると、下書きをプロンプトに反映できます。": "Your existing prompt will be sent. Enter a subject above to enable Use as prompt.",
   "主役と雰囲気を決め、用途を選ぶとプロンプトの下書きになります。": "Choose the subject, mood and intended use to draft a prompt.",
   "作られる内容の要約": "Summary",
   "作りたい動画（絵コンテ）の場面を書いてください": "Describe the scene for the video (storyboard)",

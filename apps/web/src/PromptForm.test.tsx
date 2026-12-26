@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PromptForm, type ModelOption } from "./components/PromptForm";
+import { LocaleProvider } from "./i18n/LocaleProvider";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import { createDraftFromRequestSnapshot, isVideoAsset } from "./studio";
 import { createOutputUrl, formatApiErrorDetail } from "./studioClient";
@@ -394,6 +395,42 @@ describe("PromptForm", () => {
     expect(screen.queryByText(warning)).toBeNull();
     await user.click(screen.getByRole("button", { name: "生成する" }));
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: applied }));
+  });
+
+  it.each([
+    { locale: "ja" as const, subjectLabel: "1. 主役・内容", applyLabel: "プロンプトに反映", submitLabel: "生成する", summaryLabel: "送信するプロンプト", emptyCopy: /主役・内容を入力すると/, filledCopy: /「プロンプトに反映」を押してください/ },
+    { locale: "en" as const, subjectLabel: "1. Subject", applyLabel: "Use as prompt", submitLabel: "Generate", summaryLabel: "Prompt to send", emptyCopy: /Enter a subject above to enable/, filledCopy: /choose Use as prompt/ },
+  ])("shows actionable non-live guidance and preserves prompt whitespace ($locale)", async ({
+    locale, subjectLabel, applyLabel, submitLabel, summaryLabel, emptyCopy, filledCopy,
+  }) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const multiline = "Forest cabin\n  mist   and rain\n" + "LongToken".repeat(120);
+    render(
+      <LocaleProvider initialLocale={locale}>
+        <PromptForm mediaType="image" formId="qa-form" modelOptions={[sdxlModel]} initialValues={{ prompt: "  " + multiline + "  " }} onSubmit={onSubmit} />
+      </LocaleProvider>,
+    );
+    const subject = screen.getByLabelText(subjectLabel);
+    const apply = screen.getByRole("button", { name: applyLabel });
+    const warning = screen.getByText(emptyCopy);
+    const preview = screen.getByText(summaryLabel).parentElement?.querySelector("strong");
+    expect(preview?.textContent).toBe(multiline);
+    expect(preview?.closest("[aria-live], [role=status]")).toBeNull();
+    expect(warning.id).toBe("qa-form-brief-prompt-warning");
+    expect(subject.getAttribute("aria-describedby")).toBe(warning.id);
+    expect((apply as HTMLButtonElement).disabled).toBe(true);
+    expect(warning.closest("[aria-live], [role=status]")).toBeNull();
+    await user.click(screen.getByRole("button", { name: submitLabel }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: multiline }));
+
+    await user.type(subject, "Mountain sunrise");
+    expect((apply as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText(filledCopy).id).toBe(warning.id);
+    expect(subject.getAttribute("aria-describedby")).toBe(warning.id);
+    await user.click(apply);
+    expect(subject.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText(filledCopy)).toBeNull();
   });
 
   it("submits structured MusicGen composition and sampling controls", async () => {
