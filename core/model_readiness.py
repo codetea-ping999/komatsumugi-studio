@@ -569,7 +569,9 @@ def acestep_interpreter(project_root: Path) -> tuple[str, list[str]]:
     """Return the interpreter and extra import paths ACE-Step runs with.
 
     ``ACESTEP_PYTHON`` / ``ACESTEP_PYTHONPATH`` win over ``local-runtime.json``,
-    which wins over a ``.venv`` inside the project.
+    which wins over a ``.venv`` inside the project. Relative paths are read from
+    the API's working directory and returned absolute, because the bridge starts
+    somewhere else.
     """
 
     config: dict[str, Any] = {}
@@ -584,15 +586,18 @@ def acestep_interpreter(project_root: Path) -> tuple[str, list[str]]:
     entries = env_path.split(os.pathsep) if env_path else config.get("pythonpath_entries")
     if entries is not None and not isinstance(entries, list):
         raise ValueError("local-runtime.json pythonpath_entries must be a list.")
-    import_paths = [str(entry).strip() for entry in entries or [] if str(entry).strip()]
+    # absolute(), not resolve(): following a venv's python symlink would leave the venv.
+    import_paths = [
+        str(Path(str(entry).strip()).absolute()) for entry in entries or [] if str(entry).strip()
+    ]
 
     configured = os.getenv("ACESTEP_PYTHON", "").strip() or str(
         config.get("python_executable") or ""
     ).strip()
     if configured:
-        return configured, import_paths
+        return str(Path(configured).absolute()), import_paths
     relative = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
-    return str(project_root / ".venv" / relative), import_paths
+    return str((project_root / ".venv" / relative).absolute()), import_paths
 
 
 def acestep_readiness(project_root: Path) -> ModelReadiness:

@@ -204,6 +204,33 @@ def test_environment_variables_override_the_config(project, monkeypatch) -> None
     assert acestep_readiness(project).is_ready
 
 
+@pytest.mark.parametrize("source", ["config", "environment"])
+def test_relative_paths_survive_the_bridge_working_directory(
+    project, tmp_path, monkeypatch, source
+) -> None:
+    # The bridge starts with the checkout as its working directory, so a path that
+    # readiness found from the API's directory must reach it as an absolute one.
+    api_dir = tmp_path / "api"
+    (api_dir / "venv").mkdir(parents=True)
+    (api_dir / "venv" / "python.exe").write_bytes(b"x")
+    (api_dir / "site-packages").mkdir()
+    monkeypatch.chdir(api_dir)
+    if source == "config":
+        _write_config(
+            project,
+            python_executable="venv/python.exe",
+            pythonpath_entries=["site-packages"],
+        )
+    else:
+        monkeypatch.setenv("ACESTEP_PYTHON", "venv/python.exe")
+        monkeypatch.setenv("ACESTEP_PYTHONPATH", "site-packages")
+
+    runtime = AceStepExternalLoader().load(_manifest(project))
+
+    assert Path(runtime["python_executable"]) == api_dir / "venv" / "python.exe"
+    assert [Path(entry) for entry in runtime["pythonpath_entries"]] == [api_dir / "site-packages"]
+
+
 def test_japanese_lyrics_reach_the_bridge(project, tmp_path) -> None:
     manifest = _manifest(project).model_copy(update={"tags": ["song"]})
     seen: dict = {}

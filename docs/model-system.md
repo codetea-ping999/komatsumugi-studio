@@ -541,7 +541,7 @@ text runtime の `api_key_env` 規約（`core/models/text_runtimes.py`）と同�
   終了時に VRAM は解放されますが、毎回モデルを読み込むため短い曲でも時間がかかります
 - `local_path` には `acestep/` と `checkpoints/` を含む ACE-Step の checkout を指定します
 - 使う Python は `ACESTEP_PYTHON` / `ACESTEP_PYTHONPATH`、`local_path` 直下の `local-runtime.json`、
-  `local_path` 直下の `.venv` の順に決まります
+  `local_path` 直下の `.venv` の順に決まります。相対パスは API を起動したフォルダから数えます
 
 ```json
 {
