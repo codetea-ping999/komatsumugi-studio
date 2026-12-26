@@ -14,7 +14,14 @@ from typing import Any
 
 import numpy as np
 
-from .external_process import TIMEOUT_SECONDS, child_environment, log_tail, read_pcm, run_child
+from .external_process import (
+    TIMEOUT_SECONDS,
+    child_environment,
+    concrete_seed,
+    log_tail,
+    read_pcm,
+    run_child,
+)
 
 
 def run_acestep_bridge(
@@ -36,6 +43,7 @@ def run_acestep_bridge(
             json.dumps(
                 {
                     **payload,
+                    "seed": concrete_seed(payload.get("seed")),
                     "project_root": runtime_obj["project_root"],
                     "model_name": runtime_obj["model_name"],
                     "output_path": str(clip_path),

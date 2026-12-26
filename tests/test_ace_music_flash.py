@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import subprocess
+import secrets
 import sys
 import time
 import wave
@@ -18,7 +19,6 @@ from core.models import AceMusicFlashLoader, ModelManifest, create_default_loade
 from core.models.cache import ModelRuntimeCache
 from core.models.service import ModelService
 from core.schemas import GenerationRequest
-from generators.audio import ace_music_flash
 from generators.audio.external_process import read_pcm
 from generators.audio.generator import AudioGenerator
 
@@ -141,9 +141,10 @@ def test_without_lyrics_it_asks_for_an_instrumental(generator, root) -> None:
     assert _last(root)["caption"].endswith("lo-fi piano, instrumental")
 
 
-def test_an_unseeded_song_records_the_seed_it_used(generator, root, monkeypatch) -> None:
-    monkeypatch.setattr(ace_music_flash.secrets, "randbelow", lambda _: 1234)
-    result = generator.run(_request().model_copy(update={"seed": None}))
+@pytest.mark.parametrize("seed", [None, -1])
+def test_an_unseeded_song_records_the_seed_it_used(generator, root, monkeypatch, seed) -> None:
+    monkeypatch.setattr(secrets, "randbelow", lambda _: 1234)
+    result = generator.run(_request().model_copy(update={"seed": seed}))
     assert result.metadata["seed"] == 1234
     assert _last(root)["seed"] == "1234"
 

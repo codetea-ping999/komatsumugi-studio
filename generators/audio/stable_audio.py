@@ -9,13 +9,19 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 import json
 from pathlib import Path
-import secrets
 from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
 
-from .external_process import TIMEOUT_SECONDS, child_environment, log_tail, read_pcm, run_child
+from .external_process import (
+    TIMEOUT_SECONDS,
+    child_environment,
+    concrete_seed,
+    log_tail,
+    read_pcm,
+    run_child,
+)
 
 
 def run_stable_audio_3(
@@ -33,7 +39,6 @@ def run_stable_audio_3(
         request_path = work_dir / "request.json"
         response_path = work_dir / "response.json"
         log_path = work_dir / "bridge.log"
-        seed = payload.get("seed")
         request_path.write_text(
             json.dumps(
                 {
@@ -42,8 +47,7 @@ def run_stable_audio_3(
                     "prompt": payload["prompt"],
                     "duration_seconds": payload["duration_seconds"],
                     "inference_steps": payload["inference_steps"],
-                    # Chosen here so an unseeded clip can still be reproduced.
-                    "seed": secrets.randbelow(2**31) if seed is None else seed,
+                    "seed": concrete_seed(payload.get("seed")),
                 }
             ),
             encoding="utf-8",

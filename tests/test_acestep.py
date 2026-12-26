@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import secrets
 import sys
 import time
 
@@ -229,6 +230,13 @@ def test_relative_paths_survive_the_bridge_working_directory(
 
     assert Path(runtime["python_executable"]) == api_dir / "venv" / "python.exe"
     assert [Path(entry) for entry in runtime["pythonpath_entries"]] == [api_dir / "site-packages"]
+
+
+@pytest.mark.parametrize("seed", [None, -1])
+def test_an_unseeded_song_records_the_seed_it_used(generator, monkeypatch, seed) -> None:
+    monkeypatch.setattr(secrets, "randbelow", lambda _: 1234)
+    result = generator.run(_request().model_copy(update={"seed": seed}))
+    assert result.metadata["seed"] == 1234
 
 
 def test_japanese_lyrics_reach_the_bridge(project, tmp_path) -> None:

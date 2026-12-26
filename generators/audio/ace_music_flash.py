@@ -4,13 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-import secrets
 from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
 
-from .external_process import TIMEOUT_SECONDS, child_environment, log_tail, read_pcm, run_child
+from .external_process import (
+    TIMEOUT_SECONDS,
+    child_environment,
+    concrete_seed,
+    log_tail,
+    read_pcm,
+    run_child,
+)
 
 #: Flash rejects a description and lyrics that are longer than this together.
 MAX_TEXT_CHARACTERS = 4_096
@@ -25,10 +31,7 @@ def run_ace_music_flash(
 ) -> tuple[np.ndarray, int, dict[str, Any]] | None:
     """Generate one song; return (channels x samples, rate, info), or ``None`` if stopped."""
 
-    seed = payload.get("seed")
-    if seed is None:
-        # Chosen here so an unseeded song can still be reproduced.
-        seed = secrets.randbelow(2**31)
+    seed = concrete_seed(payload.get("seed"))
     with TemporaryDirectory(prefix="ace_music_flash_", ignore_cleanup_errors=True) as tmp_dir:
         work_dir = Path(tmp_dir)
         log_path = work_dir / "generate.log"

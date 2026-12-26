@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 import os
 from pathlib import Path
+import secrets
 import subprocess
 import time
 import wave
@@ -66,6 +67,15 @@ def run_child(
             f"{label} failed (exit code {process.returncode}): {log_tail(log_path)}"
         )
     return True
+
+
+def concrete_seed(seed: int | None) -> int:
+    """Return the seed to run with, so the clip can be reproduced from its record.
+
+    ACE-Step and Stable Audio read a negative seed as "draw a new one".
+    """
+
+    return secrets.randbelow(2**31) if seed is None or seed < 0 else seed
 
 
 def child_environment(import_paths: Sequence[str] = ()) -> dict[str, str]:

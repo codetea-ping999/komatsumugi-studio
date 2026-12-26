@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import secrets
 import sys
 
 import pytest
@@ -13,7 +14,6 @@ from core.models import ModelManifest, StableAudio3Loader, create_default_loader
 from core.models.cache import ModelRuntimeCache
 from core.models.service import ModelService
 from core.schemas import GenerationRequest
-from generators.audio import stable_audio
 from generators.audio.generator import AudioGenerator
 
 _FILES = (
@@ -137,9 +137,11 @@ def test_sound_effects_need_a_model_that_can_make_them(generator) -> None:
         generator.validate_request(_request(sound_effect=True))
 
 
-def test_an_unseeded_clip_records_the_seed_it_used(generator, monkeypatch) -> None:
-    monkeypatch.setattr(stable_audio.secrets, "randbelow", lambda _: 1234)
-    assert generator.run(_request(seed=None)).metadata["seed"] == 1234
+@pytest.mark.parametrize("seed", [None, -1])
+def test_an_unseeded_clip_records_the_seed_it_used(generator, monkeypatch, seed) -> None:
+    # -1 means "draw one" to Stable Audio, so recording it would not reproduce the clip.
+    monkeypatch.setattr(secrets, "randbelow", lambda _: 1234)
+    assert generator.run(_request(seed=seed)).metadata["seed"] == 1234
 
 
 def test_failure_reports_the_child_output(generator) -> None:
