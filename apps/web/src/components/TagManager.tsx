@@ -3,6 +3,7 @@ import { useT } from "../i18n";
 import {
   deleteGalleryTags, mergeGalleryTags, renameGalleryTag, type TagOperationResponse,
 } from "../lib/galleryApi";
+import type { TagFilterChange } from "../lib/galleryViews";
 import "./GalleryBrowser.css";
 
 type Operation = "rename" | "merge" | "delete";
@@ -15,7 +16,7 @@ const prefixes = [
 
 export function TagManager({ counts, done }: {
   counts: Record<string, number>;
-  done: (result: TagOperationResponse) => void;
+  done: (result: TagOperationResponse, change: TagFilterChange) => void;
 }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -52,10 +53,14 @@ export function TagManager({ counts, done }: {
   }
 
   async function run(dryRun: boolean) {
-    if (busy || invalid()) return;
+    if (busy || invalid() || (!dryRun && (!preview?.dry_run || preview.operation !== operation))) return;
+    if (dryRun) setPreview(null);
     setBusy(true);
     setError("");
     try {
+      const change: TagFilterChange = operation === "delete"
+        ? { operation, sourceTags: [...selected] }
+        : { operation, sourceTags: [...selected], targetTag: (operation === "rename" ? renameTo : mergeTo).trim() };
       let result: TagOperationResponse;
       if (operation === "rename") {
         result = await renameGalleryTag(selected[0], renameTo.trim(), dryRun);
@@ -64,9 +69,12 @@ export function TagManager({ counts, done }: {
       } else {
         result = await deleteGalleryTags(selected, dryRun);
       }
+      if (result.operation !== operation || result.dry_run !== dryRun) {
+        throw new Error("Unexpected tag operation response");
+      }
       setPreview(result);
       if (!dryRun) {
-        done(result);
+        done(result, change);
         setSelected([]);
         setRenameTo("");
         setMergeTo("");
@@ -118,11 +126,17 @@ export function TagManager({ counts, done }: {
         </div>
         {operation === "rename" && <label className="field-group">
           <span>{t("変更後のタグ")}</span>
-          <input autoComplete="off" value={renameTo} disabled={busy} onChange={event => setRenameTo(event.target.value)} />
+          <input autoComplete="off" value={renameTo} disabled={busy} onChange={event => {
+            setRenameTo(event.target.value);
+            setPreview(null);
+          }} />
         </label>}
         {operation === "merge" && <label className="field-group">
           <span>{t("統合先のタグ")}</span>
-          <input autoComplete="off" value={mergeTo} disabled={busy} onChange={event => setMergeTo(event.target.value)} />
+          <input autoComplete="off" value={mergeTo} disabled={busy} onChange={event => {
+            setMergeTo(event.target.value);
+            setPreview(null);
+          }} />
         </label>}
         <p className="gallery-confirm">
           {t("選択: {tags}", { tags: selected.join(", ") || t("なし") })}
@@ -139,7 +153,7 @@ export function TagManager({ counts, done }: {
         <div className="gallery-actions">
           <button type="button" className="secondary-button" disabled={busy || invalid()}
             onClick={() => void run(true)}>{t("影響を確認")}</button>
-          <button type="button" className="primary-button danger" disabled={busy || invalid() || !preview}
+          <button type="button" className="primary-button danger" disabled={busy || invalid() || !preview?.dry_run || preview.operation !== operation}
             onClick={() => void run(false)}>
             {busy ? t("処理中…") : t("{count}件を実行", { count: preview?.affected_count ?? 0 })}
           </button>

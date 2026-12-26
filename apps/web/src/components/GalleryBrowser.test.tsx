@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 import { requestJson } from "../studioClient";
 import { GalleryBrowser } from "./GalleryBrowser";
+import { TagManager } from "./TagManager";
+import { defaultViewState, GALLERY_VIEWS_STORAGE_KEY, loadSavedViews } from "../lib/galleryViews";
 
 vi.mock("../studioClient", () => ({ requestJson: vi.fn(), createOutputUrl: () => null }));
 const request = vi.mocked(requestJson);
@@ -140,4 +142,192 @@ it("applies the search dialog only on submit", async () => {
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   const params = new URL(request.mock.lastCall![0], "http://test").searchParams;
   expect(Object.fromEntries(params)).toMatchObject({ q: "アオ", target: "exact", days: "7", order: "oldest" });
+});
+
+it.each(["rename", "merge"] as const)("requires a fresh %s preview after changing the target", async operation => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const done = vi.fn();
+  const response = { operation, dry_run: true, affected_count: 1, updated_count: 0, affected_asset_ids: ["fixture-1"] };
+  request.mockResolvedValueOnce(response).mockResolvedValueOnce({ ...response, affected_count: 2 })
+    .mockResolvedValueOnce({ ...response, dry_run: false, affected_count: 2, updated_count: 2 });
+  render(<TagManager counts={{ A: 1, D: 1 }} done={done} />);
+  fireEvent.click(screen.getByRole("button", { name: "タグを管理" }));
+  const modal = within(screen.getByRole("dialog"));
+  fireEvent.change(modal.getByLabelText("操作"), { target: { value: operation } });
+  fireEvent.click(modal.getByRole("checkbox", { name: /^A/ }));
+  if (operation === "merge") fireEvent.click(modal.getByRole("checkbox", { name: /^D/ }));
+  const target = modal.getByLabelText(operation === "rename" ? "変更後のタグ" : "統合先のタグ");
+  const previewButton = modal.getByRole("button", { name: "影響を確認" });
+  fireEvent.change(target, { target: { value: "B" } });
+  fireEvent.click(previewButton);
+  expect(target.hasAttribute("disabled")).toBe(true);
+  expect(modal.getByRole("checkbox", { name: /^A/ }).hasAttribute("disabled")).toBe(true);
+  await modal.findByRole("status");
+  expect(modal.getByRole("button", { name: "1件を実行" }).hasAttribute("disabled")).toBe(false);
+
+  fireEvent.change(target, { target: { value: "C" } });
+  expect(modal.queryByRole("status")).toBeNull();
+  const execute = modal.getByRole("button", { name: "0件を実行" });
+  expect(execute.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(execute);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect((modal.getByRole("checkbox", { name: /^A/ }) as HTMLInputElement).checked).toBe(true);
+  if (operation === "merge") expect((modal.getByRole("checkbox", { name: /^D/ }) as HTMLInputElement).checked).toBe(true);
+  expect(done).not.toHaveBeenCalled();
+
+  fireEvent.click(previewButton);
+  await modal.findByText("2件を実行");
+  fireEvent.click(modal.getByRole("button", { name: "2件を実行" }));
+  await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  const body = (target: string, dry_run: boolean) => operation === "rename"
+    ? { old_tag: "A", new_tag: target, dry_run }
+    : { source_tags: ["A", "D"], target_tag: target, dry_run };
+  expect(request).toHaveBeenNthCalledWith(1, `/gallery/tags/${operation}`, expect.objectContaining({ body: JSON.stringify(body("B", true)) }));
+  expect(request).toHaveBeenNthCalledWith(2, `/gallery/tags/${operation}`, expect.objectContaining({ body: JSON.stringify(body("C", true)) }));
+  expect(request).toHaveBeenNthCalledWith(3, `/gallery/tags/${operation}`, expect.objectContaining({ body: JSON.stringify(body("C", false)) }));
+});
+
+it("does not reuse the previous confirmation when a new preview fails", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  request.mockResolvedValueOnce({ operation: "rename", dry_run: true, affected_count: 1, updated_count: 0, affected_asset_ids: ["fixture-1"] })
+    .mockRejectedValueOnce(new Error("synthetic failure"));
+  const done = vi.fn();
+  render(<TagManager counts={{ A: 1 }} done={done} />);
+  fireEvent.click(screen.getByRole("button", { name: "タグを管理" }));
+  const modal = within(screen.getByRole("dialog"));
+  fireEvent.click(modal.getByRole("checkbox", { name: /^A/ }));
+  fireEvent.change(modal.getByLabelText("変更後のタグ"), { target: { value: "B" } });
+  fireEvent.click(modal.getByRole("button", { name: "影響を確認" }));
+  await modal.findByRole("status");
+  fireEvent.click(modal.getByRole("button", { name: "影響を確認" }));
+  await modal.findByRole("alert");
+  expect(modal.queryByRole("status")).toBeNull();
+  expect(modal.getByRole("button", { name: "0件を実行" }).hasAttribute("disabled")).toBe(true);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(done).not.toHaveBeenCalled();
+});
+
+function savedFixture(tags: string[]) {
+  const primary = {
+    id: "chosen", name: "作業ビュー", state: {
+      ...defaultViewState(), tags, search: "fixture", projectId: "p", batch: "fixture-batch",
+      options: { days: 7, order: "oldest", target: "prompt" }, group: "date" as const,
+    },
+  };
+  const unaffected = { id: "other", name: "別ビュー", state: {
+    ...defaultViewState(), projectId: "p-other", tags: ["unrelated"],
+  } };
+  window.localStorage.setItem(GALLERY_VIEWS_STORAGE_KEY, JSON.stringify({ version: 1, views: [primary, unaffected] }));
+  return { primary, unaffected };
+}
+
+function browseCallsForTags(expected: string[]) {
+  return request.mock.calls.some(([url]) => {
+    if (!String(url).startsWith("/gallery/browse?")) return false;
+    const params = new URL(url, "http://test").searchParams;
+    return JSON.stringify(params.getAll("tag")) === JSON.stringify(expected) &&
+      params.get("q") === "fixture" && params.get("batch_id") === "fixture-batch" &&
+      params.get("project_id") === "p" && params.get("media_type") === "image" &&
+      params.get("days") === "7" && params.get("order") === "oldest" &&
+      params.get("target") === "prompt";
+  });
+}
+
+async function openTagManagerForSavedView() {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  setup();
+  await screen.findByText("夏の海辺");
+  fireEvent.click(screen.getByRole("button", { name: /保存ビュー/ }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /作業ビュー/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "タグを管理" }));
+  return within(screen.getByRole("dialog"));
+}
+
+it.each(["rename", "merge", "delete"] as const)("forwards saved and active filters on successful %s only", async operation => {
+  window.localStorage.clear();
+  const originalTags = operation === "merge" ? ["A", "D", "B"] : ["A", "D"];
+  const expectedTags = operation === "delete" ? originalTags : ["B", ...(operation === "rename" ? ["D"] : [])];
+  const { primary, unaffected } = savedFixture(originalTags);
+  const before = window.localStorage.getItem(GALLERY_VIEWS_STORAGE_KEY);
+  const mockPage = { ...page, total: 1, tag_counts: { A: 1, B: 2, D: 1 } };
+  request.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (String(url).startsWith("/gallery/tags/")) {
+      const dry = JSON.parse(String(init?.body)).dry_run;
+      return { operation, dry_run: dry, affected_count: 1, updated_count: dry ? 0 : 1,
+        affected_asset_ids: ["asset-1"] };
+    }
+    return mockPage;
+  });
+  // Wait for the initial saved-view browse to settle before mutating tags.
+  const modal = await openTagManagerForSavedView();
+  await waitFor(() => expect(browseCallsForTags(originalTags)).toBe(true));
+  fireEvent.change(modal.getByLabelText("操作"), { target: { value: operation } });
+  fireEvent.click(modal.getByRole("checkbox", { name: /^A/ }));
+  if (operation === "merge") fireEvent.click(modal.getByRole("checkbox", { name: /^D/ }));
+  if (operation !== "delete") {
+    fireEvent.change(modal.getByLabelText(operation === "rename" ? "変更後のタグ" : "統合先のタグ"),
+      { target: { value: "B" } });
+  }
+  fireEvent.click(modal.getByRole("button", { name: "影響を確認" }));
+  await modal.findByRole("status");
+  expect(window.localStorage.getItem(GALLERY_VIEWS_STORAGE_KEY)).toBe(before);
+  const beforeCommit = request.mock.calls.length;
+  fireEvent.click(modal.getByRole("button", { name: "1件を実行" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => {
+    expect(request.mock.calls.slice(beforeCommit).some(([url]) => String(url).startsWith("/gallery/browse?"))).toBe(true);
+    expect(browseCallsForTags(expectedTags)).toBe(true);
+  });
+  const stored = loadSavedViews();
+  expect(stored[0]).toMatchObject({ ...primary, state: {
+    ...primary.state, tags: expectedTags, staleTags: operation === "delete" ? ["A"] : [],
+  } });
+  expect(stored[1]).toMatchObject(unaffected);
+  if (operation === "delete") {
+    expect(await screen.findByText("削除されたタグの条件を保持中: A")).toBeTruthy();
+    // Opening a saved view shows the same warning; applying it never drops its filter.
+    fireEvent.click(screen.getByRole("button", { name: /保存ビュー/ }));
+    const savedDialog = within(screen.getByRole("dialog"));
+    expect(savedDialog.getByRole("button", { name: /作業ビュー/ }).textContent)
+      .toContain("削除されたタグの条件を保持中: A");
+    fireEvent.click(savedDialog.getByRole("button", { name: /作業ビュー/ }));
+    expect(screen.getByText("削除されたタグの条件を保持中: A")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "#A ×" })).toBeTruthy();
+    // Only the user's explicit removal broadens the current query; saved view remains unchanged.
+    fireEvent.click(screen.getByRole("button", { name: "#A ×" }));
+    await waitFor(() => expect(browseCallsForTags(["D"])).toBe(true));
+    expect(screen.queryByText("削除されたタグの条件を保持中: A")).toBeNull();
+    expect(loadSavedViews()[0].state.tags).toEqual(originalTags);
+  }
+});
+
+it.each(["failure", "no-op"] as const)("leaves saved and current filters untouched on %s", async scenario => {
+  window.localStorage.clear();
+  savedFixture(["A"]);
+  const before = window.localStorage.getItem(GALLERY_VIEWS_STORAGE_KEY);
+  const mockPage = { ...page, total: 1, tag_counts: { A: 1, B: 1 } };
+  request.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (String(url).startsWith("/gallery/tags/")) {
+      const dry = JSON.parse(String(init?.body)).dry_run;
+      if (!dry && scenario === "failure") throw new Error("synthetic commit failure");
+      return { operation: "rename", dry_run: dry, affected_count: dry ? 1 : 0, updated_count: 0,
+        affected_asset_ids: ["asset-1"] };
+    }
+    return mockPage;
+  });
+  const modal = await openTagManagerForSavedView();
+  await waitFor(() => expect(browseCallsForTags(["A"])).toBe(true));
+  fireEvent.click(modal.getByRole("checkbox", { name: /^A/ }));
+  fireEvent.change(modal.getByLabelText("変更後のタグ"), { target: { value: "B" } });
+  fireEvent.click(modal.getByRole("button", { name: "影響を確認" }));
+  await modal.findByRole("status");
+  fireEvent.click(modal.getByRole("button", { name: "1件を実行" }));
+  if (scenario === "failure") await modal.findByRole("alert");
+  else await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(window.localStorage.getItem(GALLERY_VIEWS_STORAGE_KEY)).toBe(before);
+  expect(browseCallsForTags(["B"])).toBe(false);
 });

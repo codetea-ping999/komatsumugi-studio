@@ -1,6 +1,9 @@
 import { GallerySearchOptions } from "./GallerySearchOptions";
 import { defaultOptions, type GroupMode, type SearchOptions } from "../lib/galleryOptions";
-import { defaultViewState, type GalleryViewState } from "../lib/galleryViews";
+import {
+  defaultViewState, forwardTagFilters, loadSavedViews, persistSavedViews,
+  type GalleryViewState, type SavedGalleryView, type TagFilterChange,
+} from "../lib/galleryViews";
 import { readRecentTags, rememberRecentTags } from "../lib/recentTags";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useT } from "../i18n";
@@ -45,6 +48,8 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, ...panel }: 
   const [search, setSearch] = useState("");
   const [batch, setBatch] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
+  const [staleTags, setStaleTags] = useState<string[]>([]);
+  const [savedViews, setSavedViews] = useState<SavedGalleryView[]>(() => loadSavedViews());
   const [untagged, setUntagged] = useState(false);
   const [group, setGroup] = useState<GroupMode>("batch");
   const [page, setPage] = useState(0);
@@ -92,16 +97,18 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, ...panel }: 
     goToPage(0);
     setViewer(undefined);
     setTags(next);
+    setStaleTags(current => current.filter(tag => next.includes(tag)));
     setUntagged(onlyUntagged);
   }
 
   function viewState(): GalleryViewState {
-    return { search, options: { ...options }, tags: [...tags], untagged, batch, projectId, group };
+    return { search, options: { ...options }, tags: [...tags], staleTags: [...staleTags], untagged, batch, projectId, group };
   }
   function applyView(state: GalleryViewState) {
     setSearch(state.search);
     setOptions({ ...state.options });
     setTags([...state.tags]);
+    setStaleTags((state.staleTags ?? []).filter(tag => state.tags.includes(tag)));
     setUntagged(state.untagged);
     setBatch(state.batch);
     setGroup(state.group);
@@ -123,6 +130,30 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, ...panel }: 
   function afterBulk(_result: TagOperationResponse) {
     setSelected([]);
     refresh(n => n + 1);
+  }
+  function commitSavedViews(next: SavedGalleryView[]) {
+    setSavedViews(next);
+    persistSavedViews(next);
+  }
+  function afterTagManagement(result: TagOperationResponse, change: TagFilterChange) {
+    afterBulk(result);
+    if (result.dry_run || result.updated_count <= 0 || result.operation !== change.operation) return;
+    const current = viewState();
+    const next = forwardTagFilters(current, change);
+    if (next !== current) {
+      setTags(next.tags);
+      setStaleTags(next.staleTags ?? []);
+      setViewer(undefined);
+      goToPage(0);
+    }
+    // Reload when storage is available; preserve the session's views if storage is blocked.
+    const views = loadSavedViews(savedViews);
+    const forwarded = views.map(view => {
+      const state = forwardTagFilters(view.state, change);
+      return state === view.state ? view : { ...view, state };
+    });
+    if (forwarded.some((view, index) => view !== views[index])) commitSavedViews(forwarded);
+    else setSavedViews(views);
   }
   function chip(tag: string) {
     return <TagChip key={tag} tag={tag} tags={tags} filter={filter} />;
@@ -150,8 +181,9 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, ...panel }: 
           setSelecting(!selecting);
           setSelected([]);
         }}>{t("選択して一括操作")}</button>
-        <GalleryViewsPanel value={viewState()} apply={applyView} />
-        <TagManager counts={counts} done={afterBulk} />
+        <GalleryViewsPanel value={viewState()} apply={applyView} views={savedViews}
+          commit={commitSavedViews} reload={() => setSavedViews(current => loadSavedViews(current))} />
+        <TagManager counts={counts} done={afterTagManagement} />
         <AutoTagRulesPanel media={media} projectId={projectId} refresh={() => refresh(n => n + 1)} />
       </div>
     </TagFilters>
@@ -162,6 +194,9 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, ...panel }: 
       <button type="button" className="secondary-button secondary-button--chip" onClick={clearAll}>
         {t("すべてクリア")}</button>
     </div>}
+    {staleTags.length > 0 && <p className="gallery-hint" role="status">
+      {t("削除されたタグの条件を保持中: {tags}", { tags: staleTags.join(", ") })}
+    </p>}
     {selecting && selected.length > 0 && <GalleryBulkBar assetIds={selected}
       clearSelection={() => setSelected([])} done={afterBulk} />}
     {viewer && <GalleryViewer {...viewer} close={() => setViewer(undefined)}

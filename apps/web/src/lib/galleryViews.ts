@@ -9,11 +9,32 @@ export type GalleryViewState = {
   search: string;
   options: SearchOptions;
   tags: string[];
+  /** Explicit tag filters retained after a deletion; never removed implicitly. */
+  staleTags?: string[];
   untagged: boolean;
   batch: string | null;
   projectId: string;
   group: GroupMode;
 };
+
+export type TagFilterChange =
+  | { operation: "rename" | "merge"; sourceTags: string[]; targetTag: string }
+  | { operation: "delete"; sourceTags: string[] };
+
+/** Forward confirmed global tag changes without editing any unrelated condition. */
+export function forwardTagFilters(state: GalleryViewState, change: TagFilterChange): GalleryViewState {
+  const sources = new Set(change.sourceTags);
+  const affected = state.tags.filter(tag => sources.has(tag));
+  if (!affected.length) return state;
+  if (change.operation === "delete") {
+    // Dropping a deleted filter would broaden the view. Retain it until explicitly cleared.
+    return { ...state, staleTags: [...new Set([...(state.staleTags ?? []), ...affected])] };
+  }
+  const tags = [...new Set(state.tags.map(tag => sources.has(tag) ? change.targetTag : tag))];
+  const staleTags = (state.staleTags ?? []).filter(tag =>
+    !sources.has(tag) && tag !== change.targetTag && tags.includes(tag));
+  return { ...state, tags, staleTags };
+}
 
 export type SavedGalleryView = {
   id: string;
@@ -68,6 +89,11 @@ function normalizeState(value: unknown): GalleryViewState {
     raw.options && typeof raw.options === "object"
       ? (raw.options as Record<string, unknown>)
       : {};
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.filter((tag): tag is string => typeof tag === "string") : [];
+  const staleTags = Array.isArray(raw.staleTags)
+    ? [...new Set(raw.staleTags.filter((tag): tag is string => typeof tag === "string" && tags.includes(tag)))]
+    : [];
   return {
     search: typeof raw.search === "string" ? raw.search : "",
     options: {
@@ -75,9 +101,8 @@ function normalizeState(value: unknown): GalleryViewState {
       order: typeof rawOptions.order === "string" ? rawOptions.order : "newest",
       target: typeof rawOptions.target === "string" ? rawOptions.target : "all",
     },
-    tags: Array.isArray(raw.tags)
-      ? raw.tags.filter((tag): tag is string => typeof tag === "string")
-      : [],
+    tags,
+    staleTags,
     untagged: raw.untagged === true,
     batch: typeof raw.batch === "string" ? raw.batch : null,
     projectId: typeof raw.projectId === "string" ? raw.projectId : "",
@@ -87,15 +112,15 @@ function normalizeState(value: unknown): GalleryViewState {
   };
 }
 
-export function loadSavedViews(): SavedGalleryView[] {
+export function loadSavedViews(fallback = defaultSavedViews()): SavedGalleryView[] {
   try {
     const raw = window.localStorage.getItem(GALLERY_VIEWS_STORAGE_KEY);
     if (!raw) {
-      return defaultSavedViews();
+      return fallback;
     }
     const parsed = JSON.parse(raw) as { views?: unknown };
     if (!Array.isArray(parsed.views)) {
-      return defaultSavedViews();
+      return fallback;
     }
     const views: SavedGalleryView[] = [];
     for (const entry of parsed.views) {
@@ -111,7 +136,7 @@ export function loadSavedViews(): SavedGalleryView[] {
     }
     return views;
   } catch {
-    return defaultSavedViews();
+    return fallback;
   }
 }
 
@@ -134,6 +159,7 @@ export function describeViewState(
   const parts: string[] = [];
   if (state.search.trim()) parts.push(t("検索: {q}", { q: state.search.trim() }));
   if (state.tags.length) parts.push(state.tags.join(" · "));
+  if (state.staleTags?.length) parts.push(t("削除されたタグの条件を保持中: {tags}", { tags: state.staleTags.join(", ") }));
   if (state.untagged) parts.push(t("未分類のみ"));
   if (state.options.days) parts.push(t("過去{count}日間", { count: state.options.days }));
   if (state.options.order !== "newest") {
@@ -161,6 +187,8 @@ export function sameViewState(a: GalleryViewState, b: GalleryViewState): boolean
     a.projectId === b.projectId &&
     a.group === b.group &&
     a.tags.length === b.tags.length &&
-    a.tags.every((tag, index) => tag === b.tags[index])
+    a.tags.every((tag, index) => tag === b.tags[index]) &&
+    (a.staleTags ?? []).length === (b.staleTags ?? []).length &&
+    (a.staleTags ?? []).every((tag, index) => tag === (b.staleTags ?? [])[index])
   );
 }
