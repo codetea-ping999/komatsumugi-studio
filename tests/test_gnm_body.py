@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -16,7 +17,7 @@ from apps.api.main import create_app
 from bootstrap import create_application_services
 from core.jobs.context import GenerationCancelled, GenerationContext
 from core.model3d import TriangleMesh
-from core.models.gnm_body import ENV_ROOT, configured_gnm_body
+from core.models.gnm_body import ENV_ROOT, IDENTITY_SHA256, configured_gnm_body
 from generators.model3d.gnm_provider import validate_pose
 
 
@@ -112,6 +113,38 @@ class GnmBodyTests(TestCase):
                 json={"action": "rerun", "seed_mode": "same", "params": {"pose": "neutral"}},
             )
             self.assertEqual(override.status_code, 422, override.text)
+
+    def test_worker_geometry_is_validated_and_parsed_to_typed_vectors(self) -> None:
+        from generators.model3d.gnm_provider import _read_mesh
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch("generators.model3d.gnm_provider.VERTICES", 3),
+            patch("generators.model3d.gnm_provider.TRIANGLES", 1),
+        ):
+            path = Path(tmp) / "mesh.json"
+            valid = {
+                "identity_sha256": IDENTITY_SHA256, "pose": "wave",
+                "positions": [[0, 0, 0], [1, 0, 0], [0, 1, 0]],
+                "normals": [[0, 0, 1]] * 3, "indices": [0, 1, 2],
+            }
+            path.write_text(json.dumps(valid), encoding="utf-8")
+            mesh = _read_mesh(path, "wave")
+            self.assertEqual(mesh.positions[1], (1.0, 0.0, 0.0))
+            self.assertEqual(mesh.normals[0], (0.0, 0.0, 1.0))
+            self.assertEqual(mesh.indices, [0, 1, 2])
+            bad = [
+                {"positions": None},
+                {"normals": [[0, 0, 1]]},
+                {"normals": [[True, 0, 1]] * 3},
+                {"positions": [[10**500, 0, 0]] * 3},
+                {"indices": [0, 1, 3]},
+                {"identity_sha256": "wrong"},
+            ]
+            for replacement in bad:
+                with self.subTest(replacement=list(replacement)), self.assertRaises(ValueError):
+                    path.write_text(json.dumps({**valid, **replacement}), encoding="utf-8")
+                    _read_mesh(path, "wave")
 
     def test_worker_rejects_bad_weight_before_importing_gnm(self) -> None:
         from core.models.gnm_body import WEIGHT_SHA256

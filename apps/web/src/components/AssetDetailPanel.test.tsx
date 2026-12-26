@@ -138,7 +138,7 @@ describe("3D geometry checks and fixed identity replay", () => {
       },
     });
     expect((screen.getByRole("button", {name: "同じ設定でもう一度"}) as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.queryByText(/元のシードが保存されていない/)).toBeNull();
+    expect(screen.queryByText(/この作品は同じ結果を再現できません/)).toBeNull();
     expect(screen.getByText("形状検査（技術）")).toBeTruthy();
     expect(screen.getByText("98.6")).toBeTruthy();
     expect(screen.queryByText("87.0")).toBeNull();

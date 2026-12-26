@@ -579,7 +579,9 @@ export function PromptForm({
               : mediaType === "audio"
                 ? t("細かな設定の前に、まず雰囲気を言葉で決めます")
                 : mediaType === "3d"
-                  ? isGnmBody ? t("固定人物の試作名を入力します。人物の形は変わりません。") : t("細かな設定の前に、まず作りたい立体を言葉で決めます")
+                  ? isGnmBody
+                    ? t("固定人物の試作名を入力します。人物の形は変わりません。")
+                    : t("箱・球・円柱・円錐・ドーナツ型・結晶の基本形を、言葉から選んで作ります")
                   : t("細かな設定の前に、まず見せたい場面を言葉で決めます")}
           </p>
         </div>
@@ -1041,6 +1043,7 @@ export function PromptForm({
               onChange={(event) => setFieldValue("durationSeconds", event.target.value)}
               disabled={disabled}
             />
+            <small className="field-help">{t("2〜60 秒")}</small>
           </label>
           <label className="field-group">
             <span>{t("カメラの動き")}</span>

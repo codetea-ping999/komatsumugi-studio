@@ -30,6 +30,7 @@ http://127.0.0.1:8000
 | Gallery | `GET` | `/gallery/{asset_id}` | 右インスペクタ用素材 detail |
 | Gallery | `POST` | `/gallery/{asset_id}/reuse` | 派生生成 |
 | Gallery | `POST` | `/gallery/{asset_id}/export` | 素材 export |
+| Gallery | `GET` | `/gallery/{asset_id}/download` | 素材ファイルのダウンロード |
 | Gallery | `PATCH` | `/gallery/{asset_id}/project` | 素材と source job の project 再割当て |
 | Jobs | `GET` | `/jobs/{job_id}` | polling / 最新状態取得 |
 | Jobs | `POST` | `/jobs/{job_id}/cancel` | queued / running job の cancel 要求 |
@@ -762,6 +763,14 @@ Response:
   "metadata_path": "/abs/path/to/exports/image/sample.json"
 }
 ```
+
+`destination_name` を省くと、プロンプトの先頭と作成日から付けた名前で保存します。
+
+### GET /gallery/{asset_id}/download
+
+素材ファイルを添付（`Content-Disposition: attachment`）として返します。名前は export の既定と同じです。
+
+export と download は、素材の記録はあるのにファイルが無いとき `409` を返します。
 
 ### PATCH /gallery/{asset_id}/project
 

@@ -1,9 +1,8 @@
 """3D generator: text prompt -> GLB mesh + PNG preview.
 
-Phase 1 of ``docs/creative-3d-roadmap.md``. The only runtime today is the
-procedural one (no weights); a learned image-to-3D runtime (Phase 4) will be
-added behind the same ``ModelService`` lookup without changing this result
-contract.
+The procedural runtime (no weights) is the default. The opt-in GNM Body
+preview uses a fixed identity and CPU pose controls behind the same
+``ModelService`` lookup without changing the result contract.
 """
 
 from __future__ import annotations
@@ -30,6 +29,7 @@ from .procedural import (
     build_mesh,
     choose_material,
     choose_shape,
+    shape_named_in,
     render_preview,
 )
 
@@ -158,11 +158,15 @@ class Model3DGenerator(BaseGenerator):
             )
 
         params: dict[str, Any] = {**manifest.default_params, **request.params}
-        requested_shape = params.get("shape")
-        shape = choose_shape(
-            request.prompt,
-            request.seed,
-            None if requested_shape in (None, "", "auto") else str(requested_shape),
+        raw_shape = params.get("shape")
+        requested_shape = None if raw_shape in (None, "", "auto") else str(raw_shape)
+        shape = choose_shape(request.prompt, request.seed, requested_shape)
+        # "fallback" means the words named no shape, so the result may look
+        # nothing like the request; the UI says so.
+        shape_source = (
+            "requested"
+            if requested_shape
+            else "keyword" if shape_named_in(request.prompt) else "fallback"
         )
         detail = str(params.get("detail") or "medium")
         if detail not in DETAIL_SEGMENTS:
@@ -233,6 +237,7 @@ class Model3DGenerator(BaseGenerator):
                     "source": "procedural",
                     "runtime": manifest.runtime,
                     "shape": shape,
+                    "shape_source": shape_source,
                     "detail": detail,
                     "seed": request.seed,
                     "pipeline": ["procedural_mesh", "glb_export", "preview_render"],

@@ -167,7 +167,8 @@ export function LatestJobPanel({
               {cancellationPending ? t("中断しています...") : t("中断する")}
             </button>
           ) : null}
-          {latestJob.status === "failed" ? null : (
+          {/* Nothing to show yet is not an error: wait for an output. */}
+          {latestJob.status !== "succeeded" && !stageOutputPath ? null : (
             <StagePreview
               mediaType={latestJob.media_type}
               outputPath={
