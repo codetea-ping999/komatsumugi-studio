@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
 import { ImageTakeComparison } from "./ImageTakeComparison";
 import { Model3DFactsPanel } from "./Model3DFacts";
@@ -31,6 +31,7 @@ type AssetDetailPanelProps = {
   assetProjectId: string;
   onAssetProjectIdChange: (value: string) => void;
   isAssetBusy: boolean;
+  generationBlockedReason?: string;
   isFeedbackBusy: boolean;
   onOpenQuickReview: () => void;
   onQuickReview: (
@@ -62,6 +63,7 @@ export function AssetDetailPanel({
   assetProjectId,
   onAssetProjectIdChange,
   isAssetBusy,
+  generationBlockedReason,
   isFeedbackBusy,
   onOpenQuickReview,
   onQuickReview,
@@ -77,6 +79,9 @@ export function AssetDetailPanel({
   onSubmitFeedback,
 }: AssetDetailPanelProps) {
   const t = useT();
+  const generationBlockedId = useId();
+  const generationDescription = generationBlockedReason ? generationBlockedId : undefined;
+  const generationDisabled = isAssetBusy || !!generationBlockedReason;
   const hasSavedSeed = typeof detail.seed === "number" || typeof detail.request_snapshot?.seed === "number";
   const [isQuickReviewOpen, setIsQuickReviewOpen] = useState(false);
   const [quickReviewIssueTags, setQuickReviewIssueTags] = useState<QuickReviewIssueTag[]>([]);
@@ -207,7 +212,8 @@ export function AssetDetailPanel({
                 onClick={() => {
                   void runQuickReview("rerun", []);
                 }}
-                disabled={isFeedbackBusy || isAssetBusy}
+                disabled={isFeedbackBusy || generationDisabled}
+                aria-describedby={generationDescription}
               >
                 {t("判定を保存して作り直す")}
               </button>
@@ -235,7 +241,8 @@ export function AssetDetailPanel({
                 onClick={() => {
                   void runQuickReview("revise", quickReviewIssueTags);
                 }}
-                disabled={isFeedbackBusy || isAssetBusy || quickReviewIssueTags.length === 0}
+                disabled={isFeedbackBusy || generationDisabled || quickReviewIssueTags.length === 0}
+                aria-describedby={generationDescription}
               >
                 {t("選んだ内容で再生成")}
               </button>
@@ -247,18 +254,21 @@ export function AssetDetailPanel({
             type="button"
             className="dock-submit"
             onClick={onReuse}
-            disabled={isAssetBusy || !hasSavedSeed}
-            aria-describedby={hasSavedSeed ? undefined : "missing-source-seed"}
+            disabled={generationDisabled || !hasSavedSeed}
+            aria-describedby={[generationDescription, !hasSavedSeed ? "missing-source-seed" : null].filter(Boolean).join(" ") || undefined}
           >
             {t("同じ設定でもう一度")}
           </button>
-          <button type="button" className="secondary-button" onClick={onNewTake} disabled={isAssetBusy}>
+          <button type="button" className="secondary-button" onClick={onNewTake} disabled={generationDisabled} aria-describedby={generationDescription}>
             {t("別テイクを作る")}
           </button>
           {onEditedTake ? (
-            <button type="button" className="secondary-button" onClick={onEditedTake} disabled={isAssetBusy}>
+            <button type="button" className="secondary-button" onClick={onEditedTake} disabled={generationDisabled} aria-describedby={generationDescription}>
               {t("編集内容で別案を作る")}
             </button>
+          ) : null}
+          {generationBlockedReason ? (
+            <small id={generationBlockedId} className="field-help">{generationBlockedReason}</small>
           ) : null}
           {!hasSavedSeed ? (
             <small id="missing-source-seed" className="field-help">
@@ -288,8 +298,8 @@ export function AssetDetailPanel({
               type="button"
               className="secondary-button"
               onClick={onConditionMelody}
-              disabled={isAssetBusy || !canConditionMelody}
-              aria-describedby="melody-conditioning-help"
+              disabled={generationDisabled || !canConditionMelody}
+              aria-describedby={["melody-conditioning-help", generationDescription].filter(Boolean).join(" ")}
             >
               {t("メロディの参照に使う")}
             </button>

@@ -10,7 +10,9 @@ export interface UseJobPollingOptions {
    * can keep its existing refreshStudio() -> loadProjects() sequencing.
    */
   onJobUpdate: (job: JobResponse, refreshAfterFinish: boolean) => void | Promise<void>;
-  onJobError: (error: unknown, retryable: boolean) => void;
+  /** Captures ownership of the UI before the fetch; check again after it resolves. */
+  captureJobUpdateGuard?: (jobId: string) => () => boolean;
+  onJobError: (error: unknown, retryable: boolean, jobId: string) => void;
 }
 
 /**
@@ -22,7 +24,7 @@ export interface UseJobPollingOptions {
  * instead of only when the tracked job changes. This mirrors the polling
  * effect's original dependency array before this hook existed.
  */
-export function useJobPolling({ onJobUpdate, onJobError }: UseJobPollingOptions) {
+export function useJobPolling({ onJobUpdate, onJobError, captureJobUpdateGuard }: UseJobPollingOptions) {
   const [latestJob, setLatestJob] = useState<JobResponse | null>(null);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
@@ -34,6 +36,8 @@ export function useJobPolling({ onJobUpdate, onJobError }: UseJobPollingOptions)
       if (inFlight.current.has(jobId)) {
         return;
       }
+      const canUpdate = captureJobUpdateGuard?.(jobId);
+      if (canUpdate && !canUpdate()) return;
       inFlight.current.add(jobId);
       try {
         let payload: JobResponse;
@@ -42,6 +46,7 @@ export function useJobPolling({ onJobUpdate, onJobError }: UseJobPollingOptions)
             signal: AbortSignal.timeout(8000),
           });
         } catch (error) {
+          if (canUpdate && !canUpdate()) return;
           const retryable = !(error instanceof StudioHttpError)
             || error.status === 408 || error.status === 429 || error.status >= 500;
           if (retryable) {
@@ -53,9 +58,10 @@ export function useJobPolling({ onJobUpdate, onJobError }: UseJobPollingOptions)
           } else {
             setActiveJobId(id => id === jobId ? null : id);
           }
-          onJobError(error, retryable);
+          onJobError(error, retryable, jobId);
           return;
         }
+        if (canUpdate && !canUpdate()) return;
         failureBudget.current = { jobId, count: 0 };
         startTransition(() => {
           setLatestJob(payload);
@@ -69,7 +75,7 @@ export function useJobPolling({ onJobUpdate, onJobError }: UseJobPollingOptions)
         inFlight.current.delete(jobId);
       }
     },
-    [onJobUpdate, onJobError],
+    [onJobUpdate, onJobError, captureJobUpdateGuard],
   );
 
   const loadJobRef = useRef(loadJob);

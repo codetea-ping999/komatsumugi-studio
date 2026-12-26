@@ -32,13 +32,45 @@ afterEach(() => {
 });
 
 describe("useJobPolling connectivity", () => {
+  it.each([200, 404])("ignores a deferred previous job after another job owns the UI (HTTP %s)", async (status) => {
+    let resolveOld!: (response: Response) => void;
+    const deferred = new Promise<Response>((resolve) => { resolveOld = resolve; });
+    const fetch = vi.fn().mockReturnValueOnce(deferred)
+      .mockResolvedValueOnce(Response.json({ id: "new", status: "queued" }));
+    vi.stubGlobal("fetch", fetch);
+    const onJobUpdate = vi.fn();
+    const onJobError = vi.fn();
+    let epoch = 0;
+    const { result } = renderHook(() => useJobPolling({
+      onJobUpdate, onJobError,
+      captureJobUpdateGuard: () => {
+        const initial = epoch;
+        return () => epoch === initial;
+      },
+    }));
+    const old = result.current.loadJob("old");
+    epoch += 1;
+    await act(async () => {
+      result.current.setActiveJobId("new");
+      await result.current.loadJob("new");
+    });
+    await act(async () => {
+      resolveOld(Response.json({ id: "old", status: "failed" }, { status }));
+      await old;
+    });
+    expect(result.current.latestJob).toMatchObject({ id: "new", status: "queued" });
+    expect(result.current.activeJobId).toBe("new");
+    expect(onJobUpdate).toHaveBeenCalledTimes(1);
+    expect(onJobError).not.toHaveBeenCalled();
+  });
+
   it("retains the same job after a transient fetch failure and observes completion", async () => {
     const { result, fetch, onJobUpdate, onJobError } = setup();
     fetch.mockRejectedValueOnce(new TypeError("Network unavailable"))
       .mockResolvedValueOnce(Response.json(completed));
 
     await advance(2000);
-    expect(onJobError).toHaveBeenCalledWith(expect.any(TypeError), true);
+    expect(onJobError).toHaveBeenCalledWith(expect.any(TypeError), true, completed.id);
     expect(result.current.activeJobId).toBe(completed.id);
 
     await advance(2000);
@@ -68,7 +100,7 @@ describe("useJobPolling connectivity", () => {
     fetch.mockResolvedValueOnce(Response.json({ detail: "Job not found" }, { status: 404 }));
 
     await advance(2000);
-    expect(onJobError).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }), false);
+    expect(onJobError).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }), false, completed.id);
     expect(result.current.activeJobId).toBeNull();
     await advance(8000);
     expect(fetch).toHaveBeenCalledTimes(1);

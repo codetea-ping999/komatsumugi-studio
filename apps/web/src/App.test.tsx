@@ -68,6 +68,7 @@ function stubStudioApi(
   learnedVideoReady?: () => boolean,
   cancelStatus?: () => JobStatus,
   imageReady = false,
+  retake?: { status: () => JobStatus | "unavailable"; otherAsset: GalleryAssetDetailResponse },
 ): RecordedRequest[] {
   let cancelRequested = false;
   const requests: RecordedRequest[] = [];
@@ -199,7 +200,17 @@ function stubStudioApi(
         });
       }
       if (url.pathname === "/gallery") {
-        return json(url.searchParams.get("media_type") === asset.media_type ? [asset] : []);
+        return json(url.searchParams.get("media_type") === asset.media_type ? [asset, ...(retake ? [retake.otherAsset] : [])] : []);
+      }
+      if (retake && url.pathname === `/gallery/${asset.asset_id}/export` && method === "POST") {
+        return json({ export_path: "synthetic-export.png" });
+      }
+      if (retake && url.pathname === "/gallery/browse") {
+        const items = [asset, retake.otherAsset];
+        return json({ items, total: items.length, tag_counts: {}, untagged_count: items.length });
+      }
+      if (retake && url.pathname === `/gallery/${retake.otherAsset.asset_id}`) {
+        return json(retake.otherAsset);
       }
       if (url.pathname === `/gallery/${asset.asset_id}`) {
         return json(asset);
@@ -219,11 +230,13 @@ function stubStudioApi(
         if (url.pathname.endsWith("/cancel")) {
           cancelRequested = true;
         }
+        const simulatedStatus = retake?.status();
+        if (simulatedStatus === "unavailable") return Response.json({}, { status: 404 });
         return json({
           id: "job_rerun",
           media_type: asset.media_type,
           project_id: asset.project_id,
-          status: cancelRequested && cancelStatus ? cancelStatus() : "queued",
+          status: simulatedStatus ?? (cancelRequested && cancelStatus ? cancelStatus() : "queued"),
           progress: 0,
           error_message: null,
           request: asset.request_snapshot,
@@ -600,6 +613,73 @@ describe("Library screen", () => {
     window.localStorage.clear();
   });
 
+  it("shows a failed image retake only on its original and clears it on a successful retry", async () => {
+    window.location.hash = "#/library";
+    window.localStorage.setItem("creative-ai-studio.media-type", "image");
+    const video = makeVideoAsset();
+    const original: GalleryAssetDetailResponse = {
+      ...video,
+      media_type: "image",
+      prompt: "Original rose",
+      project_id: null,
+      project_name: null,
+      output_path: "outputs/images/rose.png",
+      request_snapshot: { ...video.request_snapshot, media_type: "image", output_format: "png" },
+    };
+    const other: GalleryAssetDetailResponse = { ...original, asset_id: "other_asset", job_id: "other_job", prompt: "Unrelated iris" };
+    let jobStatus: JobStatus | "unavailable" = "queued";
+    const requests = stubStudioApi(original, undefined, undefined, true, {
+      status: () => jobStatus, otherAsset: other,
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "別テイクを作る" }));
+    const warning = "画像の再生成に失敗しました。元の作品は変更されていません。";
+    await waitFor(() => expect(requests.some(({ path }) => path === "/jobs/job_rerun")).toBe(true));
+    expect(screen.getByText("新しいシードで別テイクを作ります。")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "リスト" }));
+    await user.click(await screen.findByRole("button", { name: /Unrelated iris/ }));
+    await waitFor(() => expect(screen.queryByText("新しいシードで別テイクを作ります。")).toBeNull());
+    const blocked = screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement;
+    expect(blocked.disabled).toBe(true);
+    expect(blocked.getAttribute("aria-describedby")).toBeTruthy();
+    expect(document.getElementById(blocked.getAttribute("aria-describedby")!)?.textContent)
+      .toBe("処理中の生成が終わってから再試行してください。");
+    expect((screen.getByRole("button", { name: "書き出す" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "プロジェクトを変更" }) as HTMLButtonElement).disabled).toBe(false);
+    await user.click(blocked);
+    expect(requests.filter(({ path }) => path.endsWith("/reuse"))).toHaveLength(1);
+
+    jobStatus = "failed";
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Original rose/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe(warning);
+
+    await user.click(screen.getByRole("button", { name: "書き出す" }));
+    expect(await screen.findByText("書き出しました: synthetic-export.png")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toBe(warning);
+    await waitFor(() => expect((screen.getByRole("button", { name: "同じ設定でもう一度" }) as HTMLButtonElement).disabled).toBe(false));
+
+    jobStatus = "succeeded";
+    await user.click(screen.getByRole("button", { name: "同じ設定でもう一度" }));
+    await waitFor(() => {
+      expect(screen.queryByText(warning)).toBeNull();
+      expect(requests.filter(({ path }) => path === `/gallery/${original.asset_id}/reuse`).slice(-1)[0]?.body)
+        .toMatchObject({ seed_mode: "same" });
+    });
+
+    jobStatus = "unavailable";
+    await waitFor(() => expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(screen.getByRole("button", { name: "別テイクを作る" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("画像の再生成結果を確認できませんでした。");
+    expect(screen.queryByText(warning)).toBeNull();
+    expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("lists past assets with their detail, apart from the composer", async () => {
     window.localStorage.setItem("creative-ai-studio.media-type", "video");
     window.location.hash = "#/library";
@@ -831,7 +911,8 @@ describe("Composer across a reload", () => {
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     const prompt = screen.getByRole("textbox", { name: "プロンプト" });
     expect((prompt as HTMLTextAreaElement).disabled).toBe(false);
-    expect(document.title).toContain("生成中 0%");
+    // The tab title is synchronized in a passive effect after the job UI renders.
+    await waitFor(() => expect(document.title).toContain("生成中 0%"));
 
     await user.click(cancel);
     await waitFor(() => {
@@ -876,6 +957,140 @@ describe("Composer across a reload", () => {
       await screen.findByRole("button", { name: "中断する" }, { timeout: 4000 }),
     ).toBeTruthy();
     expect(failures).toBe(1);
+  });
+
+  it.each([
+    { name: "while it runs", firstStatus: 200, initial: "queued" as JobStatus },
+    { name: "after the first request fails", firstStatus: 503, initial: "queued" as JobStatus },
+    { name: "after it failed during the reload", firstStatus: 200, initial: "failed" as JobStatus },
+  ])("ties a resumed image retake to its original $name", async ({ firstStatus, initial }) => {
+    window.location.hash = "#/library";
+    window.localStorage.setItem("creative-ai-studio.media-type", "image");
+    window.localStorage.setItem("creative-ai-studio.active-job", "job_rerun");
+    const video = makeVideoAsset();
+    const original: GalleryAssetDetailResponse = {
+      ...video,
+      media_type: "image",
+      prompt: "Original rose",
+      project_id: null,
+      project_name: null,
+      request_snapshot: { ...video.request_snapshot, media_type: "image", output_format: "png" },
+    };
+    const other: GalleryAssetDetailResponse = {
+      ...original, asset_id: "other_asset", job_id: "other_job", prompt: "Unrelated iris",
+    };
+    let jobStatus: JobStatus = initial;
+    stubStudioApi(original, undefined, undefined, true, { status: () => jobStatus, otherAsset: other });
+    const base = globalThis.fetch;
+    let jobRequests = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await base(input, init);
+        if (!String(input).endsWith("/jobs/job_rerun")) return response;
+        jobRequests += 1;
+        if (jobRequests === 1 && firstStatus !== 200) return new Response("busy", { status: firstStatus });
+        const job = await response.json();
+        // What the reuse route stores with every job it queues.
+        const params = { ...job.request.params, source_asset_id: original.asset_id, reuse_action: "rerun" };
+        return Response.json({ ...job, request: { ...job.request, params } });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    const warning = "画像の再生成に失敗しました。元の作品は変更されていません。";
+    const newTake = async () =>
+      (await screen.findByRole("button", { name: "別テイクを作る" })) as HTMLButtonElement;
+
+    if (initial === "queued") {
+      await waitFor(async () => expect((await newTake()).disabled).toBe(true), { timeout: 4000 });
+      expect(screen.queryByText(warning)).toBeNull();
+      jobStatus = "failed";
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+    }
+    expect((await screen.findByText(warning, undefined, { timeout: 4000 })).getAttribute("role")).toBe("alert");
+    await waitFor(async () => expect((await newTake()).disabled).toBe(false));
+    expect(window.localStorage.getItem("creative-ai-studio.active-job")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "リスト" }));
+    await user.click(await screen.findByRole("button", { name: /Unrelated iris/ }));
+    await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
+  });
+
+  it.each([
+    { phase: "pending initial GET", firstFailure: false, missing: false },
+    { phase: "after initial 503", firstFailure: true, missing: false },
+    { phase: "after initial 503 then permanent 404", firstFailure: true, missing: true },
+  ])("reserves the old job tracker $phase", async ({ firstFailure, missing }) => {
+    window.location.hash = "#/library";
+    window.localStorage.setItem("creative-ai-studio.media-type", "image");
+    window.localStorage.setItem("creative-ai-studio.active-job", "job_rerun");
+    const video = makeVideoAsset();
+    const original: GalleryAssetDetailResponse = {
+      ...video,
+      media_type: "image",
+      prompt: "Original rose",
+      project_id: null,
+      project_name: null,
+      request_snapshot: { ...video.request_snapshot, media_type: "image", output_format: "png" },
+    };
+    const other: GalleryAssetDetailResponse = {
+      ...original, asset_id: "other_asset", job_id: "other_job", prompt: "Unrelated iris",
+    };
+    const requests = stubStudioApi(original, undefined, undefined, true, {
+      status: () => "queued", otherAsset: other,
+    });
+    const base = globalThis.fetch;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let jobRequests = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await base(input, init);
+        const path = new URL(String(input), "http://studio.test").pathname;
+        if (path.endsWith("/reuse") && init?.method === "POST") {
+          return Response.json({ asset_id: original.asset_id, job_id: "replacement_job", status: "queued", project_id: null });
+        }
+        if (path !== "/jobs/job_rerun") return response;
+        jobRequests += 1;
+        if (jobRequests === 1 && firstFailure) return new Response("busy", { status: 503 });
+        await gate;
+        if (missing) return new Response("not found", { status: 404 });
+        const job = await response.json();
+        const params = { ...job.request.params, source_asset_id: original.asset_id, reuse_action: "rerun" };
+        return Response.json({ ...job, status: "failed", request: { ...job.request, params } });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    try {
+      await waitFor(() => expect(jobRequests).toBeGreaterThan(0));
+      await user.click(await screen.findByRole("button", { name: "少し直す" }));
+      const rerun = screen.getByRole("button", { name: "判定を保存して作り直す" }) as HTMLButtonElement;
+      const newTake = screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement;
+      expect(rerun.disabled).toBe(true);
+      expect(newTake.disabled).toBe(true);
+      expect((screen.getByRole("button", { name: "書き出す" }) as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByRole("button", { name: "プロジェクトを変更" }) as HTMLButtonElement).disabled).toBe(false);
+      await user.click(rerun);
+      await user.click(newTake);
+      expect(requests.filter(({ method, path }) => method === "POST"
+        && (path.endsWith("/reuse") || path === "/feedback"))).toHaveLength(0);
+      expect(window.localStorage.getItem("creative-ai-studio.active-job")).toBe("job_rerun");
+    } finally {
+      await act(async () => {
+        release();
+        window.dispatchEvent(new Event("online"));
+      });
+    }
+
+    if (!missing) {
+      expect((await screen.findByText("画像の再生成に失敗しました。元の作品は変更されていません。")).getAttribute("role")).toBe("alert");
+    }
+    await waitFor(() => expect((screen.getByRole("button", { name: "別テイクを作る" }) as HTMLButtonElement).disabled).toBe(false), { timeout: 4000 });
+    expect(window.localStorage.getItem("creative-ai-studio.active-job")).toBeNull();
   });
 
   it("sends narration to the speech endpoint without music settings", async () => {
