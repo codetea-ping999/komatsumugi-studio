@@ -48,6 +48,8 @@ _SONG_DURATION_RANGE = (2.0, 180.0)
 _FULL_LENGTH_DURATION_RANGE = (2.0, 380.0)
 _LONG_DURATION_RANGE = (31.0, 120.0)
 _MAX_LYRICS_CHARACTERS = 3_000
+# A music fade-in would swallow the hit that makes a door slam a door slam.
+_SOUND_EFFECT_FADES = {"fade_in_seconds": 0.0, "fade_out_seconds": 0.05}
 _KANA = re.compile("[\u3041-\u30ff]")
 _LONG_STRIDE_RANGE = (5.0, 29.0)
 _DEFAULT_LONG_STRIDE_SECONDS = 18.0
@@ -173,6 +175,15 @@ class AudioGenerator(BaseGenerator):
             if len(lyrics) > _MAX_LYRICS_CHARACTERS:
                 raise ValueError(
                     f"Audio parameter 'lyrics' must be at most {_MAX_LYRICS_CHARACTERS} characters."
+                )
+
+        sound_effect = request.params.get("sound_effect")
+        if sound_effect is not None:
+            if not isinstance(sound_effect, bool):
+                raise ValueError("Audio parameter 'sound_effect' must be a boolean.")
+            if sound_effect and "sound-effects" not in manifest.tags:
+                raise ValueError(
+                    f"Model {manifest.public_model_id!r} does not support sound effects."
                 )
 
         if "postprocess" in request.params:
@@ -605,6 +616,10 @@ class AudioGenerator(BaseGenerator):
 
         # Only what the model understands is read and recorded. MusicGen's
         # sampling knobs (temperature, top_k, top_p) have no equivalent here.
+        sound_effect = is_stable_audio and effective_params.get("sound_effect") is True
+        if sound_effect:
+            for name in ("bpm", "mood", "genre", "instruments", "structure"):
+                effective_params.pop(name, None)
         bpm_value = effective_params.get("bpm")
         structure = text_param("structure")
         params: dict[str, Any] = {
@@ -617,6 +632,8 @@ class AudioGenerator(BaseGenerator):
             "structure": structure.lower() if structure else None,
             "postprocess": _coerce_postprocess_flag(effective_params.get("postprocess", True)),
         }
+        if sound_effect:
+            params["sound_effect"] = True
         if not is_flash:
             params["inference_steps"] = int(effective_params.get("inference_steps", 8))
             if not is_stable_audio:
@@ -630,6 +647,9 @@ class AudioGenerator(BaseGenerator):
             # ACE-Step takes the tempo as its own argument; the others read the text.
             bpm=params["bpm"] if is_flash or is_stable_audio else None,
         )
+        if sound_effect:
+            # The label its training data uses for sound effects.
+            conditioning_prompt = f"TrackType: SFX, {conditioning_prompt}"
         lyrics = params["lyrics"]
         payload: dict[str, Any] = {
             "seed": request.seed,
@@ -684,7 +704,11 @@ class AudioGenerator(BaseGenerator):
         samples, sampling_rate, info = clip
         audio_tensor = torch.from_numpy(samples)
         processed_tensor, postprocess_applied = self._postprocess_music(
-            audio_tensor, sampling_rate, enabled=params["postprocess"], torch=torch
+            audio_tensor,
+            sampling_rate,
+            enabled=params["postprocess"],
+            torch=torch,
+            fades=_SOUND_EFFECT_FADES if sound_effect else None,
         )
         output_id = f"aud_{uuid4().hex}"
         output_path = self.output_dir / f"{output_id}.wav"
@@ -1146,6 +1170,7 @@ class AudioGenerator(BaseGenerator):
         *,
         enabled: bool,
         torch: Any,
+        fades: dict[str, float] | None = None,
     ) -> tuple[Any, dict[str, Any]]:
         """Apply the shared music post-processing chain to a generated clip.
 
@@ -1162,6 +1187,7 @@ class AudioGenerator(BaseGenerator):
             processed_array, report = process_music_channels(
                 audio_tensor.to(torch.float32).contiguous().numpy(),
                 sampling_rate,
+                **(fades or {}),
             )
             return torch.from_numpy(processed_array), report
         report = skipped_processing_report(

@@ -17,6 +17,8 @@ export type ModelOption = {
   supportsLocalInstall: boolean;
   /** False when the model's pipeline (e.g. FLUX) cannot apply a negative prompt. */
   supportsNegativePrompt?: boolean;
+  /** The LoRA kind that fits this image model, e.g. "SDXL". */
+  loraBaseModel?: string | null;
   /** Present when the Setup screen can download the model after the user accepts its licence. */
   download?: ModelDownloadOffer | null;
 };
@@ -26,6 +28,8 @@ export type LoraOption = {
   displayName: string;
   path: string;
   relativePath: string;
+  /** What the LoRA was trained for; null or missing when the file does not say. */
+  baseModel?: string | null;
 };
 
 export type PromptFormState = {
@@ -51,6 +55,7 @@ export type PromptFormState = {
   genre: string;
   instruments: string;
   lyrics: string;
+  soundEffect: boolean;
   structure: string;
   temperature: string;
   topK: string;
@@ -85,6 +90,7 @@ export type PromptFormSubmitValues = {
   genre: string;
   instruments: string;
   lyrics: string;
+  soundEffect: boolean;
   structure: string;
   temperature: number;
   topK: number;
@@ -141,6 +147,8 @@ export type AudioPreset = {
   bpm: number;
   durationSeconds: number;
 };
+
+export type SoundEffectPreset = Pick<AudioPreset, "name" | "prompt" | "durationSeconds">;
 
 export type VideoPreset = {
   name: string;

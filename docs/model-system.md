@@ -592,6 +592,12 @@ text runtime の `api_key_env` 規約（`core/models/text_runtimes.py`）と同�
 
 manifest の `tags` に `full-length` がある音楽モデルは、2〜380 秒の `duration_seconds` を受け付けます。
 
+### `sound-effects` タグ
+
+manifest の `tags` に `sound-effects` があるモデルは、`params.sound_effect: true` で効果音を作れます。音楽用の
+指定（テンポ、ジャンルなど）はモデルに渡さず、音の立ち上がりを残すためフェードインもかけません。
+それ以外の音声モデルに渡すと、読み込む前にエラーにします。
+
 ### `song` タグ
 
 manifest の `tags` に `song` があるモデルは、`params.lyrics`（3,000 文字まで）と 2〜180 秒の

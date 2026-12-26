@@ -20,7 +20,8 @@
     "audio",
     "music",
     "stability-ai",
-    "full-length"
+    "full-length",
+    "sound-effects"
   ],
   "is_default": false,
   "enabled": true

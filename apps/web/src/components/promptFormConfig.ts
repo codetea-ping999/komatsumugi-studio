@@ -2,6 +2,7 @@ import type {
   AudioPreset,
   ImagePreset,
   PromptFormSubmitValues,
+  SoundEffectPreset,
   VideoPreset,
 } from "./promptFormTypes";
 
@@ -37,6 +38,7 @@ export const defaultPromptFormValues: PromptFormSubmitValues = {
   genre: "electronic",
   instruments: "warm analog synth, soft percussion",
   lyrics: "",
+  soundEffect: false,
   structure: "seamless loop",
   temperature: 1,
   topK: 250,
@@ -94,6 +96,24 @@ export const audioPresets: AudioPreset[] = [
     structure: "intro, development, climax",
     bpm: 84,
     durationSeconds: 12,
+  },
+];
+
+export const soundEffectPresets: SoundEffectPreset[] = [
+  {
+    name: "ドアを閉める音",
+    prompt: "heavy wooden door slamming shut, deep thud, short room echo, close microphone",
+    durationSeconds: 3,
+  },
+  {
+    name: "窓に当たる雨",
+    prompt: "steady rain hitting a window, soft distant thunder, indoor field recording",
+    durationSeconds: 15,
+  },
+  {
+    name: "レーザーの発射音",
+    prompt: "retro sci-fi laser shot, fast falling pitch, bright synthetic zap, dry",
+    durationSeconds: 2,
   },
 ];
 

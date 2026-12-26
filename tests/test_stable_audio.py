@@ -65,7 +65,7 @@ def _manifest(root: Path) -> ModelManifest:
         local_path=str(root),
         loader="stable_audio_3_loader",
         default_params={"duration_seconds": 2, "inference_steps": 8},
-        tags=["audio", "music", "full-length"],
+        tags=["audio", "music", "full-length", "sound-effects"],
     )
 
 
@@ -113,6 +113,28 @@ def test_sends_the_tempo_as_text_and_records_only_what_is_used(generator, root) 
     assert (metadata["sampling_rate"], metadata["channels"]) == (44_100, 2)
     assert metadata["duration_seconds_generated"] == 2.0
     assert not {"temperature", "guidance_scale"} & metadata["params"].keys()
+
+
+def test_a_sound_effect_gets_no_music_words_and_keeps_its_attack(generator, root) -> None:
+    metadata = generator.run(
+        _request("door slam", sound_effect=True, bpm=90, genre="jazz", mood="dark")
+    ).metadata
+
+    sent = json.loads((root / "last.json").read_text(encoding="utf-8"))
+    assert sent["prompt"] == "TrackType: SFX, door slam"
+    assert metadata["params"]["sound_effect"] is True
+    assert (metadata["params"]["bpm"], metadata["params"]["genre"]) == (None, None)
+    fades = metadata["audio_postprocess"]["steps"][1]
+    assert (fades["fade_in_samples"], fades["fade_out_seconds"]) == (0, 0.05)
+
+
+def test_sound_effects_need_a_model_that_can_make_them(generator) -> None:
+    with pytest.raises(ValueError, match="must be a boolean"):
+        generator.validate_request(_request(sound_effect="yes"))
+    generator.model_service.get_manifest(None, media_type="audio").tags.remove("sound-effects")
+    generator.validate_request(_request(sound_effect=False))
+    with pytest.raises(ValueError, match="does not support sound effects"):
+        generator.validate_request(_request(sound_effect=True))
 
 
 def test_an_unseeded_clip_records_the_seed_it_used(generator, monkeypatch) -> None:

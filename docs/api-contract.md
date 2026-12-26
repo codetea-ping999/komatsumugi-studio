@@ -386,6 +386,9 @@ Behavior:
 - `availability_message` はUIへ表示可能なローカルfile readiness理由で、不足時は不足ファイルを列挙します
 - `supports_negative_prompt` は negative prompt が生成に使われるかどうかです。image で `pipeline_class` が
   `FluxPipeline` のモデルは `false`、それ以外は `true` です
+- `lora_base_model` は image モデルに合う LoRA の種類（`SDXL` / `FLUX`）です。image 以外は `null` です。
+  `GET /catalog/loras` の `base_model`（`SD 1.5` / `SD 2` / `SDXL` / `FLUX`、判別できなければ `null`）と
+  違う LoRA を指定した job は、モデルを読み込む前に失敗します
 
 完全レスポンス:
 
@@ -411,7 +414,8 @@ Behavior:
       "availability_message": "Diffusers model files are ready.",
       "install_path": "/Users/me/Creative_AI_Studio/models/image/sdxl",
       "supports_local_install": true,
-      "supports_negative_prompt": true
+      "supports_negative_prompt": true,
+      "lora_base_model": "SDXL"
     }
   ]
 }
@@ -546,6 +550,7 @@ Behavior:
 | 422 | `not_supported` | endpoint で動くモデル、または中身を確認できない runtime |
 | 507 | `insufficient_space` | 空き容量が足りない |
 - `supports_negative_prompt`
+- `lora_base_model`
 
 ## Projects
 
@@ -822,6 +827,8 @@ output も削除し、部分成功の asset は作成しません。
 `tags` に `song` があるモデル（ACE-Step / ACE Music V1 Flash）は、`params.lyrics`（3,000 文字まで）と
 2〜180 秒の `duration_seconds` を受け付けます。歌詞を省くと歌のない曲になります。
 `full-length` があるモデル（Stable Audio 3 Medium）は 2〜380 秒を受け付けますが、歌詞は使えません。
+`sound-effects` があるモデル（同じく Stable Audio 3 Medium）では、`params.sound_effect: true` で効果音を作れます。
+このとき `bpm` / `mood` / `genre` / `instruments` / `structure` は使われません。
 
 `music` / `speech` とも `params.postprocess`（既定 `true`）で正規化・トリム・フェードの
 共有 chain（`core/audio/postprocess.py`）を制御できます。`false` を指定すると chain は

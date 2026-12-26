@@ -10,6 +10,10 @@ describe("friendlyError", () => {
     ["Failed to fetch", /API に接続/],
     ["VOICEVOX engine is not running at http://127.0.0.1:50021. Start VOICEVOX and try again.", /VOICEVOX を起動/],
     ["MPS backend out of memory (MPS allocated: 40 GB)", /メモリ/],
+    [
+      "LoRA 'old.safetensors' is made for SD 1.5, but model 'sdxl' needs SDXL LoRAs.",
+      /この LoRA は選んだモデルに合いません/,
+    ],
     ["body.prompt: String should have at least 1 character", /プロンプトを入力/],
   ])("explains %s", (raw, expected) => {
     expect(friendlyError(raw, t)).toMatch(expected);

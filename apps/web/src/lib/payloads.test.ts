@@ -28,6 +28,7 @@ const baseValues: PromptFormSubmitValues = {
   genre: "electronic",
   instruments: "warm analog synth, soft percussion",
   lyrics: "",
+  soundEffect: false,
   structure: "seamless loop",
   temperature: 1,
   topK: 250,
@@ -122,6 +123,14 @@ describe("generation payloads", () => {
     expect(
       buildGeneratePayload({ ...audio, lyrics: "[Verse]\n灯台まで走れ" }, null).params,
     ).toMatchObject({ lyrics: "[Verse]\n灯台まで走れ" });
+  });
+
+  it("sends only the length for a sound effect", () => {
+    const payload = buildGeneratePayload(
+      { ...baseValues, mediaType: "audio", soundEffect: true, durationSeconds: 3 },
+      null,
+    );
+    expect(payload.params).toEqual({ duration_seconds: 3, sound_effect: true });
   });
 
   it("adds AudioCraft extend stride only for a long-form draft", () => {

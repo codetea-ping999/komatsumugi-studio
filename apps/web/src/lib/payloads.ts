@@ -35,6 +35,14 @@ function buildGenerationPayload(
     return { ...common, output_format: "wav", params: {} };
   }
 
+  if (values.mediaType === "audio" && values.soundEffect) {
+    return {
+      ...common,
+      output_format: values.outputFormat || "wav",
+      params: { duration_seconds: values.durationSeconds, sound_effect: true },
+    };
+  }
+
   if (values.mediaType === "audio") {
     return {
       ...common,

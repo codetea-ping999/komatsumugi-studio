@@ -141,6 +141,25 @@ export const en: Record<string, string> = {
   "例：[Verse]\n灯台まで走れ\n[Chorus]\n朝が来る前に": "e.g. [Verse]\nRun to the lighthouse\n[Chorus]\nBefore the morning comes",
   "空欄なら歌のない曲になります。[Verse] や [Chorus] の行で区切ると構成が伝わります。": "Leave empty for an instrumental. Lines such as [Verse] and [Chorus] mark the song's sections.",
   "このモデルの提供元：": "Model by ",
+  "（{base} 用）": " (for {base})",
+  "この LoRA は {base} 用のため、選んだモデルでは使えません。別の LoRA を選ぶか、LoRA を外してください。":
+    "This LoRA is for {base} and does not work with the selected model. Pick another LoRA or remove it.",
+  "この LoRA は選んだモデルに合いません。別の LoRA を選ぶか、「ベースモデルのみ」にしてください。":
+    "This LoRA does not fit the selected model. Pick another LoRA, or choose Base model only.",
+  "作るもの": "Create",
+  "音楽": "Music",
+  "効果音": "Sound effect",
+  "効果音の下書き": "Sound effect draft",
+  "効果音の長さを決めます": "Set how long the sound effect is",
+  "何の音がどう鳴るかを書きます": "Describe what makes the sound and how it sounds",
+  "何の音かと長さを決めて、すぐに再生できる効果音を作ります。":
+    "Describe a sound and its length to make an effect you can play right away.",
+  "例：heavy wooden door slamming shut, short echo": "e.g. heavy wooden door slamming shut, short echo",
+  "指示文は英語で、何の音がどう鳴るかを書いてください。":
+    "In English, describe what makes the sound and how it sounds.",
+  "ドアを閉める音": "Door slam",
+  "窓に当たる雨": "Rain on a window",
+  "レーザーの発射音": "Laser shot",
   "指示文は英語で書いてください。歌のない曲を作ります。": "Write the prompt in English. Makes instrumental music.",
   "キャラクター": "Character",
   "キャンセル": "Cancel",

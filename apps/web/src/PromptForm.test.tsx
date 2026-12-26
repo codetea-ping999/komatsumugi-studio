@@ -416,6 +416,87 @@ describe("PromptForm", () => {
     );
   });
 
+  it("makes a sound effect without the music controls", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    const stable: ModelOption = {
+      ...storyboardModel,
+      id: "stable-audio-3-medium",
+      displayName: "Stable Audio 3 Medium",
+      tags: ["audio", "music", "stability-ai", "full-length", "sound-effects"],
+      defaultParams: { duration_seconds: 30 },
+    };
+    const musicOnly: ModelOption = { ...stable, id: "music-only", displayName: "Music", tags: [] };
+    render(
+      <PromptForm
+        mediaType="audio"
+        modelOptions={[stable, musicOnly]}
+        initialValues={{ modelId: stable.id, durationSeconds: 240 }}
+        submitLabel="Create"
+        onSubmit={handleSubmit}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText("作るもの"), "effect");
+    expect((screen.getByLabelText("長さ（秒）") as HTMLInputElement).value).toBe("5");
+    for (const label of ["BPM", "雰囲気", "ジャンル", "構成", "楽器"]) {
+      expect(screen.queryByLabelText(label)).toBeNull();
+    }
+    await user.click(screen.getByRole("button", { name: "ドアを閉める音" }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(handleSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ soundEffect: true, durationSeconds: 3 }),
+    );
+
+    // A model without the feature falls back to music.
+    await user.selectOptions(screen.getByLabelText("モデル"), musicOnly.id);
+    expect(screen.queryByLabelText("作るもの")).toBeNull();
+    expect(screen.getByLabelText("BPM")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(handleSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ soundEffect: false }));
+  });
+
+  it("does not submit a LoRA made for another base model", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    const sdxl: ModelOption = {
+      ...storyboardModel,
+      id: "sdxl",
+      displayName: "SDXL",
+      loraBaseModel: "SDXL",
+    };
+    const lora = (id: string, baseModel: string | null) => ({
+      id,
+      displayName: id,
+      path: `/loras/${id}`,
+      relativePath: id,
+      baseModel,
+    });
+    render(
+      <PromptForm
+        mediaType="image"
+        modelOptions={[sdxl]}
+        loraOptions={[lora("old", "SD 1.5"), lora("fits", "SDXL"), lora("unknown", null)]}
+        initialValues={{ modelId: "sdxl", prompt: "a cat", loraPath: "/loras/old" }}
+        submitLabel="Create"
+        onSubmit={handleSubmit}
+      />,
+    );
+
+    const option = (name: string) => screen.getByRole("option", { name }) as HTMLOptionElement;
+    expect(option("old（SD 1.5 用）").disabled).toBe(true);
+    expect(option("fits").disabled).toBe(false);
+    expect(option("unknown").disabled).toBe(false);
+    expect(screen.getByRole("alert").textContent).toContain("SD 1.5 用");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(handleSubmit).not.toHaveBeenCalled();
+
+    await user.selectOptions(screen.getByLabelText("画風（LoRA）"), "/loras/fits");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(handleSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it("submits structured MusicGen composition and sampling controls", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();
@@ -809,6 +890,7 @@ describe("studio helpers", () => {
       genre: "electronic",
       instruments: "warm analog synth, soft percussion",
       lyrics: "",
+      soundEffect: false,
       structure: "seamless loop",
       temperature: 1,
       topK: 250,

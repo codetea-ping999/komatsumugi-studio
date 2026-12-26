@@ -49,6 +49,11 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
       "メモリが足りませんでした。サイズや別案の数を小さくするか、ほかの重いアプリを閉じてから試してください。",
   },
   {
+    pattern: /^(ValueError: )?LoRA .+ is made for .+, but model .+ needs/i,
+    message:
+      "この LoRA は選んだモデルに合いません。別の LoRA を選ぶか、「ベースモデルのみ」にしてください。",
+  },
+  {
     pattern: /does not support task_type=/i,
     message: "選んだモデルはこの種類の生成に対応していません。別のモデルを選んでください。",
   },
