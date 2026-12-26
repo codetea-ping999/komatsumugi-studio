@@ -218,6 +218,8 @@ export function PromptForm({
   const selectedModel = modelOptions.find(
     (option) => option.id === formValues.modelId,
   );
+  const isLearnedVideoSelected =
+    mediaType === "video" && selectedModel?.tags.includes("learned") === true;
   const isLongFormAudio =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
   const isSpeech = mediaType === "audio" && selectedModel?.taskType === "text-to-speech";
@@ -572,7 +574,9 @@ export function PromptForm({
                 ? t("作りたい音楽を書いてください")
                 : mediaType === "3d"
                   ? t("作りたい立体を書いてください（例：金色のドーナツ、青い結晶）")
-                  : t("作りたい動画（絵コンテ）の場面を書いてください")
+                  : isLearnedVideoSelected
+                    ? t("ローカルAI動画にしたい場面と動きを書いてください")
+                    : t("作りたい動画（絵コンテ）の場面を書いてください")
           }
           value={formValues.prompt}
           onChange={(event) => setFieldValue("prompt", event.target.value)}
@@ -956,7 +960,11 @@ export function PromptForm({
         <div className="form-section__header">
           <div>
             <h3>{t("基本の設定")}</h3>
-            <p>{t("長さ、カメラの動き、絵コンテの見た目を決めます")}</p>
+            <p>
+              {isLearnedVideoSelected
+                ? t("以下は絵コンテ用の設定です。ローカルAI動画で使える設定はモデルによって異なります。")
+                : t("長さ、カメラの動き、絵コンテの見た目を決めます")}
+            </p>
           </div>
         </div>
 
@@ -1366,7 +1374,11 @@ export function PromptForm({
                 ? t("雰囲気、テンポ、長さを先に決めて、すぐに再生できるローカルループを作ります。")
                 : mediaType === "3d"
                   ? t("プロンプトから GLB の立体を作り、プレビュー画像で形と色を確かめます。")
-                  : t("プロンプトを絵コンテ動画にして、構図とカメラの動きをすばやく確かめます。")}
+                  : isLearnedVideoSelected
+                    ? t("選択中：ローカルAI動画（{model}）。プロンプトから動画を生成します。", { model: selectedModel?.displayName ?? "" })
+                    : selectedModel
+                      ? t("選択中：絵コンテ（AI動画ではありません）。構図とカメラの動きを確認します。")
+                      : t("動画モデルを選び、見せたい場面を書きます。")}
           </p>
         </div>
 
