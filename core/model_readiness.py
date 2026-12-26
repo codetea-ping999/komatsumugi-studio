@@ -28,6 +28,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 STATUS_READY = "ready"
 STATUS_CONFIGURED = "configured"
+STATUS_NOT_RUNNING = "not_running"
 STATUS_MISSING_FILES = "missing_files"
 STATUS_INVALID_CONFIGURATION = "invalid_configuration"
 STATUS_SCAFFOLD = "scaffold"
@@ -59,6 +60,9 @@ _AUDIOCRAFT_T5_FILES: tuple[str, ...] = (
     "model.safetensors",
     "spiece.model",
 )
+
+#: ``GET /models`` waits at most this long for a local engine to answer.
+_ENGINE_PROBE_TIMEOUT_SECONDS = 0.5
 
 #: Runtimes whose local files this module can actually validate. Only these may
 #: receive files through ``POST /models/{model_id}/install``: for any other runtime
@@ -116,6 +120,48 @@ def evaluate_manifest_readiness(
         manifest_id=getattr(manifest, "id", None),
         repo_root=repo_root,
     )
+
+
+def evaluate_manifest_availability(
+    manifest: ManifestLike,
+    *,
+    repo_root: Path | None = None,
+) -> ModelReadiness:
+    """Readiness as the Studio shows it: a local engine must also be answering.
+
+    ``evaluate_manifest_readiness`` only checks files and configuration, so
+    VOICEVOX counted as usable on every machine, installed or not. Asking the
+    engine takes one short request to the configured (loopback) address.
+    """
+
+    readiness = evaluate_manifest_readiness(manifest, repo_root=repo_root)
+    if manifest.runtime != "voicevox_http" or readiness.status != STATUS_CONFIGURED:
+        return readiness
+    return _probe_voicevox(getattr(manifest, "remote_ref", None))
+
+
+def _probe_voicevox(remote_ref: str | None) -> ModelReadiness:
+    import os
+
+    import httpx
+
+    from core.models.audio_runtimes import audio_endpoint_origin, resolve_audio_endpoint
+
+    base_url = resolve_audio_endpoint(
+        os.getenv("VOICEVOX_BASE_URL", "").strip() or remote_ref or ""
+    )
+    origin = audio_endpoint_origin(base_url)
+    try:
+        response = httpx.get(
+            f"{base_url}/version", timeout=_ENGINE_PROBE_TIMEOUT_SECONDS, trust_env=False
+        )
+        response.raise_for_status()
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return ModelReadiness(
+            STATUS_NOT_RUNNING,
+            f"VOICEVOX is not running at {origin}. Install and start VOICEVOX, then check again.",
+        )
+    return ModelReadiness(STATUS_READY, f"VOICEVOX is running at {origin}.")
 
 
 def evaluate_manifest_payload(
@@ -678,12 +724,14 @@ __all__ = [
     "LOCAL_INSTALL_RUNTIMES",
     "STATUS_INVALID_CONFIGURATION",
     "STATUS_MISSING_FILES",
+    "STATUS_NOT_RUNNING",
     "STATUS_READY",
     "STATUS_SCAFFOLD",
     "WEIGHT_PATTERNS",
     "ManifestLike",
     "ModelReadiness",
     "diffusers_pipeline_readiness",
+    "evaluate_manifest_availability",
     "evaluate_manifest_payload",
     "evaluate_manifest_readiness",
     "evaluate_readiness",

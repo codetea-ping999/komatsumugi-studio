@@ -130,6 +130,7 @@ class StartStudioScriptTests(unittest.TestCase):
             api_launch = next(line for line in launches if "run_api_dev.sh" in line)
             web_launch = next(line for line in launches if "npm --prefix" in line)
             self.assertIn("|5174|", api_launch)
+            self.assertTrue(api_launch.endswith("run_api_dev.sh --no-reload"), api_launch)
             self.assertIn("http://127.0.0.1:8123|5174|", web_launch)
             self.assertEqual(
                 web_launch,

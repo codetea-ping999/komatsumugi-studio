@@ -572,6 +572,15 @@ def _protected_entries(destination: Path, tracked: frozenset[str] | None) -> set
     return protected
 
 
+def occupied_entries(destination: Path) -> list[str]:
+    """Names in the install location that only a confirmed replace may move aside."""
+
+    if not destination.is_dir():
+        return []
+    protected = _protected_entries(destination, git_tracked_files(destination))
+    return sorted(entry.name for entry in destination.iterdir() if entry.name not in protected)
+
+
 def _model_index_signature(path: Path) -> dict[str, Any] | None:
     """The parts of a ``model_index.json`` that decide which files a pipeline loads."""
 

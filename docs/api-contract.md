@@ -30,6 +30,7 @@ http://127.0.0.1:8000
 | Gallery | `GET` | `/gallery/{asset_id}` | 右インスペクタ用素材 detail |
 | Gallery | `POST` | `/gallery/{asset_id}/reuse` | 派生生成 |
 | Gallery | `POST` | `/gallery/{asset_id}/export` | 素材 export |
+| Gallery | `GET` | `/gallery/{asset_id}/download` | 素材ファイルのダウンロード |
 | Gallery | `PATCH` | `/gallery/{asset_id}/project` | 素材と source job の project 再割当て |
 | Jobs | `GET` | `/jobs/{job_id}` | polling / 最新状態取得 |
 | Jobs | `POST` | `/jobs/{job_id}/cancel` | queued / running job の cancel 要求 |
@@ -380,7 +381,9 @@ Behavior:
 - diffusers runtime は `model_index.json` に記載された component ごとに設定ファイル、tokenizer語彙、完全な weight set (`*.safetensors` / `*.bin`) が必要です。shardはindexの参照先または連番がすべて揃うまでreadyになりません
 - transformers runtime は `config.json`、完全なweight set、processor設定、tokenizer設定と語彙が必要です
 - learned runtime はadapter entrypoint、`pipeline_path` の component設定、weight一式が揃った場合だけ`is_available=true`です
-- `runtime_status` は `ready | missing_files | scaffold` のいずれかです
+- `runtime_status` は主に `ready | missing_files | not_running | scaffold` です。`not_running` は
+  VOICEVOX だけが返し、設定した loopback の engine が `GET /version` に 0.5 秒以内に応答しなかった
+  ことを表します（`is_available=false`）
 - `availability_message` はUIへ表示可能なローカルfile readiness理由で、不足時は不足ファイルを列挙します
 - `supports_negative_prompt` は negative prompt が生成に使われるかどうかです。image で `pipeline_class` が
   `FluxPipeline` のモデルは `false`、それ以外は `true` です
@@ -761,6 +764,14 @@ Response:
 }
 ```
 
+`destination_name` を省くと、プロンプトの先頭と作成日から付けた名前で保存します。
+
+### GET /gallery/{asset_id}/download
+
+素材ファイルを添付（`Content-Disposition: attachment`）として返します。名前は export の既定と同じです。
+
+export と download は、素材の記録はあるのにファイルが無いとき `409` を返します。
+
 ### PATCH /gallery/{asset_id}/project
 
 Request:
@@ -957,6 +968,51 @@ asset は `project_id` に属している必要があります。属さない as
   "status": "queued"
 }
 ```
+
+## Prompts
+
+画像の指示文を、生成する前に整えるための API です。ジョブは作らず、何も保存しません。
+
+### GET /prompts/helpers
+
+このパソコンで動いている言語モデルのサーバーと、使えるモデルを返します。見つからなければ `servers` は空です。
+探す先は `127.0.0.1` の 8080（Strata / llama.cpp）、11434（Ollama）、1234（LM Studio）です。
+`LOCAL_PROMPT_LLM_URL` を設定すると、そこだけを見ます。loopback 以外の URL は
+`ALLOW_REMOTE_TEXT_ENDPOINTS=true` が無いかぎり 422 です。
+
+```json
+{ "servers": [{ "id": "ollama", "name": "Ollama", "models": ["qwen2.5:14b"] }] }
+```
+
+### POST /prompts/organize
+
+```json
+{
+  "prompt": "灯台を守る小さなロボット",
+  "negative_prompt": "文字",
+  "model_id": "sdxl",
+  "framing": { "shot": "full", "angle": "low" },
+  "helper": { "server_id": "ollama", "model": "qwen2.5:14b" }
+}
+```
+
+- `framing`（任意）: `people`（none / one / two）、`shot`（face / waist / full / wide）、
+  `angle`（eye / low / high / side / back）。
+  空文字は「指定なし」。英語の言葉は `core/prompting/framing.py` の表だけで決まります。
+- `helper`（任意）: 省くと言語モデルを使わず、構図の言葉だけを先頭に足します。
+- `model_id`（任意）: タグに `anime` を持つモデルには、文ではなくタグの形で書きます。
+
+```json
+{
+  "prompt": "full body shot, head to feet in frame, low angle view from below, a small robot...",
+  "negative_prompt": "text, cropped, out of frame, cut off feet",
+  "summary_ja": "灯台を守る小さなロボットの全身です。",
+  "warnings": []
+}
+```
+
+`warnings` は `japanese_left`（日本語が残っている）と `too_long`（後ろが読まれないおそれ）です。
+知らない構図は 422、言語モデルに届かない・使えない返事が 2 回続いたときは 502 です。
 
 ## Metrics
 

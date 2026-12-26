@@ -195,6 +195,28 @@ def test_lora_runtime_mutation_occurs_while_lease_is_active(tmp_path, monkeypatc
     assert result.metadata["lora_scale"] == 0.8
 
 
+@pytest.mark.parametrize("with_lora", [False, True])
+def test_null_lora_scale_is_treated_as_unspecified(tmp_path, monkeypatch, with_lora):
+    # Replaying an image made without a LoRA sends back the recorded
+    # ``lora_path: None`` / ``lora_scale: None``.
+    generator, *_ = _build(tmp_path, monkeypatch)
+    lora_file = tmp_path / "style.safetensors"
+    lora_file.write_bytes(b"fake-lora")
+
+    result = generator.run(
+        _request(
+            width=64,
+            height=64,
+            steps=1,
+            lora_path=str(lora_file) if with_lora else None,
+            lora_scale=None,
+        )
+    )
+
+    assert result.status == "succeeded"
+    assert result.metadata["lora_scale"] == (1.0 if with_lora else None)
+
+
 def test_invalid_numeric_parameters_do_not_invalidate_a_healthy_runtime(tmp_path, monkeypatch):
     generator, service, cache, loader, pipelines = _build(tmp_path, monkeypatch)
     # Populate the cache with a healthy, already-loaded runtime first.

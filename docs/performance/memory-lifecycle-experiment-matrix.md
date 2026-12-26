@@ -240,17 +240,15 @@ control 群**として使います。`S1` の値がこの workload で説明で�
 3. job を 1 件も投げずに 60 秒待ち、もう一度 `B2` を取る（`B2_60s` として記録）
 4. `B2_60s` − `B2` が有意に増えている場合、control plane 自体に drift がある
 
-**`scripts/run_api_dev.sh` は使わないでください。** このスクリプトは `--reload` を無条件
-で渡すため、uvicorn が reloader supervisor と worker の 2 process に分かれます。起動時に
+**`scripts/run_api_dev.sh` は使わないでください。** このスクリプトは既定で `--reload` を
+渡すため、uvicorn が reloader supervisor と worker の 2 process に分かれます。起動時に
 得られる PID は supervisor 側で、`bootstrap` を import して `/health` を返すのは fork
 された子です。supervisor の `rss_kib` を測ると `control_plane_overhead` と
 `import_overhead` が 0 付近か負になり、§7 で `S1`〜`S4` を 1 セッションとして続ける以上
 `runtime_load_overhead` と `unload_residual` まで同じ誤った基準線を引き継ぎます。
 
-なお `.env.example` と `setup.sh` にある `API_RELOAD` は **どのコードからも読まれていない
-死んだ変数**です（`grep -rn API_RELOAD` の一致は宣言側だけ）。`API_RELOAD=false` を付けて
-も reloader は止まりません。reloader を外す唯一の方法は、上のように `--reload` を渡さず
-uvicorn を直接起動することです。
+どうしても使う場合は `scripts/run_api_dev.sh --no-reload` か `API_RELOAD=false` で reloader を
+外してください（以前の版では `API_RELOAD` は読まれず、効きませんでした）。
 
 **model runtime を一切 load しない**ことがこのシナリオの条件です。ここが崩れると §8 の
 分離が成立しません。

@@ -941,6 +941,23 @@ class AssemblyGeneratorTests(unittest.TestCase):
         self.assertIs(loaded, sentinel)
         self.assertEqual(truetype.call_args_list[0].args[0], "NotoSansCJK-Regular.ttc")
 
+    def test_windows_japanese_font_is_used_before_latin_only_fonts(self) -> None:
+        # A stock Windows host has Arial but no Noto/Hiragino, and Arial draws
+        # Japanese as tofu boxes.
+        installed = {"YuGothM.ttc", "meiryo.ttc", "msgothic.ttc", "Arial.ttf"}
+
+        def load(name: str, size: int) -> str:
+            if name not in installed:
+                raise OSError(name)
+            return name
+
+        with mock.patch.object(
+            assembly_module.ImageFont, "truetype", side_effect=load
+        ):
+            self.assertEqual(assembly_module._load_font(24), "YuGothM.ttc")
+            installed -= {"YuGothM.ttc", "meiryo.ttc"}
+            self.assertEqual(assembly_module._load_font(24), "msgothic.ttc")
+
     def test_subtitle_pixels_stay_within_the_selected_safe_area_bounds(self) -> None:
         # #241 acceptance criterion: "Subtitle boxes remain inside the
         # selected safe-area bounds". Render a portrait timeline with a long

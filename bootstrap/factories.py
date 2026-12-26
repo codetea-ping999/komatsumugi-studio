@@ -19,6 +19,7 @@ from core.models import (
     create_default_loader_registry,
     release_runtime,
     resolve_media_cache_limits,
+    evaluate_manifest_readiness,
 )
 from core.feedback import FeedbackRepository
 from core.projects import ProjectRepository
@@ -139,7 +140,10 @@ def create_default_model_service(
     resolved_max_cached_models = _resolve_max_cached_models(max_cached_models)
 
     registry = ModelRegistry(manifest_root=resolved_manifest_root)
-    resolver = ModelResolver(registry)
+    resolver = ModelResolver(
+        registry,
+        is_ready=lambda manifest: evaluate_manifest_readiness(manifest).is_ready,
+    )
     loader_registry = create_default_loader_registry()
     runtime_cache = ModelRuntimeCache(
         max_entries=resolved_max_cached_models,

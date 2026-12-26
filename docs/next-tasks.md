@@ -100,7 +100,7 @@
 | 優先度 | 状態 | タスク | 内容 |
 | --- | --- | --- | --- |
 | P0 | Done | PR #409 のマージ | レビュー解決分は検証済み（Python 1269 / Web 80 / Rust 16 / .app+DMG / smoke ALL PASS）。リリース可否をレビューして `main` へマージ。マージ前に runbook の HEAD 表記を更新する（2026-10-01 に merge 済み） |
-| P0 | Todo | anime-sdxl / ssd-1b の weight 再配置 | `git clean -dfx` で gitignore された `models/` が消失。`scripts/setup_anime_sdxl.py` 等を再実行して復元（ローカル実機 / ネットワーク必要）。`models/` はコミットしない |
+| P0 | Todo | anime-sdxl / ssd-1b の weight 再配置 | `git clean -dfx` で gitignore された `models/` が消失。「準備」画面から再ダウンロードして復元（ローカル実機 / ネットワーク必要）。`models/` はコミットしない |
 | P1 | Todo | tray autostart トグルの実 UI 操作検証 | accessibility 権限のある GUI で「OFF 初期状態 → `Start on login` 有効化 → `~/Library/LaunchAgents/` の plist 生成 → 無効化 → plist 除去」を 1 回実施し記録 |
 | P1 | Todo | DMG 配布の署名 / notarization | ADR §11: macOS は直接配布（Mac App Store 非対応）。`cargo tauri build` の unsigned DMG を検証・配布対象にできる状態にする |
 | P2 | Future | BackendSupervisor（動的 endpoint / 起動管理） | DesktopRuntime 境界（ADR ¶3 / §7a）経由で React を変えずに動的 endpoint・backend 起動監視を提供。**Rust シェルから Python/FastAPI を spawn しない**不変条件は守る |

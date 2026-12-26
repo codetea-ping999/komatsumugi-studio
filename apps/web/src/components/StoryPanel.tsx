@@ -1,3 +1,5 @@
+import { placeholderNote } from "../lib/placeholderModels";
+import { hasJapanese } from "../lib/promptLanguage";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyStoryResult,
@@ -23,10 +25,13 @@ import {
   type StoryScene,
   type StorySummary,
 } from "../lib/storyApi";
+import { useStoredText } from "../hooks/useStoredText";
 import { useT } from "../i18n";
 import { StudioHttpError } from "../studioClient";
+import { friendlyError } from "../lib/friendlyError";
 import { jobStatusLabel } from "../lib/jobStatus";
 import { readPendingStage, storePendingStage, type PendingStoryStage } from "../lib/storySession";
+import { StudioNotices } from "./StudioNotices";
 
 /** The scene role (and, for `visual`, how) a generation request is in flight for. */
 type BusyScene = {
@@ -36,13 +41,22 @@ type BusyScene = {
 };
 
 export type StoryPanelProps = {
+  /** The text model only fills in templates, so say so before writing. */
+  writesFromTemplate?: boolean;
   /** Text model to write with; empty falls back to the API default. */
   modelId: string;
   projectId?: string;
-  /** Poll a job until it is terminal; returns the final status. */
-  awaitJob: (jobId: string) => Promise<string>;
+  /** Poll a job until it is terminal; returns how it ended. */
+  awaitJob: (jobId: string) => Promise<JobOutcome>;
+  /** Ask the API to stop a job. */
+  onCancelJob?: (jobId: string) => Promise<void>;
+  /** No image model is placed, so an image job could only fail. */
+  isImageModelMissing?: boolean;
+  onOpenSetup?: () => void;
   /** A scene clip or the exported MP4 was saved, so the library list is stale. */
   onAssetSaved?: () => void;
+  /** Turning true reloads what could not be read while the API was away. */
+  isApiReachable?: boolean | null;
   /** Story to reopen when the panel is shown again. */
   initialStoryId?: string;
   /** Fires with the open story's id whenever its content was (re)read. */
@@ -58,6 +72,7 @@ export type StoryPanelProps = {
 };
 
 type LoadState = "loading" | "ready" | "error";
+export type JobOutcome = { status: string; errorMessage?: string | null };
 
 const formatLabels: Record<string, string> = {
   "short-video": "ショート動画",
@@ -125,8 +140,10 @@ function StoryScenes({
   onGenerateSceneNarration,
   onGenerateRole,
   busyScene,
+  isImageModelMissing,
 }: {
   detail: StoryDetail;
+  isImageModelMissing: boolean;
   onGenerateSceneImage?: (scene: StoryScene) => void;
   onGenerateSceneNarration?: (scene: StoryScene) => void;
   onGenerateRole?: (
@@ -165,6 +182,11 @@ function StoryScenes({
 
   return (
     <div className="story-scene-table__scroll">
+      {scenes.some((scene) => hasJapanese(scene.image_prompt)) ? (
+        <p className="model-availability-note">
+          {t("画像と音楽のモデルは英語の指示で学習しています。日本語のままでは、場面の内容が絵や曲に出ないことがあります。「画像を入力欄へ」を押すと、英語に書き直してから作れます。")}
+        </p>
+      ) : null}
       <table className="story-scene-table">
         <caption>
           {t("{count} シーン / {seconds} 秒", { count: scenes.length, seconds: totalDuration.toFixed(1) })}
@@ -259,6 +281,7 @@ function StoryScenes({
                                 : role === "narration"
                                   ? Boolean(scene.narration.trim())
                                   : Boolean(scene.bgm_mood.trim());
+                            const lacksModel = role === "visual" && isImageModelMissing;
                             const isFilled = Boolean(scene.asset_ids[role]);
                             const isProceduralBusy =
                               busyScene?.sceneId === scene.id &&
@@ -270,10 +293,13 @@ function StoryScenes({
                                   type="button"
                                   className="secondary-button"
                                   onClick={() => onGenerateRole(scene, role)}
-                                  disabled={!hasSource || Boolean(busyScene)}
+                                  disabled={!hasSource || lacksModel || Boolean(busyScene)}
                                   aria-busy={isBusy}
+                                  aria-describedby={lacksModel ? "story-image-model-missing" : undefined}
                                   title={
-                                    hasSource
+                                    lacksModel
+                                      ? t("画像モデルがまだ置かれていません")
+                                      : hasSource
                                       ? isFilled
                                         ? t("{role}を作り直す", { role: t(sceneRoleLabels[role]) })
                                         : t("{role}を生成してこのシーンに紐付ける", { role: t(sceneRoleLabels[role]) })
@@ -297,13 +323,13 @@ function StoryScenes({
                                     aria-busy={isProceduralBusy}
                                     title={
                                       hasSource
-                                        ? t("モデル不要の絵コンテ動画を生成して、このシーンに紐付ける")
+                                        ? t("文字と図形だけの絵コンテ動画（AI なし）を作って、このシーンに紐付ける")
                                         : t("ビジュアルのもとになる画像プロンプトがありません")
                                     }
                                   >
                                     {isProceduralBusy
                                       ? t("絵コンテ動画を生成中…")
-                                      : t("絵コンテ動画を生成（モデル不要）")}
+                                      : t("絵コンテ動画を作る（AI なし）")}
                                   </button>
                                 ) : null}
                               </Fragment>
@@ -361,8 +387,13 @@ export function StoryPanel({
   onGenerateSceneNarration,
   sceneModelIds,
   initialStoryId = "",
+  isApiReachable,
+  onCancelJob,
+  isImageModelMissing = false,
+  onOpenSetup,
   onStoryUpdated,
   refreshRevision = 0,
+  writesFromTemplate = false,
 }: StoryPanelProps) {
   const t = useT();
   const [stories, setStories] = useState<StorySummary[]>([]);
@@ -371,8 +402,8 @@ export function StoryPanel({
   const [selectedStoryId, setSelectedStoryId] = useState("");
   const [detail, setDetail] = useState<StoryDetail | null>(null);
   const [detailState, setDetailState] = useState<LoadState>("ready");
-  const [title, setTitle] = useState("");
-  const [premise, setPremise] = useState("");
+  const [title, setTitle] = useStoredText("story-title");
+  const [premise, setPremise] = useStoredText("story-premise");
   const [storyFormat, setStoryFormat] = useState("short-video");
   const [genre, setGenre] = useState("");
   const [tone, setTone] = useState("");
@@ -389,6 +420,7 @@ export function StoryPanel({
   const [isCreating, setIsCreating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [pending, setPending] = useState<PendingStoryStage | null>(readPendingStage);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [busyScene, setBusyScene] = useState<BusyScene | null>(null);
   const [isAssembling, setIsAssembling] = useState(false);
   const [scriptSceneId, setScriptSceneId] = useState("");
@@ -398,7 +430,8 @@ export function StoryPanel({
   // A stage that was still being written wins: its result has to be applied.
   const initialStoryIdRef = useRef(pending?.storyId ?? initialStoryId);
   const stageToResume = useRef(pending);
-  // Read after an await, when the person may have opened another story or left.
+  // Read after an await, when the person may have moved on to another story or
+  // left the screen.
   const selectedStoryIdRef = useRef("");
   const isMounted = useRef(true);
   useEffect(() => {
@@ -469,6 +502,21 @@ export function StoryPanel({
   }, [loadDetail, selectedStoryId]);
 
   useEffect(() => {
+    if (!isApiReachable) return;
+    if (listState === "error") {
+      void refreshStories().then((items) => {
+        const resumeId = initialStoryIdRef.current;
+        if (items.some((entry) => entry.id === resumeId)) {
+          setSelectedStoryId((current) => current || resumeId);
+        }
+      });
+    }
+    if (detailState === "error") void loadDetail(selectedStoryId);
+    // Once per recovery: a failure that is not the connection must not loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isApiReachable]);
+
+  useEffect(() => {
     if (detail) {
       onStoryUpdated?.(detail.story.id);
     }
@@ -500,6 +548,10 @@ export function StoryPanel({
     // Selecting a story already loads it; only a new revision re-reads here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshRevision]);
+
+  const needsReload = listState === "error" || detailState === "error";
+  const clearError = useCallback(() => setError(""), []);
+  const clearNotice = useCallback(() => setNotice(""), []);
 
   const story = detail?.story ?? null;
   const stages = useMemo(() => availableStages(story), [story]);
@@ -568,6 +620,17 @@ export function StoryPanel({
     }
   }
 
+  /** Put a re-read story on screen, unless another one was opened meanwhile. */
+  function showDetail(next: StoryDetail) {
+    if (selectedStoryIdRef.current !== next.story.id) return;
+    keepBriefEdits.current = true;
+    setDetail(next);
+  }
+
+  function describeFailure(summary: string, reason: string | null | undefined): string {
+    return reason ? `${summary} ${friendlyError(reason, t)}` : summary;
+  }
+
   async function handleGenerateRole(
     scene: StoryScene,
     role: SceneRole,
@@ -587,20 +650,22 @@ export function StoryPanel({
         model_id: mediaType === "video" ? "" : (sceneModelIds?.[role] ?? ""),
         ...(mediaType ? { media_type: mediaType } : {}),
       });
-      const status = await awaitJob(jobId);
+      const { status, errorMessage } = await awaitJob(jobId);
       if (status === "succeeded") {
         onAssetSaved?.();
       }
       // The server binds the finished asset to the scene, so the panel only has
       // to re-read the story to see it.
-      setDetail(await getStory(story.id));
-      setNotice(
-        status === "succeeded"
-          ? t("{label}を {scene} に紐付けました。", { label, scene: scene.heading || scene.id })
-          : t("{label}の生成が「{status}」で終了しました。", { label, status: t(jobStatusLabel(status)) }),
-      );
-      if (status !== "succeeded") {
-        setError(t("{label}の生成に失敗しました（{status}）。", { label, status: t(jobStatusLabel(status)) }));
+      showDetail(await getStory(story.id));
+      if (status === "succeeded") {
+        setNotice(t("{label}を {scene} に紐付けました。", { label, scene: scene.heading || scene.id }));
+      } else {
+        setError(
+          describeFailure(
+            t("{label}の生成が「{status}」で終了しました。", { label, status: t(jobStatusLabel(status)) }),
+            errorMessage,
+          ),
+        );
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -616,17 +681,17 @@ export function StoryPanel({
     setIsAssembling(true);
     try {
       const { job_id: jobId } = await assembleStory(story.id);
-      const status = await awaitJob(jobId);
+      const { status, errorMessage } = await awaitJob(jobId);
       if (status === "succeeded") {
         onAssetSaved?.();
-      }
-      setNotice(
-        status === "succeeded"
-          ? t("動画を書き出しました。ギャラリーで確認できます。")
-          : t("書き出しが「{status}」で終了しました。", { status: t(jobStatusLabel(status)) }),
-      );
-      if (status !== "succeeded") {
-        setError(t("書き出しに失敗しました（{status}）。", { status: t(jobStatusLabel(status)) }));
+        setNotice(t("動画を書き出しました。ライブラリの「動画」で確認できます。"));
+      } else {
+        setError(
+          describeFailure(
+            t("書き出しが「{status}」で終了しました。", { status: t(jobStatusLabel(status)) }),
+            errorMessage,
+          ),
+        );
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -671,13 +736,16 @@ export function StoryPanel({
     setPending(stage);
     storePendingStage(stage);
     try {
-      const status = await awaitJob(jobId);
+      const { status, errorMessage } = await awaitJob(jobId);
       // The panel that is mounted next resumes from the stored stage.
       if (!isMounted.current) return;
       if (status !== "succeeded") {
         storePendingStage(null);
         setError(
-          t("{stage}の生成は「{status}」で終了しました。入力は保持されています。", { stage: t(stageResultLabels[task] ?? task), status: t(jobStatusLabel(status)) }),
+          describeFailure(
+            t("{stage}の生成は「{status}」で終了しました。入力は保持されています。", { stage: t(stageResultLabels[task] ?? task), status: t(jobStatusLabel(status)) }),
+            errorMessage,
+          ),
         );
         return;
       }
@@ -686,10 +754,7 @@ export function StoryPanel({
         ? before
         : await applyStoryResult(storyId, jobId);
       storePendingStage(null);
-      if (selectedStoryIdRef.current === storyId) {
-        keepBriefEdits.current = true;
-        setDetail(next);
-      }
+      showDetail(next);
       const targetScene = next.story.scenes.find((scene) => scene.id === scriptTargetId);
       setNotice(
         task === "logline" && before.story.logline.trim()
@@ -707,7 +772,38 @@ export function StoryPanel({
       if (cause instanceof StudioHttpError && cause.status < 500) storePendingStage(null);
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      if (isMounted.current) setPending(null);
+      if (isMounted.current) {
+        setPending(null);
+        setIsCancelling(false);
+      }
+    }
+  }
+
+  useEffect(() => {
+    const stage = stageToResume.current;
+    stageToResume.current = null;
+    if (stage) void finishStage(stage);
+    // Only what was left over when the panel opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(t("本文をコピーしました。"));
+    } catch {
+      setError(t("コピーできませんでした。本文を選択してコピーしてください。"));
+    }
+  }
+
+  async function handleCancelStage() {
+    if (!pending || !onCancelJob) return;
+    setIsCancelling(true);
+    try {
+      await onCancelJob(pending.jobId);
+    } catch (cause) {
+      setIsCancelling(false);
+      setError(cause instanceof Error ? cause.message : String(cause));
     }
   }
 
@@ -750,9 +846,16 @@ export function StoryPanel({
         </p>
       </div>
 
-      {error ? (
+      {/* Pinned to the window: the scene buttons are screens away from here. */}
+      <StudioNotices
+        error={needsReload ? null : error || null}
+        message={notice || null}
+        onDismissError={clearError}
+        onDismissMessage={clearNotice}
+      />
+      {needsReload && error ? (
         <div className="error-banner story-error" role="alert">
-          <span>{error}</span>
+          <span>{friendlyError(error, t)}</span>
           <button
             type="button"
             className="secondary-button"
@@ -766,9 +869,6 @@ export function StoryPanel({
           </button>
         </div>
       ) : null}
-      <p className="story-notice" role="status" aria-live="polite">
-        {notice}
-      </p>
 
       <fieldset className="story-create">
         <legend>{t("新しいストーリー")}</legend>
@@ -871,7 +971,10 @@ export function StoryPanel({
             disabled={listState === "error" || stories.length === 0}
           >
             <option value="">
-              {stories.length === 0 ? t("保存済みストーリーはありません") : t("選択してください")}
+              {listState === "error"
+                ? t("ストーリーを読み込めませんでした")
+                : stories.length === 0
+                  ? t("保存済みストーリーはありません") : t("選択してください")}
             </option>
             {stories.map((entry) => (
               <option key={entry.id} value={entry.id}>
@@ -907,9 +1010,23 @@ export function StoryPanel({
             <p className="story-running" role="status" aria-live="polite">
               <span className="status-chip status-chip--running">{t("生成中")}</span>
               {t("{stage}を執筆しています。完了後に自動反映します。", { stage: t(stageResultLabels[pending.task] ?? pending.task) })}
+              {onCancelJob ? (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => void handleCancelStage()}
+                  disabled={isCancelling}
+                  aria-busy={isCancelling}
+                >
+                  {isCancelling ? t("中断しています...") : t("中断する")}
+                </button>
+              ) : null}
             </p>
           ) : null}
 
+          {writesFromTemplate ? (
+            <p className="model-availability-note">{t(placeholderNote("text"))}</p>
+          ) : null}
           <ol className="story-stage-list" aria-label={t("執筆段階")}>
             {storyStages.map((stage, index) => {
               const isPending = pending?.task === stage.task;
@@ -949,7 +1066,11 @@ export function StoryPanel({
                     aria-busy={isPending}
                     aria-describedby={`story-stage-${stage.task}-hint`}
                   >
-                    {isPending ? t("{role}…", { role: t(stage.label) }) : t(stage.label)}
+                    {isPending
+                      ? t("{role}…", { role: t(stage.label) })
+                      : stage.task === "logline" && isComplete
+                        ? t("別の候補を出す")
+                        : t(stage.label)}
                   </button>
                 </li>
               );
@@ -1056,8 +1177,21 @@ export function StoryPanel({
           ) : null}
 
           <StoryOutline story={story} />
+          {isImageModelMissing && story.scenes.length > 0 ? (
+            <p id="story-image-model-missing" className="readiness-banner is-warning">
+              <span>
+                {t("画像モデルがまだ置かれていないため、「画像を生成」は使えません。「絵コンテ動画を作る（AI なし）」なら、モデルなしで作れます。")}
+              </span>
+              {onOpenSetup ? (
+                <button type="button" className="secondary-button" onClick={onOpenSetup}>
+                  {t("準備画面で詳しく見る")}
+                </button>
+              ) : null}
+            </p>
+          ) : null}
           <StoryScenes
             detail={detail}
+            isImageModelMissing={isImageModelMissing}
             onGenerateSceneImage={onGenerateSceneImage}
             onGenerateSceneNarration={onGenerateSceneNarration}
             onGenerateRole={(scene, role, mediaType) => {
@@ -1113,7 +1247,18 @@ export function StoryPanel({
                     <li key={chapter.id}>
                       <strong>{chapter.title || chapter.id}</strong>
                       <span>{t("{count} 語", { count: chapter.word_count.toLocaleString() })}</span>
-                      {chapter.prose_markdown ? <p>{chapter.prose_markdown}</p> : null}
+                      {chapter.prose_markdown ? (
+                        <>
+                          <p>{chapter.prose_markdown}</p>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => void copyText(chapter.prose_markdown ?? "")}
+                          >
+                            {t("本文をコピー")}
+                          </button>
+                        </>
+                      ) : null}
                     </li>
                   ))}
               </ol>

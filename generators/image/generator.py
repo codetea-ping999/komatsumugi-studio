@@ -116,7 +116,10 @@ class ImageGenerator(BaseGenerator):
         )
         guidance_scale = float(effective_params.pop("guidance_scale", 7.5))
         lora_path = effective_params.pop("lora_path", None)
-        lora_scale = float(effective_params.pop("lora_scale", 1.0))
+        # Metadata records ``lora_scale: None`` when no LoRA ran, so a replayed
+        # request can carry an explicit null; treat it as "not specified".
+        raw_lora_scale = effective_params.pop("lora_scale", None)
+        lora_scale = 1.0 if raw_lora_scale is None else float(raw_lora_scale)
         lineage_metadata = _extract_lineage_metadata(effective_params)
         for key in lineage_metadata:
             effective_params.pop(key, None)
@@ -124,7 +127,9 @@ class ImageGenerator(BaseGenerator):
         # the request did not name one.
         if not lora_path and resolved_prompt.lora:
             lora_path = resolved_prompt.lora.get("path")
-            lora_scale = float(resolved_prompt.lora.get("scale", lora_scale))
+            bible_lora_scale = resolved_prompt.lora.get("scale")
+            if bible_lora_scale is not None:
+                lora_scale = float(bible_lora_scale)
         # Pure input error: a nonexistent/invalid LoRA path is rejected here,
         # before any runtime is acquired, so it can never invalidate a
         # healthy one. `_apply_lora()` inside the lease receives the already

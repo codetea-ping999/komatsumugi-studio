@@ -183,7 +183,7 @@ describe("PromptForm", () => {
 
     expect(handleSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
-        prompt: "夕暮れの花束, SNS投稿, やわらかい光",
+        prompt: "夕暮れの花束, clear focal point, simple background, soft light",
         imageBriefSubject: "夕暮れの花束",
       }),
     );
@@ -256,7 +256,7 @@ describe("PromptForm", () => {
         height: 1024,
         steps: 12,
         guidanceScale: 6.5,
-        prompt: expect.stringMatching(/^夕暮れの花束, SNS投稿, やわらかい光, portrait photograph/),
+        prompt: expect.stringMatching(/^夕暮れの花束, clear focal point, simple background, soft light, portrait photograph/),
         negativePrompt: expect.stringContaining("deformed face"),
       }),
     );
@@ -323,7 +323,7 @@ describe("PromptForm", () => {
 
     expect(handleSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
-        prompt: "霧の森の小屋, やわらかい光",
+        prompt: "霧の森の小屋, soft light",
         negativePrompt: "文字",
       }),
     );

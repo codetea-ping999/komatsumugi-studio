@@ -10,6 +10,8 @@ export type ModelDownloadOffer = {
   licenseUrl: string;
   commercialUse: boolean;
   requiresLogin: boolean;
+  /** Sign-in command for this computer; only for models that need one. */
+  loginCommand: string | null;
 };
 
 export type ModelDownloadOfferPayload = {
@@ -20,6 +22,7 @@ export type ModelDownloadOfferPayload = {
   license_url: string;
   commercial_use: boolean;
   requires_login: boolean;
+  login_command?: string | null;
 };
 
 export type DownloadStatus =
@@ -91,6 +94,7 @@ export function normalizeDownloadOffer(
     licenseUrl: payload.license_url,
     commercialUse: payload.commercial_use,
     requiresLogin: payload.requires_login,
+    loginCommand: payload.login_command ?? null,
   };
 }
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import threading
 import unittest
@@ -22,6 +23,7 @@ from core.model_download import (
     ModelDownloadManager,
     remove_stale_downloads,
 )
+from core.model_install import DestinationNotEmptyError
 from core.models.manifest import ModelDownloadSpec, ModelManifest
 from tests.test_api_models import (
     _DIFFUSERS_INDEX,
@@ -154,6 +156,7 @@ class DownloadSpecTests(unittest.TestCase):
                 offered.append(manifest.public_model_id)
                 self.assertIsNotNone(model_download.offered_download(manifest), path.name)
         self.assertIn("ssd-1b", offered)
+        self.assertIn("anime-sdxl", offered)
         self.assertIn("learned-video", offered)
 
 
@@ -235,6 +238,38 @@ class ModelDownloadManagerTests(unittest.TestCase):
         self.assertEqual(finished.error_code, "insufficient_space")
         self.assertEqual(spawned, [])
 
+    def test_existing_files_are_reported_before_anything_is_downloaded(self) -> None:
+        with TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "models" / "tiny-sdxl"
+            destination.mkdir(parents=True)
+            (destination / "mine.safetensors").write_bytes(b"mine")
+            spawned: list[Path] = []
+            manager = _manager(spawned=spawned)
+            with self.assertRaises(DestinationNotEmptyError):
+                manager.start(_manifest(destination), accepted_license="Apache-2.0")
+            self.assertEqual(spawned, [])
+
+            job = manager.start(
+                _manifest(destination), accepted_license="Apache-2.0", replace=True
+            )
+            self.assertEqual(manager.wait(job.id, timeout=10).status, "done")
+            kept = list(destination.parent.glob("*/mine.safetensors"))
+        self.assertEqual(len(kept), 1)
+        self.assertNotEqual(kept[0].parent, destination)
+
+    def test_the_sign_in_command_uses_the_studio_venv(self) -> None:
+        with TemporaryDirectory() as tmp:
+            name = "hf.exe" if os.name == "nt" else "hf"
+            executable = Path(tmp) / "my venv" / name
+            executable.parent.mkdir()
+            python = str(executable.parent / "python")
+            with mock.patch.object(model_download.sys, "executable", python):
+                self.assertEqual(model_download.login_command(), "hf auth login")
+                executable.touch()
+                self.assertTrue(
+                    model_download.login_command().endswith(f'"{executable}" auth login')
+                )
+
     def test_a_gated_repository_asks_the_user_to_sign_in(self) -> None:
         with TemporaryDirectory() as tmp:
             process = _FakeProcess(
@@ -245,7 +280,7 @@ class ModelDownloadManagerTests(unittest.TestCase):
             finished = manager.wait(job.id, timeout=10)
         self.assertEqual(finished.status, "failed")
         self.assertEqual(finished.error_code, "login_required")
-        self.assertIn("hf auth login", finished.message)
+        self.assertIn("auth login", finished.message)
 
     def test_an_incomplete_download_is_reported_and_not_placed(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -330,6 +365,7 @@ class ModelDownloadApiTests(unittest.TestCase):
                 "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
                 "commercial_use": True,
                 "requires_login": False,
+                "login_command": None,
             },
         )
 

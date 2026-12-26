@@ -7,10 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
 from bootstrap import ApplicationServices
-from core.model_download import offered_download
+from core.model_download import login_command, offered_download
 from core.model_install import install_destination
-from core.model_readiness import supports_local_install
-from core.models import ModelManifest, evaluate_manifest_readiness
+from core.model_readiness import evaluate_manifest_availability, supports_local_install
+from core.models import ModelManifest
 from core.models.image_pipelines import resolve_image_pipeline_family
 from core.schemas.generation import MediaType
 
@@ -29,6 +29,10 @@ class ModelDownloadInfo(BaseModel):
     license_url: str
     commercial_use: bool
     requires_login: bool
+    login_command: str | None = Field(
+        default=None,
+        description="Command that signs in to the source on this computer, when it needs one.",
+    )
 
 
 class ModelSummary(BaseModel):
@@ -80,7 +84,7 @@ class ModelsResponse(BaseModel):
 
 
 def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
-    readiness = evaluate_manifest_readiness(manifest)
+    readiness = evaluate_manifest_availability(manifest)
     destination = install_destination(
         manifest.runtime,
         manifest.local_path,
@@ -124,6 +128,7 @@ def _download_info(manifest: ModelManifest) -> ModelDownloadInfo | None:
         license_url=spec.license_url,
         commercial_use=spec.commercial_use,
         requires_login=spec.requires_login,
+        login_command=login_command() if spec.requires_login else None,
     )
 
 

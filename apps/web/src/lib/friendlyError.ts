@@ -12,12 +12,56 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
     message: "API に接続できませんでした。起動しているか「準備」画面で確認してください。",
   },
   {
+    pattern: /needs you to accept its licence on Hugging Face/i,
+    message: "配布元での同意とサインインがまだのため、ダウンロードできません。次の 2 つを済ませてから、もう一度押してください。",
+  },
+  {
+    pattern: /^Not enough free disk space/i,
+    message: "空き容量が足りません。ディスクの空きを増やしてから、もう一度押してください。",
+  },
+  {
+    pattern: /^The install location already has files/i,
+    message: "配置先に別のファイルがあります。置き換えると、今あるファイルは消さずに、日時を付けた隣のフォルダへ移します。",
+  },
+  {
+    pattern: /^Hugging Face could not be reached/i,
+    message: "配布元（Hugging Face）に接続できませんでした。インターネット接続を確認して、もう一度押してください。",
+  },
+  {
+    pattern: /^Downloading \S+ failed/i,
+    message: "ダウンロードが途中で止まりました。もう一度押すと最初からやり直します。",
+  },
+  {
+    pattern: /model files are missing|^Model path does not exist|weights are incomplete/i,
+    message: "使うモデルがまだ入っていません。「準備」画面でダウンロードするか、モデルのフォルダを置いてください。",
+  },
+  {
     pattern: /VOICEVOX engine is not running/i,
     message: "VOICEVOX に接続できませんでした。VOICEVOX を起動してから、もう一度生成してください。",
   },
   {
+    pattern: /^process_interrupted/i,
+    message: "生成中にアプリが終了したため、中断されました。もう一度生成してください。",
+  },
+  {
     pattern: /Storyboard is too large to render/i,
     message: "長さかサイズが大きすぎて作れません。秒数を短くするか、サイズを小さくしてください。",
+  },
+  {
+    pattern: /took too long to answer\.$/i,
+    message: "言語モデルの返事に時間がかかりすぎました。軽いモデルに替えて、もう一度「整理する」を押してください。",
+  },
+  {
+    pattern: /^Unknown local language model server|(Strata|Ollama|LM Studio|LOCAL_PROMPT_LLM_URL).* could not be reached/i,
+    message: "言語モデルを呼び出せませんでした。起動しているか確かめて、もう一度「整理する」を押してください。",
+  },
+  {
+    pattern: /answered with an error \(\d+\)/i,
+    message: "選んだ言語モデルを使えませんでした。別のモデルを選んで、もう一度「整理する」を押してください。",
+  },
+  {
+    pattern: /did not return a usable prompt|sent an answer the Studio cannot read/i,
+    message: "言語モデルがうまく整理できませんでした。もう一度押すか、別のモデルを選んでください。",
   },
   {
     pattern: /out of memory|Invalid buffer size/i,
@@ -35,6 +79,14 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
   {
     pattern: /no space left on device|database or disk is full/i,
     message: "保存先の空き容量が足りません。空きを作ってから試してください。",
+  },
+  {
+    pattern: /Asset file is missing/i,
+    message: "元のファイルが見つかりません。移動や削除をしていないか確認してください。",
+  },
+  {
+    pattern: /^Internal Server Error$|^500 /i,
+    message: "Studio の内部で問題が起きました。もう一度試しても直らないときは、API のログを確認してください。",
   },
 ];
 

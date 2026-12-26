@@ -29,12 +29,14 @@ from typing import Any, Protocol
 
 from core.model_install import (
     BeforeSwapHook,
+    DestinationNotEmptyError,
     InstallNotSupportedError,
     InstallResult,
     InsufficientSpaceError,
     ModelInstallError,
     install_destination,
     install_from_local_folder,
+    occupied_entries,
 )
 from core.model_readiness import supports_local_install
 from core.models.manifest import DOWNLOAD_BLOCKED_PATTERNS, ModelDownloadSpec, ModelManifest
@@ -251,10 +253,23 @@ def folder_size(path: Path) -> int:
     return total
 
 
+def login_command() -> str:
+    """The sign-in command for this install; ``hf`` is in the venv, not on PATH."""
+
+    executable = Path(sys.executable).parent / ("hf.exe" if os.name == "nt" else "hf")
+    if not executable.is_file():
+        return "hf auth login"
+    path = str(executable)
+    if " " not in path:
+        return f"{path} auth login"
+    # PowerShell, the default Windows terminal, only runs a quoted path after "&".
+    return f'& "{path}" auth login' if os.name == "nt" else f'"{path}" auth login'
+
+
 def _login_message(spec: ModelDownloadSpec) -> str:
     return (
         f"{spec.repo_id} needs you to accept its licence on Hugging Face and sign in first. "
-        f"Open {spec.page_url}, accept the terms, run `hf auth login` on this computer, "
+        f"Open {spec.page_url}, accept the terms, run `{login_command()}` on this computer, "
         "then press Download again."
     )
 
@@ -345,6 +360,14 @@ class ModelDownloadManager:
         )
         if destination is None:  # offered_download already checked this
             raise InstallNotSupportedError("This model has no local install location.")
+
+        # Asked before the transfer: finding this out only when placing the files
+        # would throw away gigabytes and make the user download them twice.
+        if not replace and occupied_entries(destination):
+            raise DestinationNotEmptyError(
+                f"The install location already has files: {destination}. "
+                "Confirm to move them aside and download the model."
+            )
 
         job = DownloadJob(
             id=uuid.uuid4().hex[:12],
@@ -531,6 +554,7 @@ __all__ = [
     "LoginRequiredError",
     "ModelDownloadError",
     "ModelDownloadManager",
+    "login_command",
     "offered_download",
     "plan_download",
     "remove_stale_downloads",

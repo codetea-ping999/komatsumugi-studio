@@ -5,9 +5,11 @@ import os
 from pathlib import Path
 from threading import Event, Thread
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import RequestResponseEndpoint
 
 from bootstrap import ApplicationServices, create_application_services
 from core.jobs.startup_recovery import run_startup_recovery
@@ -28,6 +30,7 @@ from apps.api.routes.model_download import router as model_download_router
 from apps.api.routes.model_install import router as model_install_router
 from apps.api.routes.models import router as models_router
 from apps.api.routes.projects import router as projects_router
+from apps.api.routes.prompts import router as prompts_router
 from apps.api.routes.stories import router as stories_router
 from core.remote import AgentProtocol
 from core.storage.ownership import DataDirectoryOwnership
@@ -304,6 +307,19 @@ def create_app(
         app.state.services = resolved_services
     app.state.agent_protocol = AgentProtocol()
 
+    @app.middleware("http")
+    async def answer_unhandled_errors(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        # Starlette's own 500 is written outside the CORS middleware, so the
+        # web UI on another port could not read it and reported "cannot
+        # connect". Answering here keeps a server fault recognisable as one.
+        try:
+            return await call_next(request)
+        except Exception:
+            logger.exception("Unhandled error in %s %s", request.method, request.url.path)
+            return JSONResponse({"detail": "Internal Server Error"}, status_code=500)
+
     app.add_middleware(HostCheckMiddleware, allowed_hosts=_allowed_hosts())
     allowed_origins = [*_local_web_origins(), *_tauri_webview_origins()]
     # Routes that act on the API host's files check Origin against the same list.
@@ -332,6 +348,7 @@ def create_app(
     app.include_router(gallery_router)
     app.include_router(feedback_router)
     app.include_router(generate_router)
+    app.include_router(prompts_router)
     app.include_router(bible_router)
     app.include_router(batches_router)
     app.include_router(stories_router)
