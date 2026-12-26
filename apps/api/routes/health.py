@@ -1,13 +1,18 @@
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from core.version import get_release_tag, get_version
 
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health")
-def health_check() -> dict[str, str]:
-    return {"status": "ok"}
+class HealthResponse(BaseModel):
+    status: str
+
+
+@router.get("/health", response_model=HealthResponse)
+def health_check() -> HealthResponse:
+    return HealthResponse(status="ok")
 
 
 @router.get("/version")
