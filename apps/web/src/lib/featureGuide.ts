@@ -41,6 +41,14 @@ export const availableFeatures: readonly AvailableFeature[] = [
     action: "画像をつくる",
   },
   {
+    id: "prompt-organizer",
+    name: "構図を整える",
+    description: "写す範囲やカメラの向きを選んで、画像の指示文を伝わりやすい順番に直します。英語への翻訳には、このパソコンで動く言語モデルが要ります。",
+    view: "create",
+    media: "image",
+    action: "画像をつくる",
+  },
+  {
     id: "3d",
     name: "3D の基本の立体",
     description: "箱や球などの立体を作り、画面上で回して見られます。AI は使いません。",
