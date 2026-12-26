@@ -65,7 +65,15 @@ def _load_model(model_dir: Path):
             options.pop("repo_id", None)
             options["model_path"] = str(model_dir / options.pop("subfolder"))
 
-    model = create_diffusion_cond_from_config(config).to(torch.float16)
+    # Random starting weights take over a minute on the CPU and are all replaced
+    # below; the check for missing names guarantees that.
+    fill = torch.nn.init.kaiming_uniform_
+    torch.nn.init.kaiming_uniform_ = lambda tensor, *args, **kwargs: tensor
+    try:
+        model = create_diffusion_cond_from_config(config)
+    finally:
+        torch.nn.init.kaiming_uniform_ = fill
+    model.to("cuda", torch.float16)
     target = model.state_dict()
     with safe_open(str(model_dir / "model.safetensors"), framework="pt") as weights:
         names = remap_state_dict_keys({key: key for key in weights.keys()}, target)
@@ -76,7 +84,7 @@ def _load_model(model_dir: Path):
             for name, source in names.items():
                 if name in target:
                     target[name].copy_(weights.get_tensor(source))
-    model.to("cuda").eval().requires_grad_(False)
+    model.eval().requires_grad_(False)
     model.use_lora = False
     model.lora_names = []
     return StableAudioModel(model, config, "cuda", True)
