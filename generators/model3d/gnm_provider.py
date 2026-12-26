@@ -59,23 +59,26 @@ def _read_mesh(path: Path, pose: str) -> TriangleMesh:
         raise ValueError("GNM worker identity or pose did not match its request.")
     positions, normals, indices = (data.get(k) for k in ("positions", "normals", "indices"))
 
-    def vectors(value: object, max_abs: float) -> bool:
-        return (
-            isinstance(value, list)
-            and len(value) == VERTICES
-            and all(
-                isinstance(v, list)
-                and len(v) == 3
-                and all(
-                    type(x) in (int, float) and math.isfinite(x) and abs(x) <= max_abs
-                    for x in v
+    def vectors(value: object, max_abs: float) -> list[tuple[float, float, float]]:
+        if not isinstance(value, list) or len(value) != VERTICES:
+            raise ValueError("GNM worker vertex geometry or normals are invalid.")
+        parsed: list[tuple[float, float, float]] = []
+        for vertex in value:
+            if (
+                not isinstance(vertex, list)
+                or len(vertex) != 3
+                or not all(
+                    type(x) in (int, float) and abs(x) <= max_abs and math.isfinite(x)
+                    for x in vertex
                 )
-                for v in value
-            )
-        )
+            ):
+                raise ValueError("GNM worker vertex geometry or normals are invalid.")
+            x, y, z = vertex
+            parsed.append((float(x), float(y), float(z)))
+        return parsed
 
-    if not vectors(positions, 5.0) or not vectors(normals, 1.01):
-        raise ValueError("GNM worker vertex geometry or normals are invalid.")
+    checked_positions = vectors(positions, 5.0)
+    checked_normals = vectors(normals, 1.01)
     if (
         not isinstance(indices, list)
         or len(indices) != TRIANGLES * 3
@@ -83,8 +86,8 @@ def _read_mesh(path: Path, pose: str) -> TriangleMesh:
     ):
         raise ValueError("GNM worker triangle indices are invalid.")
     return TriangleMesh(
-        positions=[tuple(v) for v in positions],
-        normals=[tuple(v) for v in normals],
+        positions=checked_positions,
+        normals=checked_normals,
         indices=indices,
         base_color=(0.37, 0.56, 0.68, 1.0),
         roughness=0.8,

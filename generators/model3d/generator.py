@@ -150,8 +150,8 @@ class Model3DGenerator(BaseGenerator):
         if isinstance(runtime_obj, dict) and runtime_obj.get("gnm_body"):
             if requested_model_id not in _GNM_MODEL_IDS:
                 raise ValueError("GNM Body preview requires explicit model selection.")
-            params = {**manifest.default_params, **request.params}
-            return self._generate_gnm(request, context, manifest, runtime_type, params)
+            gnm_params = {**manifest.default_params, **request.params}
+            return self._generate_gnm(request, context, manifest, runtime_type, gnm_params)
         if not (isinstance(runtime_obj, dict) and runtime_obj.get("procedural_mesh")):
             raise ValueError(
                 f"3D model {manifest.public_model_id!r} has no runtime this generator can drive."
