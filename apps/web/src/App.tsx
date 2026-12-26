@@ -27,6 +27,7 @@ import { AssetDetailPanel, type FeedbackFormValues } from "./components/AssetDet
 import { GalleryBrowser } from "./components/GalleryBrowser";
 import { LatestJobPanel } from "./components/LatestJobPanel";
 import { MatrixPanel } from "./components/MatrixPanel";
+import { FeatureGuidePanel } from "./components/FeatureGuidePanel";
 import { ModelInstallList } from "./components/ModelInstallList";
 import { SetupPanel } from "./components/SetupPanel";
 import { BackendConnectionPanel } from "./components/BackendConnectionPanel";
@@ -1914,6 +1915,17 @@ function App() {
                 setView("create");
                 void loadJob(item.job_id);
               }
+            }}
+          />
+        ) : null}
+
+        {view === "new" ? (
+          <FeatureGuidePanel
+            onOpen={(nextView, media) => {
+              if (media) {
+                setMediaType(media);
+              }
+              setView(nextView);
             }}
           />
         ) : null}

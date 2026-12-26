@@ -20,7 +20,7 @@ import {
 } from "../lib/placeholderModels";
 import { useT } from "../i18n";
 import { useModelDownloads } from "../hooks/useModelDownloads";
-import { cardDownload, easiestFirst } from "../lib/modelCards";
+import { cardDownload, recommendedModelId, suggestedFirst } from "../lib/modelCards";
 import type { ModelDownloadClient } from "../lib/modelDownloads";
 
 type SetupPanelProps = {
@@ -87,10 +87,11 @@ export function SetupPanel({
       onModelsChanged?.(job.mediaType);
     }
   });
-  const cardFor = (media: MediaType, model: ModelOption) => (
+  const cardFor = (media: MediaType, model: ModelOption, recommended = false) => (
     <ModelInstallCard
       key={model.id}
       model={model}
+      recommended={recommended}
       guide={getInstallGuide(media, model)}
       onInstallLocalModel={
         onInstallLocalModel
@@ -167,8 +168,10 @@ export function SetupPanel({
             const models = modelsByMedia[media];
             const available = models.filter((model) => model.isAvailable);
             const placeholderOnly = readiness === "ready" && hasOnlyPlaceholderModels(models);
-            const missing = easiestFirst(
+            const recommendedId = recommendedModelId(models);
+            const missing = suggestedFirst(
               models.filter((model) => needsCard(model) && model !== learnedVideo),
+              recommendedId,
             );
             return (
               <li key={media} className="setup-row">
@@ -206,7 +209,7 @@ export function SetupPanel({
                 ) : null}
                 {missing.length > 0 ? (
                   <ul className="setup-missing">
-                    {missing.map((model) => cardFor(media, model))}
+                    {missing.map((model) => cardFor(media, model, model.id === recommendedId))}
                   </ul>
                 ) : null}
               </li>
