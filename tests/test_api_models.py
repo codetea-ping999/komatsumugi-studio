@@ -150,6 +150,7 @@ class ModelsApiTests(unittest.TestCase):
                         "install_path": str(model_path.resolve()),
                         "supports_local_install": True,
                         "supports_negative_prompt": True,
+                        "lora_base_model": "SDXL",
                         "download": None,
                     }
                 ]

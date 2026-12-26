@@ -439,6 +439,9 @@ def process_audio(
 def process_music_channels(
     channels: Any,
     sample_rate: int,
+    *,
+    fade_in_seconds: float = _MUSIC_FADE_IN_SECONDS,
+    fade_out_seconds: float = _MUSIC_FADE_OUT_SECONDS,
 ) -> tuple[np.ndarray, dict[str, Any]]:
     """Run the music preset across one or more channels with linked gain.
 
@@ -474,8 +477,8 @@ def process_music_channels(
         apply_fades(
             channel,
             rate,
-            fade_in_seconds=_MUSIC_FADE_IN_SECONDS,
-            fade_out_seconds=_MUSIC_FADE_OUT_SECONDS,
+            fade_in_seconds=fade_in_seconds,
+            fade_out_seconds=fade_out_seconds,
         )
         for channel in array
     ]

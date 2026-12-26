@@ -104,6 +104,7 @@ def _build(tmp_path, monkeypatch, *, admission_capacity=1, pipeline_cls=_FakePip
             loader="fake",
             default_params={},
             runtime="diffusers",
+            pipeline_class=None,
             display_name="fake image",
         )
 

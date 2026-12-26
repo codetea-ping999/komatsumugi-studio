@@ -13,6 +13,8 @@ from PIL import Image
 
 from core.jobs.context import GenerationCancelled
 from core.models import ModelService
+from core.models.image_pipelines import resolve_image_pipeline_family
+from core.models.lora_base import lora_base_model
 from core.models.service import RuntimeHandle
 from core.prompting import PromptComposer
 from core.quality import (
@@ -135,6 +137,14 @@ class ImageGenerator(BaseGenerator):
         # healthy one. `_apply_lora()` inside the lease receives the already
         # -resolved path and never re-touches the filesystem.
         resolved_lora_path = self._resolve_optional_path(lora_path)
+        if resolved_lora_path is not None:
+            needed = resolve_image_pipeline_family(manifest.pipeline_class).lora_base_model
+            made_for = lora_base_model(resolved_lora_path)
+            if made_for not in (None, needed):
+                raise ValueError(
+                    f"LoRA {resolved_lora_path.name!r} is made for {made_for}, but model "
+                    f"{manifest.public_model_id!r} needs {needed} LoRAs."
+                )
         base_seed = (
             resolved_prompt.seed
             if resolved_prompt.seed is not None

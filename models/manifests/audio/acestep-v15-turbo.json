@@ -1,0 +1,30 @@
+{
+  "id": "acestep-v15-turbo-local",
+  "public_id": "acestep-v15-turbo",
+  "display_name": "ACE-Step 1.5 Turbo Local",
+  "media_type": "audio",
+  "task_type": "text-to-music",
+  "provider": "local",
+  "runtime": "acestep-external",
+  "local_path": "./vendors/ace-step",
+  "loader": "acestep_external_loader",
+  "dtype": "bfloat16",
+  "default_params": {
+    "duration_seconds": 8,
+    "guidance_scale": 7.0,
+    "inference_steps": 8,
+    "mood": "dreamy"
+  },
+  "aliases": [
+    "acestep-v15-turbo-local"
+  ],
+  "tags": [
+    "audio",
+    "music",
+    "ace-step",
+    "turbo",
+    "song"
+  ],
+  "is_default": false,
+  "enabled": true
+}

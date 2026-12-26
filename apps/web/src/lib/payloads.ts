@@ -35,6 +35,14 @@ function buildGenerationPayload(
     return { ...common, output_format: "wav", params: {} };
   }
 
+  if (values.mediaType === "audio" && values.soundEffect) {
+    return {
+      ...common,
+      output_format: values.outputFormat || "wav",
+      params: { duration_seconds: values.durationSeconds, sound_effect: true },
+    };
+  }
+
   if (values.mediaType === "audio") {
     return {
       ...common,
@@ -49,6 +57,7 @@ function buildGenerationPayload(
         mood: values.mood,
         genre: values.genre,
         instruments: values.instruments,
+        ...(values.lyrics ? { lyrics: values.lyrics } : {}),
         structure: values.structure,
         temperature: values.temperature,
         top_k: values.topK,
@@ -102,10 +111,15 @@ export function buildReusePayload(
 ): Record<string, unknown> {
   const generationPayload = buildGenerationPayload(values, projectId, options.speech);
   const generationParams = generationPayload.params;
+  // The API merges these over the source's params, so a cleared control has to be
+  // sent: leaving it out would keep the old lyrics or sound-effect mode.
+  const clearedParams =
+    values.mediaType === "audio" && !options.speech ? { lyrics: "", sound_effect: false } : {};
   return {
     action: options.action ?? "variation",
     ...generationPayload,
     params: {
+      ...clearedParams,
       ...(generationParams && typeof generationParams === "object"
         ? (generationParams as Record<string, unknown>)
         : {}),
