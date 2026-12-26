@@ -20,10 +20,11 @@ Muse Code and OpenCode can also inspect Claude-format project directories; any s
 From the Studio repository root:
 
 ```bash
+python3 .agents/skills/studio-frontend-design/scripts/validate.py --self-test
 python3 .agents/skills/studio-frontend-design/scripts/validate.py
 ```
 
-The validator checks the two-field [Agent Skills format](https://agentskills.io/specification), matching directory names, canonical/adaptor references, DESIGN presence, existing documentation, and the CSS token entry point. A missing/incompatible contract exits nonzero. It does not parse arbitrary YAML, enforce every CSS declaration, attest to a provider loading, or substitute for the real browser and testing gates.
+The validator checks the two-field [Agent Skills format](https://agentskills.io/specification), matching directory names, canonical/adaptor references, DESIGN presence, existing documentation, and the CSS token entry point. A missing, whitespace-only, or incompatible required file/contract exits nonzero; the self-test includes negative cases. It does not parse arbitrary YAML, enforce every CSS declaration, attest to a provider loading, or substitute for the real browser and testing gates.
 
 ### Read-only activation smoke prompt
 Ask each installed tool (from the same project/worktree) to use its explicit invocation above:
@@ -56,6 +57,6 @@ git diff --no-ext-diff --no-textconv --unified=3 BASE...HEAD -- apps/web/src/ > 
 python3 .agents/skills/studio-frontend-design/scripts/review_lengths.py --diff /tmp/studio-design-reviewed.diff --allow-empty
 ```
 
-Choose verified Git revisions for BASE and HEAD. `--allow-empty` is only for a successfully obtained diff with no changes; a missing diff or malformed diff is not approval. CI runs the same deterministic lint against the actual change range, grandfathering unchanged literals. It detects supported spacing/radius/font-size/control-size declarations and some inline JSX literals, not every dynamic or multiline expression. Keep documented scoped exceptions, token-definition review and actual browser verification separate. Provider discovery and visual harness execution are not implied by a CI pass.
+Choose verified Git revisions for BASE and HEAD. `--allow-empty` is only for a successfully obtained diff with no changes; a missing diff or malformed diff is not approval. CI runs the same deterministic lint against the actual change range, comparing old/new occurrences within each hunk and grandfathering unchanged literal declarations, even on otherwise modified lines. Ordinary Git metadata-only / binary records produce no text finding; malformed/truncated input exits 2 and must be manually reviewed. CLI exit 1 indicates new matching raw lengths, not all possible violations. During initial rollout, CI posts warnings for guard exit 1 or 2 and does not stop existing PRs on those alerts. Required contract validation, self-tests, git diff retrieval failures, and unexpected execution errors remain blocking. Strong enforcement is a separate decision. The guard detects supported spacing/radius/font-size/control-size declarations and some inline JSX literals; dynamic/multiline outside the bounded context and moving identical declarations within a hunk are manual review. Keep scoped exceptions, token-definition review and actual browser verification separate. Provider discovery and visual harness execution are not implied by a CI pass.
 
 For visual comparison, use a trusted locally available browser and synthetic fixtures; do not start the ordinary app, install packages for a missing test, or expose personal data. The current route list also includes `#/new` (新機能). The full fixture matrix belongs to the following visual-validation phase.

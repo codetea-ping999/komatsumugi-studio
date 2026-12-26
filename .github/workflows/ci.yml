@@ -58,6 +58,7 @@ jobs:
 
       - name: Verify shared Studio design contract and guard behavior
         run: |
+          python .agents/skills/studio-frontend-design/scripts/validate.py --self-test
           python .agents/skills/studio-frontend-design/scripts/validate.py
           python .agents/skills/studio-frontend-design/scripts/review_lengths.py --self-test
 
@@ -79,5 +80,24 @@ jobs:
           trap 'rm -f "$diff_file"' EXIT
           git diff --no-ext-diff --no-textconv --unified=3 \
             "$BASE_SHA" "$HEAD_SHA" -- apps/web/src/ > "$diff_file"
-          python .agents/skills/studio-frontend-design/scripts/review_lengths.py \
-            --diff "$diff_file" --allow-empty
+          # Staged rollout: the guard itself returns 1 for findings and 2 for
+          # unsupported/invalid diffs. Surface both as manual review warnings
+          # without retroactively blocking open PRs. Git failures, self-tests,
+          # and required file/contract checks remain blocking.
+          if python .agents/skills/studio-frontend-design/scripts/review_lengths.py \
+              --diff "$diff_file" --allow-empty; then
+            echo "Design diff review: no matching newly introduced literal lengths."
+          else
+            result=$?
+            case "$result" in
+              1)
+                echo "::warning::Design token review found new raw lengths. Inspect the guard output; advisory during rollout."
+                echo "### Design diff review: manual review required — new raw lengths (advisory)" >> "$GITHUB_STEP_SUMMARY"
+                ;;
+              2)
+                echo "::warning::Design token review could not parse or read the diff. Manual review required; advisory during rollout."
+                echo "### Design diff review: manual review required — diff not verified (advisory)" >> "$GITHUB_STEP_SUMMARY"
+                ;;
+              *) exit "$result" ;;
+            esac
+          fi

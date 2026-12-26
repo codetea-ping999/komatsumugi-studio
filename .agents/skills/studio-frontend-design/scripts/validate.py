@@ -5,6 +5,8 @@ import argparse
 from pathlib import Path
 import re
 import sys
+import tempfile
+import unittest
 
 NAME = "studio-frontend-design"
 CANONICAL = f".agents/skills/{NAME}/SKILL.md"
@@ -22,7 +24,11 @@ def validate(root: Path) -> list[str]:
             # Project-local real files only, not external or user-level skills.
             if not path.resolve().is_relative_to(root) or path.is_symlink():
                 raise ValueError("outside project or symlink")
-            return path.read_text(encoding="utf-8")
+            content = path.read_text(encoding="utf-8")
+            if not content.strip():
+                errors.append(f"Empty/whitespace-only required project file: {relative}")
+                return ""
+            return content
         except (OSError, ValueError):
             errors.append(f"Missing/unreadable project file: {relative}")
             return ""
@@ -81,13 +87,75 @@ def validate(root: Path) -> list[str]:
     return errors
 
 
+class ValidationTests(unittest.TestCase):
+    def fixture(self, root: Path) -> None:
+        frontmatter = f"---\nname: {NAME}\ndescription: QA fixture\n---\n"
+        files = {
+            CANONICAL: frontmatter + f"Read DESIGN.md and {TOKEN_FILE}. 390 768 1280 1440 HOLD.",
+            ADAPTER: frontmatter + f"Read DESIGN.md and {CANONICAL}.",
+            "AGENTS.md": f"Read DESIGN.md and {CANONICAL}.",
+            "CLAUDE.md": f"Read DESIGN.md and {CANONICAL}.",
+            "DESIGN.md": f"Fluent 2; token file {TOKEN_FILE}.",
+            "docs/design-system.md": "Product intent",
+            "docs/ui-principles.md": "Product workflow",
+            "docs/design-directions.md": "Product direction",
+            "apps/web/src/theme-hud.css": ":root { --accent: blue; }",
+            TOKEN_FILE: ":root { --space-0: 0; --layout-gutter: 16px; "
+                        "--layout-inset: 16px; --panel-padding: 20px; "
+                        "--panel-gap: 16px; --stack-gap: 12px; }",
+        }
+        # The contract requires definitions to start their own lines.
+        files[TOKEN_FILE] = files[TOKEN_FILE].replace("; ", ";\n").replace("{ ", "{\n")
+        for name, content in files.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+
+    def test_complete_fixture_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.fixture(root)
+            self.assertEqual(validate(root), [])
+
+    def test_required_files_empty_whitespace_or_missing(self) -> None:
+        for relative in (CANONICAL, ADAPTER, "DESIGN.md", "AGENTS.md", "CLAUDE.md",
+                         TOKEN_FILE, "docs/design-system.md", "docs/ui-principles.md",
+                         "docs/design-directions.md", "apps/web/src/theme-hud.css"):
+            for value in ("", "  \n\t", None):
+                with self.subTest(relative=relative, value=value):
+                    with tempfile.TemporaryDirectory() as tmp:
+                        root = Path(tmp).resolve()
+                        self.fixture(root)
+                        if value is None:
+                            (root / relative).unlink()
+                        else:
+                            (root / relative).write_text(value, encoding="utf-8")
+                        errors = validate(root)
+                        self.assertTrue(any(relative in e for e in errors), errors)
+
+    def test_missing_required_token_and_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.fixture(root)
+            (root / TOKEN_FILE).write_text(":root { --space-0: 0; }", encoding="utf-8")
+            (root / "AGENTS.md").write_text("Unrelated instructions", encoding="utf-8")
+            errors = validate(root)
+            self.assertTrue(any("--layout-gutter" in e for e in errors), errors)
+            self.assertTrue(any("AGENTS.md: missing" in e for e in errors), errors)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--root", type=Path, default=Path(__file__).resolve().parents[4],
         help="Studio repository root (default: location of this skill)",
     )
+    parser.add_argument("--self-test", action="store_true",
+                        help="run deterministic required-file and wiring tests")
     args = parser.parse_args(argv)
+    if args.self_test:
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(ValidationTests)
+        return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
     errors = validate(args.root.resolve())
     if errors:
         for error in errors:

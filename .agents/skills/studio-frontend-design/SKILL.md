@@ -9,7 +9,7 @@ This is the shared, project-scoped procedure for any Studio frontend change or r
 
 ## 1. Read the contract before editing
 
-From the repository root, read `DESIGN.md`, `AGENTS.md`, `docs/design-system.md`, `docs/ui-principles.md`, `docs/design-directions.md`, and the relevant existing code. For tokens, inspect `apps/web/src/styles.css` (`:root`) and the actual theme overrides in `apps/web/src/theme-hud.css`. Root DESIGN.md is the current visual contract: it documents the single primary reference (Fluent 2) and Studio's existing HUD/creative-workbench identity. The other documents provide product context and interaction guidance. If rules disagree, or DESIGN.md is missing, stop and report the design-contract gap rather than inventing a new scale or applying a conflicting rule. Do not copy any reference product's branded visuals.
+From the repository root, read `DESIGN.md`, `AGENTS.md`, `docs/design-system.md`, `docs/ui-principles.md`, `docs/design-directions.md`, and the relevant existing code. For tokens, inspect `apps/web/src/styles.css` (`:root`) and the actual theme overrides in `apps/web/src/theme-hud.css`. Root DESIGN.md is the current visual contract: it documents the single primary reference (Fluent 2) and Studio's existing HUD/creative-workbench identity. The other documents provide product context and interaction guidance. DESIGN.md and the current CSS define exact implementation values and scoped legacy/HUD exceptions; the other documents describe product intent. If a difference is not explained by an explicit exception or DESIGN.md is missing, stop and report the design-contract gap. Do not copy any reference product's branded visuals.
 
 Identify the affected screens, user action, current theme, component boundaries, and acceptance conditions. Capture baseline rendered views when available. Prefer the smallest change that solves the task. Do not alter an unrelated workflow, API, runtime, or content merely to make a screenshot nicer.
 
@@ -17,7 +17,7 @@ Identify the affected screens, user action, current theme, component boundaries,
 
 Use semantic CSS custom properties from the canonical source in `apps/web/src/styles.css` for color, spacing, type, radius, control height, borders, layer/interaction states and motion. Inspect existing tokens and their actual values; reuse a matching semantic token or approved alias. Do not add a second spacing/color scale, import a competing design system, or introduce a UI library without explicit approval. Theme overrides change semantic roles where the existing architecture permits it, not geometry or a duplicate token scale.
 
-No component-specific magic colors, arbitrary pixel spacing, or ad hoc radii/type sizes. A fluid constraint, breakpoint, media aspect ratio, image/canvas intrinsic dimension, or 1px hairline may be justified where it represents a technical/content requirement rather than a reusable design choice. Use fluid CSS (e.g. min/max/clamp, percentage, aspect-ratio) where appropriate; explain any necessary literal in review and keep it localized. Add a scoped `/* design-token-exception: technical reason */` to a justified literal. The incremental guard flags supported CSS/TSX literal declarations but cannot replace manual review. Do not turn the documented token values into a parallel set of constants or duplicate them in this skill. If the token is genuinely missing, propose one shared semantic token and update the visual contract within the approved scope.
+No component-specific magic colors, arbitrary pixel spacing, or ad hoc radii/type sizes. A fluid constraint, breakpoint, media aspect ratio, image/canvas intrinsic dimension, or 1px hairline may be justified where it represents a technical/content requirement rather than a reusable design choice. Use fluid CSS (e.g. min/max/clamp, percentage, aspect-ratio) where appropriate; explain any necessary literal in review and keep it localized. Add a scoped `/* design-token-exception: technical reason */` to a justified literal. The incremental guard compares supported old/new CSS/TSX literal declarations, grandfathering unchanged occurrences. Its initial CI report is advisory; file/contract validation and guard self-tests stay blocking. Review its findings and unverified cases; it cannot replace manual review. Do not turn the documented token values into a parallel set of constants or duplicate them in this skill. If the token is genuinely missing, propose one shared semantic token and update the visual contract within the approved scope.
 
 ## 3. Design hierarchy and workflow before ornament
 
@@ -38,6 +38,7 @@ Use the existing project commands for targeted affected tests, full Web test gat
 The dependency-free checks below validate skill wiring and exercise the incremental raw-length review guard, not UI quality:
 
 ```bash
+python3 .agents/skills/studio-frontend-design/scripts/validate.py --self-test
 python3 .agents/skills/studio-frontend-design/scripts/validate.py
 python3 .agents/skills/studio-frontend-design/scripts/review_lengths.py --self-test
 ```

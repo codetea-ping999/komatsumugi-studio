@@ -2,8 +2,9 @@
 
 For the current implementation-level token contract, scoped legacy aliases, and
 Anti-Slop review gates, see [DESIGN.md](../DESIGN.md). The principles below
-remain the product design intent; intentional existing HUD palettes and the
-compatible micro-spacing aliases documented in DESIGN.md are retained.
+remain the product design intent and ordinary-workbench defaults. DESIGN.md and
+the current CSS define exact implementation values, scoped compatibility
+exceptions, and the review scope; intentional existing HUD palettes are retained.
 
 ## Design intent
 
@@ -40,10 +41,10 @@ Use color together with text, a border, or another non-color cue for state.
 
 - UI: system sans stack, optimized for native rendering and Japanese text
 - IDs, paths, model values, metrics: system monospace stack
-- Workspace title: 24px / 650
+- Workspace title: responsive clamp / 650 (see the exact implementation scale in DESIGN.md)
 - Panel title: 16px / 650
 - Subsection title: 14px / 650
-- Body and controls: 14px / 400–600
+- Body and controls: scalable rem-based values (see DESIGN.md), regular to medium weights
 - Caption and metadata: 12px / 500–650
 
 Avoid display-sized dashboard headings. Line length should remain below roughly
@@ -51,7 +52,7 @@ Avoid display-sized dashboard headings. Line length should remain below roughly
 
 ### Spacing
 
-Use the 4px scale only:
+Prefer the 4px scale. Use the shared tokens and the explicitly scoped 2/6/10px micro-spacing and legacy 18/14/7px aliases in DESIGN.md:
 
 - `4px`: icon/label micro gap
 - `8px`: compact control gap
@@ -74,7 +75,7 @@ Pill shapes are reserved for short status indicators and segmented controls.
 - Default depth is created with surface contrast and 1px borders.
 - Cards and panels do not use shadows.
 - Shadows are reserved for future dialogs, menus, and popovers.
-- Do not use backdrop blur, glass surfaces, glow, or gradients.
+- Do not introduce backdrop blur, glass surfaces, glow, or gradients as generic workbench decoration. Keep the documented theme-specific HUD exceptions below.
 
 ## Components
 
@@ -117,7 +118,7 @@ Pill shapes are reserved for short status indicators and segmented controls.
 
 - Transitions: 120–180ms, color and border only.
 - Do not translate or scale controls on hover.
-- No continuous or entrance animation.
+- No generic continuous or entrance animation on plain workbench controls. Documented HUD-specific motion is scoped to its existing theme layer and must respect reduced motion.
 - Respect `prefers-reduced-motion`.
 - Every interactive element needs a visible `:focus-visible` state.
 - Icon-only controls require `aria-label`; prefer text actions when space permits.
@@ -130,7 +131,9 @@ Pill shapes are reserved for short status indicators and segmented controls.
 - `390px`: all fields and actions stack; media rows use a vertical thumbnail
 - No page-level horizontal scrolling at supported widths.
 
-## Prohibited patterns
+## Prohibited defaults (plain workbench)
+
+These are general workbench defaults, not a mandate to remove the existing, explicit Arcane Tech theme layer documented below. Follow DESIGN.md for scoped implementation and motion exceptions.
 
 - Purple-to-blue or decorative gradients
 - Glassmorphism, backdrop blur, glow, neon
