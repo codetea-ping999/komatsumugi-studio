@@ -1,0 +1,24 @@
+{
+  "id": "image-to-3d-bridge-local",
+  "public_id": "image-to-3d-bridge",
+  "display_name": "Image to 3D (local tool)",
+  "media_type": "3d",
+  "task_type": "image-to-3d",
+  "provider": "local",
+  "runtime": "local_tool_http",
+  "remote_ref": "http://127.0.0.1:8811",
+  "loader": "local_tool_loader",
+  "default_params": {
+    "timeout_seconds": 1800
+  },
+  "aliases": [
+    "image-to-3d-bridge-local"
+  ],
+  "tags": [
+    "3d",
+    "image-to-3d",
+    "endpoint"
+  ],
+  "is_default": true,
+  "enabled": false
+}

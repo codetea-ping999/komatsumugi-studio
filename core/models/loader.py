@@ -967,6 +967,30 @@ class VoicevoxHttpLoader(BaseSpeechLoader):
         }
 
 
+class LocalToolLoader(BaseModelLoader):
+    """Describe a 3D tool bridge running on this computer; nothing is loaded here."""
+
+    def load(self, manifest: ModelManifest) -> dict[str, Any]:
+        from .local_tools import LOCAL_TOOL_TASKS, resolve_local_tool_endpoint
+
+        if manifest.task_type not in LOCAL_TOOL_TASKS:
+            raise ValueError(
+                f"Manifest {manifest.id!r} has task_type {manifest.task_type!r}; a local "
+                f"tool must be one of: {', '.join(LOCAL_TOOL_TASKS)}."
+            )
+        return {
+            "stub": False,
+            "loader": self.__class__.__name__,
+            "manifest_id": manifest.id,
+            "display_name": manifest.display_name,
+            "runtime": manifest.runtime,
+            "provider": manifest.provider,
+            "device": "remote",
+            "endpoint_base_url": resolve_local_tool_endpoint(manifest.remote_ref or ""),
+            "timeout_seconds": float(manifest.default_params.get("timeout_seconds", 1800.0)),
+        }
+
+
 class CloudHttpSpeechLoader(BaseSpeechLoader):
     """Call one example opt-in cloud text-to-speech HTTP provider.
 
@@ -1048,6 +1072,7 @@ def create_default_loader_registry() -> LoaderRegistry:
     registry.register("openai_compatible_text_loader", OpenAICompatibleTextLoader())
     registry.register("kokoro_tts_loader", KokoroTtsLoader())
     registry.register("voicevox_http_loader", VoicevoxHttpLoader())
+    registry.register("local_tool_loader", LocalToolLoader())
     registry.register("cloud_http_speech_loader", CloudHttpSpeechLoader())
     return registry
 

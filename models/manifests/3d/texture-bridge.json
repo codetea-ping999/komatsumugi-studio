@@ -1,0 +1,24 @@
+{
+  "id": "texture-bridge-local",
+  "public_id": "texture-bridge",
+  "display_name": "3D Texturing (local tool)",
+  "media_type": "3d",
+  "task_type": "texture-3d",
+  "provider": "local",
+  "runtime": "local_tool_http",
+  "remote_ref": "http://127.0.0.1:8812",
+  "loader": "local_tool_loader",
+  "default_params": {
+    "timeout_seconds": 1800
+  },
+  "aliases": [
+    "texture-bridge-local"
+  ],
+  "tags": [
+    "3d",
+    "texture",
+    "endpoint"
+  ],
+  "is_default": true,
+  "enabled": false
+}

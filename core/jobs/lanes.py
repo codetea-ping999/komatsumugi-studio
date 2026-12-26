@@ -52,6 +52,7 @@ _MEDIA_TYPE_LANES: dict[str, str] = {
     "image": LANE_HEAVY,
     "video": LANE_HEAVY,
     "audio": LANE_HEAVY,
+    "3d": LANE_HEAVY,
     "text": LANE_LIGHT,
 }
 

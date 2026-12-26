@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,6 +13,7 @@ from apps.api.routes.jobs import CreateJobResponse
 from bootstrap import ApplicationServices
 from core.assets import Asset
 from core.jobs import JobRecord
+from core.model_readiness import evaluate_manifest_availability
 from core.projects import ProjectRepository
 from core.reference_capabilities import (
     MissingReferenceAssetError,
@@ -20,6 +21,7 @@ from core.reference_capabilities import (
     UnsupportedReferenceError,
 )
 from core.schemas import GenerationRequest, MediaType
+from generators.model3d.from_asset import FromAssetGenerator
 
 router = APIRouter(prefix="/generate", tags=["generate"])
 
@@ -91,6 +93,19 @@ class Generate3DRequest(BaseGenerateRequest):
 
     task_type: ClassVar[str | None] = "text-to-3d"
     negative_prompt: str | None = None
+
+
+class Generate3DFromAssetRequest(BaseModel):
+    """Work on a library item: finish a 3D model, or hand it to a local 3D tool."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    task_type: Literal["finish-3d", "image-to-3d", "texture-3d", "rig-3d", "animate-3d"]
+    asset_id: str = Field(min_length=1)
+    prompt: str = Field(default="", description="Defaults to the source item's prompt.")
+    model_id: str = Field(default="", description="Ignored by finish-3d.")
+    seed: int | None = None
+    params: dict[str, object] = Field(default_factory=dict)
 
 
 class GenerateAssemblyRequest(BaseGenerateRequest):
@@ -362,6 +377,59 @@ def generate_3d(
 
 
 @router.post(
+    "/3d-from-asset",
+    response_model=CreateJobResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def generate_3d_from_asset(
+    request: Generate3DFromAssetRequest,
+    services: ApplicationServices = Depends(get_services),
+) -> CreateJobResponse:
+    source = services.asset_repository.get(request.asset_id)
+    if source is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    finishing = request.task_type == "finish-3d"
+    generation_request = GenerationRequest(
+        media_type="3d",
+        task_type=request.task_type,
+        prompt=request.prompt.strip() or source.prompt,
+        model_id=source.model_id if finishing else request.model_id,
+        # Finishing has no randomness; a fixed seed keeps "run it again" available.
+        seed=0 if finishing else request.seed,
+        output_format="glb",
+        params={
+            **request.params,
+            "input_asset_id": source.id,
+            "source_asset_id": source.id,
+            "source_job_id": source.job_id,
+        },
+    )
+    try:
+        generator = services.generator_registry.get("3d", request.task_type)
+        generator.validate_request(generation_request)
+        if isinstance(generator, FromAssetGenerator):
+            generator.resolve_input(generation_request)
+        if not finishing:
+            manifest = services.model_service.get_manifest(
+                request.model_id.strip() or None, media_type="3d", task_type=request.task_type
+            )
+            readiness = evaluate_manifest_availability(manifest)
+            if not readiness.is_ready:
+                raise ValueError(readiness.message)
+    except (LookupError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    # A deleted project leaves its id on the item; the result then has no project.
+    project_id = source.project_id
+    if project_id is not None and _get_project_repo(services).get(project_id) is None:
+        project_id = None
+    bound_job = _create_project_bound_job(services, generation_request, project_id)
+    return CreateJobResponse(job_id=bound_job.job.id, status=bound_job.job.status)
+
+
+@router.post(
     "/assembly",
     response_model=CreateJobResponse,
     status_code=status.HTTP_201_CREATED,
@@ -390,6 +458,7 @@ def generate_text(
 
 
 __all__ = [
+    "Generate3DFromAssetRequest",
     "GenerateAssemblyRequest",
     "GenerateAudioRequest",
     "GenerateImageRequest",
