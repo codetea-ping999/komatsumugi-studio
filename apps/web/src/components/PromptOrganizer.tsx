@@ -48,6 +48,8 @@ export function PromptOrganizer({
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [previous, setPrevious] = useState<Previous | null>(null);
   const isMounted = useRef(true);
+  /** After a failure, look for servers again but keep the list to pick another model from. */
+  const lookAgain = useRef(false);
 
   useEffect(() => {
     isMounted.current = true;
@@ -70,8 +72,9 @@ export function PromptOrganizer({
     setProposal(null);
     try {
       // Look again while none was found: the user may have just started one.
-      const available = helpers?.length ? helpers : await fetchPromptHelpers();
+      const available = helpers?.length && !lookAgain.current ? helpers : await fetchPromptHelpers();
       if (!isMounted.current) return;
+      lookAgain.current = false;
       setHelpers(available);
       const helper = chooseHelper(available);
       const result = await organizePrompt({
@@ -85,8 +88,7 @@ export function PromptOrganizer({
       setProposal({ result, usedHelper: helper !== null });
     } catch (caught) {
       if (!isMounted.current) return;
-      // The server may be gone, so the next press looks for it again.
-      setHelpers(null);
+      lookAgain.current = true;
       setError(friendlyError(caught instanceof Error ? caught.message : String(caught), t));
     } finally {
       if (isMounted.current) setIsWorking(false);

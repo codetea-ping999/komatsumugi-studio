@@ -44,7 +44,7 @@ class OrganizePromptRequest(BaseModel):
         default=None, description="Image model the prompt is for; decides the wording."
     )
     framing: dict[str, str] = Field(
-        default_factory=dict, description="Axis to choice: people, shot, angle, placement."
+        default_factory=dict, description="Axis to choice: people, shot, angle."
     )
     helper: PromptHelperChoice | None = Field(
         default=None, description="Omit to only add the framing, without a language model."

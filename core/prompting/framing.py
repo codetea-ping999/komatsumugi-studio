@@ -4,6 +4,9 @@ This is the only table that turns a choice such as "full body" into prompt
 words. It needs no model, so the framing controls work with nothing installed.
 Each choice has a wording for models trained on captions (SDXL, SSD-1B, FLUX)
 and one for models trained on tag lists (the anime checkpoint).
+
+Left and right placement is missing on purpose: on real SDXL output the words
+did not move the subject, so the form must not offer it as a choice.
 """
 
 from __future__ import annotations
@@ -47,17 +50,6 @@ FRAMING_CHOICES: dict[str, dict[str, FramingChoice]] = {
         "overhead": FramingChoice("top-down overhead view", "from directly above"),
         "side": FramingChoice("side view in profile", "from side, profile"),
         "back": FramingChoice("seen from behind", "from behind"),
-    },
-    "placement": {
-        "center": FramingChoice("centered symmetrical composition", "centered, symmetry"),
-        "left": FramingChoice(
-            "subject on the left third, empty space on the right",
-            "subject on left, negative space",
-        ),
-        "right": FramingChoice(
-            "subject on the right third, empty space on the left",
-            "subject on right, negative space",
-        ),
     },
 }
 

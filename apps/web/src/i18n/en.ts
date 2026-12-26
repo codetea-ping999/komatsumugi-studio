@@ -1008,10 +1008,6 @@ export const en: Record<string, string> = {
   "真上から": "Directly overhead",
   "真横から": "From the side",
   "後ろ姿": "From behind",
-  "主役の位置": "Subject position",
-  "中央": "Center",
-  "左寄せ（右に余白）": "Left (space on the right)",
-  "右寄せ（左に余白）": "Right (space on the left)",
   "人数": "People",
   "人なし": "No people",
   "1人だけ": "One person",
@@ -1037,4 +1033,5 @@ export const en: Record<string, string> = {
   "言語モデルを呼び出せませんでした。起動しているか確かめて、もう一度「整理する」を押してください。": "The language model could not be reached. Check that it is running and press Tidy up again.",
   "言語モデルがうまく整理できませんでした。もう一度押すか、別のモデルを選んでください。": "The language model could not tidy this up. Try again or pick another model.",
   "写す範囲やカメラの向きを選んで、画像の指示文を伝わりやすい順番に直します。英語への翻訳には、このパソコンで動く言語モデルが要ります。": "Pick the framing and camera angle, and the image prompt is put in an order models follow. Translation into English needs a language model running on this computer.",
+  "選んだ言語モデルを使えませんでした。別のモデルを選んで、もう一度「整理する」を押してください。": "The selected language model could not be used. Pick another one and press Tidy up again.",
 };

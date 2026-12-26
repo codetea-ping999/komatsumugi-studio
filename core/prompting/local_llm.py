@@ -126,7 +126,7 @@ def chat(server_id: str, model: str, system: str, prompt: str) -> str:
             {"role": "system", "content": system},
             {"role": "user", "content": prompt},
         ],
-        "temperature": 0.2,
+        "temperature": 0,
         "max_tokens": 1500,
         "stream": False,
     }

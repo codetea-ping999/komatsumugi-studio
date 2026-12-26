@@ -150,6 +150,20 @@ describe("PromptOrganizer", () => {
     expect(promptField().value).toBe("ロボット");
   });
 
+  it("lets the user pick another model after one fails", async () => {
+    answer = { status: 502, body: { detail: "Ollama answered with an error (500)." } };
+    const user = userEvent.setup();
+    render(<PromptForm mediaType="image" initialValues={{ prompt: "ロボット" }} />);
+    await user.click(organize());
+    expect((await screen.findByRole("alert")).textContent).toContain("別のモデルを選んで");
+
+    answer = { status: 200, body: organized };
+    await user.selectOptions(screen.getByLabelText("整理に使う言語モデル"), "ollama|gemma3");
+    await user.click(organize());
+    await screen.findByText(organized.prompt);
+    expect(sent[1].helper).toMatchObject({ model: "gemma3" });
+  });
+
   it("is only offered for images", () => {
     render(<PromptForm mediaType="audio" />);
     expect(screen.queryByRole("button", { name: "整理する" })).toBeNull();

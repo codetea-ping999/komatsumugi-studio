@@ -988,7 +988,7 @@ asset は `project_id` に属している必要があります。属さない as
 ```
 
 - `framing`（任意）: `people`（none / one / two）、`shot`（face / bust / waist / full / wide）、
-  `angle`（eye / low / high / overhead / side / back）、`placement`（center / left / right）。
+  `angle`（eye / low / high / overhead / side / back）。
   空文字は「指定なし」。英語の言葉は `core/prompting/framing.py` の表だけで決まります。
 - `helper`（任意）: 省くと言語モデルを使わず、構図の言葉だけを先頭に足します。
 - `model_id`（任意）: タグに `anime` を持つモデルには、文ではなくタグの形で書きます。

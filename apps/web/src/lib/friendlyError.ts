@@ -48,8 +48,12 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
     message: "言語モデルの返事に時間がかかりすぎました。軽いモデルに替えて、もう一度「整理する」を押してください。",
   },
   {
-    pattern: /^Unknown local language model server|answered with an error \(\d+\)|(Strata|Ollama|LM Studio|LOCAL_PROMPT_LLM_URL).* could not be reached/i,
+    pattern: /^Unknown local language model server|(Strata|Ollama|LM Studio|LOCAL_PROMPT_LLM_URL).* could not be reached/i,
     message: "言語モデルを呼び出せませんでした。起動しているか確かめて、もう一度「整理する」を押してください。",
+  },
+  {
+    pattern: /answered with an error \(\d+\)/i,
+    message: "選んだ言語モデルを使えませんでした。別のモデルを選んで、もう一度「整理する」を押してください。",
   },
   {
     pattern: /did not return a usable prompt|sent an answer the Studio cannot read/i,

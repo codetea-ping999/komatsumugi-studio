@@ -5,7 +5,7 @@ import { requestJson } from "../studioClient";
  * core/prompting/framing.py turns into English; an empty value leaves the axis
  * to the image model.
  */
-export type FramingAxis = "people" | "shot" | "angle" | "placement";
+export type FramingAxis = "people" | "shot" | "angle";
 
 export type Framing = Partial<Record<FramingAxis, string>>;
 
@@ -35,15 +35,6 @@ export const framingAxes: ReadonlyArray<{
       { value: "overhead", label: "真上から" },
       { value: "side", label: "真横から" },
       { value: "back", label: "後ろ姿" },
-    ],
-  },
-  {
-    axis: "placement",
-    label: "主役の位置",
-    options: [
-      { value: "center", label: "中央" },
-      { value: "left", label: "左寄せ（右に余白）" },
-      { value: "right", label: "右寄せ（左に余白）" },
     ],
   },
   {
