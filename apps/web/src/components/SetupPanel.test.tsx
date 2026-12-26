@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SetupPanel } from "./SetupPanel";
 import type { ModelOption } from "./promptFormTypes";
-import { easiestFirst } from "../lib/modelCards";
+import { easiestFirst, recommendedModelId, suggestedFirst } from "../lib/modelCards";
 import type { ModelDownloadClient, ModelDownloadJob } from "../lib/modelDownloads";
 
 const missingSsd: ModelOption = {
@@ -435,6 +435,38 @@ describe("SetupPanel licence-gated download", () => {
     ]).map((entry) => entry.id);
 
     expect(order).toEqual(["ssd", "sdxl", "flux", "anime"]);
+  });
+
+  it("marks the default downloadable model as the one to start with", () => {
+    const option = (id: string, extra: Partial<ModelOption>): ModelOption => ({
+      ...missingSsd,
+      id,
+      displayName: id,
+      download: { ...ssdOffer, requiresLogin: false },
+      ...extra,
+    });
+    const models = [
+      option("flux", { download: { ...ssdOffer, requiresLogin: true } }),
+      option("ssd", {}),
+      option("sdxl", { isDefault: true }),
+      option("anime", { download: null }),
+    ];
+
+    expect(recommendedModelId(models)).toBe("sdxl");
+    expect(suggestedFirst(models, "sdxl")[0].id).toBe("sdxl");
+    // Falls back to the easiest when the default cannot be downloaded.
+    expect(recommendedModelId(models.filter((model) => model.id !== "sdxl"))).toBe("ssd");
+    // Nothing to recommend once a model works, or when there is no choice.
+    expect(recommendedModelId([...models, option("ready", { isAvailable: true })])).toBeNull();
+    expect(recommendedModelId([option("only", {})])).toBeNull();
+    // A working speech engine does not hide the suggestion for music.
+    expect(
+      recommendedModelId([
+        option("voicevox", { isAvailable: true, taskType: "text-to-speech" }),
+        option("small", { taskType: "text-to-music" }),
+        option("melody", { taskType: "text-to-music" }),
+      ]),
+    ).toBe("small");
   });
 
   it("keeps a model without a download source on the source link", () => {
