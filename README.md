@@ -1,5 +1,7 @@
 # KomaTsumugi Studio
 
+![KomaTsumugi Studio — 物語から絵コンテ、ライブラリ、MP4へ。制作工程のイメージ図。](docs/assets/studio-hero.svg)
+
 物語から絵コンテ、画像・動画・音楽まで、手元の PC だけで一コマずつ紡ぐための制作スタジオです。
 アプリ内の表示名は「Creative AI Studio」です。
 開発中の版は [VERSION](VERSION) を参照してください。v1.1.0 はまだ公開していません。

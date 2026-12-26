@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="540" viewBox="0 0 1200 540" role="img" aria-labelledby="title desc">
+  <title id="title">KomaTsumugi Studio — From story to screen</title>
+  <desc id="desc">Illustrated workflow: story, storyboard, library and MP4. Original concept artwork, not a screenshot or generated output from Studio. Core template-to-MP4 flow does not require model weights.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#191a24"/><stop offset="1" stop-color="#141a20"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#474b77"/><stop offset=".6" stop-color="#916477"/><stop offset="1" stop-color="#f3ba8d"/></linearGradient>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#30334f"/><stop offset="1" stop-color="#c27e83"/></linearGradient>
+    <linearGradient id="road" x2="0" y2="1"><stop stop-color="#bfa58c"/><stop offset="1" stop-color="#564e58"/></linearGradient>
+    <clipPath id="scene1"><rect x="630" y="76" width="516" height="248" rx="13"/></clipPath>
+    <clipPath id="scene2"><rect x="630" y="352" width="160" height="82" rx="8"/></clipPath>
+    <clipPath id="scene3"><rect x="800" y="352" width="160" height="82" rx="8"/></clipPath>
+    <clipPath id="scene4"><rect x="970" y="352" width="176" height="82" rx="8"/></clipPath>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#b5adc4" opacity=".12"/></pattern>
+  </defs>
+  <rect width="1200" height="540" rx="28" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="538" rx="27" fill="none" stroke="#4d454d" stroke-width="2"/>
+  <rect x="602" y="20" width="578" height="500" rx="20" fill="url(#dots)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <!-- Identity / a thread connecting frames -->
+    <g transform="translate(50 43)" fill="none" stroke="#f2b58b" stroke-width="2.3" stroke-linejoin="round">
+      <rect width="68" height="58" rx="14" fill="#332b30" stroke="#755246"/>
+      <rect x="11" y="13" width="31" height="29" rx="4"/>
+      <rect x="28" y="20" width="29" height="26" rx="4" fill="#332b30"/>
+      <path d="M17 30c9-15 18 15 36 0" stroke="#ffe4b9" stroke-linecap="round"/>
+    </g>
+    <text x="135" y="66" fill="#f5c397" font-size="15" font-weight="700" letter-spacing="2.2">LOCAL CREATIVE WORKSPACE</text>
+    <text x="135" y="88" fill="#bdb3c0" font-size="15">KomaTsumugi / Creative AI Studio</text>
+    <text x="50" y="168" fill="#f5f1eb" font-size="53" font-weight="700" letter-spacing="-1.5">KomaTsumugi</text>
+    <text x="50" y="240" fill="#fae3cc" font-size="76" font-weight="700" letter-spacing="-2.5">Studio</text>
+    <text x="50" y="292" fill="#e7d8c8" font-size="31" font-weight="700">From story to screen.</text>
+    <text x="51" y="322" fill="#bfb8c1" font-size="18">A single workspace for creating, organizing</text>
+    <text x="51" y="347" fill="#bfb8c1" font-size="18">and assembling your scenes.</text>
+    <path d="M50 379h505" stroke="#49434c"/>
+    <!-- Core journey -->
+    <g font-size="14" font-weight="700">
+      <g transform="translate(50 401)"><rect width="104" height="55" rx="10" fill="#2c2932" stroke="#63565d"/><path d="M14 14h12v15H14zM17 18h6m-6 4h6" fill="none" stroke="#efc8a8" stroke-width="1.4" stroke-linecap="round"/><text x="14" y="44" fill="#f2e6dc">Story</text></g>
+      <path d="M159 428h14m-5-4 5 4-5 4" stroke="#b9a08b" fill="none" stroke-linecap="round"/>
+      <g transform="translate(178 401)"><rect width="120" height="55" rx="10" fill="#2c2932" stroke="#63565d"/><rect x="14" y="14" width="17" height="14" rx="2" fill="none" stroke="#efc8a8" stroke-width="1.4"/><path d="m16 25 5-6 4 4 4-3" fill="none" stroke="#efc8a8" stroke-width="1.4"/><text x="14" y="44" fill="#f2e6dc">Storyboard</text></g>
+      <path d="M303 428h14m-5-4 5 4-5 4" stroke="#b9a08b" fill="none" stroke-linecap="round"/>
+      <g transform="translate(322 401)"><rect width="104" height="55" rx="10" fill="#2c2932" stroke="#63565d"/><path d="M14 16h17v13H14zm2-3h13" fill="none" stroke="#efc8a8" stroke-width="1.4"/><text x="14" y="44" fill="#f2e6dc">Library</text></g>
+      <path d="M431 428h14m-5-4 5 4-5 4" stroke="#b9a08b" fill="none" stroke-linecap="round"/>
+      <g transform="translate(450 401)"><rect width="105" height="55" rx="10" fill="#4d3531" stroke="#b97d60"/><path d="M14 14h17v14H14zm7 3 6 4-6 4z" fill="none" stroke="#ffe1ae" stroke-width="1.4"/><text x="14" y="44" fill="#ffe4c3">MP4</text></g>
+    </g>
+    <text x="50" y="485" fill="#bfb8c1" font-size="15">Core template-to-MP4 workflow · No model weights required</text>
+
+    <!-- Original scene concept, not output evidence -->
+    <rect x="610" y="47" width="556" height="446" rx="20" fill="#20212a" stroke="#5e5157" stroke-width="1.5"/>
+    <g clip-path="url(#scene1)">
+      <rect x="630" y="76" width="516" height="248" fill="url(#sky)"/>
+      <circle cx="1006" cy="149" r="46" fill="#ffe0aa" opacity=".9"/>
+      <path d="M630 204 719 124 754 164 802 102 890 190 948 134 1039 202 1090 159 1146 186V324H630Z" fill="#575270"/>
+      <path d="M630 220 687 181 756 205 815 156 885 216 948 190 1024 209 1087 183 1146 225V324H630Z" fill="#393e55"/>
+      <path d="M630 248 716 204 804 229 895 196 965 234 1053 202 1146 244V324H630Z" fill="#282e41"/>
+      <path d="M630 277 695 240 772 247 847 228 940 267 1017 239 1146 249V324H630Z" fill="#1c2b35"/>
+      <path d="M1040 324H749c69-33 116-58 140-77 20-16 40-25 66-37-13 16-27 33-40 45-9 10-14 23-9 30 6 12 32 29 134 39Z" fill="url(#road)"/>
+      <path d="M899 324c-55-29 7-68 57-113" fill="none" stroke="#f9d4aa" stroke-width="2" stroke-dasharray="10 9" opacity=".78"/>
+      <path d="M630 282 655 248 665 266 677 232 690 271 699 243 717 274 727 256 749 293V324H630ZM1146 270l-22-28-10 19-12-34-13 37-12-20-21 37-14-15-20 58h124Z" fill="#18252d"/>
+      <g fill="#ffd9ae" opacity=".55"><path d="M668 120h69v2h-69zm77-8h38v1h-38zm301 25h57v2h-57z"/></g>
+      <rect x="630" y="76" width="516" height="248" fill="none" stroke="#ffffff" stroke-opacity=".18" stroke-width="2"/>
+    </g>
+    <rect x="646" y="91" width="147" height="27" rx="13.5" fill="#1c2531" opacity=".85"/>
+    <text x="661" y="109" fill="#f0dec8" font-size="12" font-weight="700" letter-spacing="1.1">SCENE CONCEPT</text>
+    <!-- Three story frames -->
+    <g clip-path="url(#scene2)">
+      <rect x="630" y="352" width="160" height="82" fill="url(#sky)"/><circle cx="750" cy="374" r="15" fill="#ffdfae"/>
+      <path d="m630 400 34-32 24 22 24-29 39 39 39-18v52H630Z" fill="#494d68"/>
+      <path d="m630 414 50-26 42 25 35-16 33 16v21H630Z" fill="#252d3c"/>
+    </g>
+    <g clip-path="url(#scene3)">
+      <rect x="800" y="352" width="160" height="82" fill="url(#sky)"/>
+      <path d="m800 398 32-27 35 26 23-30 70 35v32H800Z" fill="#353d54"/>
+      <path d="m800 417 54-24 38 14 68-19v46H800" fill="#1e303a"/>
+      <path d="M818 434h94c-56-24-16-31 9-45-37 10-61 20-103 45" fill="#968677"/>
+    </g>
+    <g clip-path="url(#scene4)">
+      <rect x="970" y="352" width="176" height="82" fill="url(#night)"/>
+      <circle cx="1108" cy="373" r="12" fill="#fbe5c4"/>
+      <path d="m970 404 34-28 37 29 38-28 67 34v23H970Z" fill="#2b334a"/>
+      <path d="M970 420h176v14H970z" fill="#192733"/>
+      <path d="M1010 434h81l-27-21h-17Z" fill="#897c72"/>
+    </g>
+    <g font-size="12" font-weight="700" letter-spacing="1.1" fill="#a7a0ad">
+      <text x="630" y="448">01</text><text x="800" y="448">02</text><text x="970" y="448">03</text>
+    </g>
+    <rect x="630" y="463" width="516" height="4" rx="2" fill="#554a55"/>
+    <rect x="630" y="463" width="272" height="4" rx="2" fill="#efb28a"/>
+    <circle cx="902" cy="465" r="4" fill="#ffe3b6"/>
+    <text x="630" y="482" fill="#ada3ac" font-size="11">Illustrative artwork · Not an application screenshot or output sample</text>
+  </g>
+</svg>
