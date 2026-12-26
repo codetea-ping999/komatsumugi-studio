@@ -320,7 +320,7 @@ describe("Gallery Reuse and rerun", () => {
     await user.click(await screen.findByRole("button", { name: "動画" }));
     const repeat = await screen.findByRole("button", { name: "同じ設定でもう一度" });
     expect((repeat as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/元のシードが保存されていない/)).toBeTruthy();
+    expect(screen.getByText(/この作品は同じ結果を再現できません/)).toBeTruthy();
     expect(findReuseRequest(requests, asset)).toBeUndefined();
     await user.click(screen.getByRole("button", { name: "別テイクを作る" }));
     await waitFor(() => expect(findReuseRequest(requests, asset)?.body).toEqual({
@@ -790,7 +790,7 @@ describe("Project scope of the gallery", () => {
     const exportButton = await screen.findByRole("button", { name: "動画を書き出す" });
     await waitFor(() => expect((exportButton as HTMLButtonElement).disabled).toBe(false));
     await user.click(exportButton);
-    await screen.findByText("動画を書き出しました。ギャラリーで確認できます。");
+    await screen.findByText("動画を書き出しました。ライブラリの「動画」で確認できます。");
 
     window.location.hash = "#/library";
     window.dispatchEvent(new HashChangeEvent("hashchange"));

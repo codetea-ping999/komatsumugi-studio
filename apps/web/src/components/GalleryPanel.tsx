@@ -46,7 +46,8 @@ function groupItems(items: GalleryItemResponse[], mode: GroupMode): GalleryRow[]
       key = item.batch_id;
       label = item.prompt;
     } else if (mode === "date") {
-      key = item.created_at?.slice(0, 10) || null;
+      // The person's own calendar day, not the UTC one in the timestamp.
+      key = item.created_at ? new Date(item.created_at).toLocaleDateString("sv-SE") : null;
       label = key ?? "";
     } else if (mode === "project") {
       key = item.project_id || item.project_name || null;
