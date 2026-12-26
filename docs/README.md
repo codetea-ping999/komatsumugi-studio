@@ -71,6 +71,7 @@ Creative AI Studio のドキュメント案内です。
 ### モデル周りを理解したい
 
 - [model-system.md](./model-system.md)
+- [local-tool-bridge.md](./local-tool-bridge.md)
 - [model-download-guide.md](./model-download-guide.md)
 - [MusicGen v0.2 real-model validation](./validation/musicgen-v0.2.md)
 - [MusicGen long-form validation](./validation/musicgen-long-form-v0.2.md)

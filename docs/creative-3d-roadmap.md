@@ -79,6 +79,14 @@ Status (2026-12): 実装済み。
   インタラクティブな GLB ビューア（three.js、追加は承認済み）をライブラリ詳細に導入。
   ビューアを開くまで読み込まない。生成時のプレビューは静止画のまま。
 
+## 現状（main 向け、v1.1.0 より後）
+
+- Phase 2 のうち「大きさ・向き・足元をそろえる」は、Blender なしで `finish-3d` として実装しました。
+  形の修正や軽量化は未着手です。
+- Phase 4 は [local-tool-bridge.md](./local-tool-bridge.md) の差し込み口だけです。モデルはつないでいません。
+- Phase 5 は、プロジェクトへ直接入れる代わりに Unity / Unreal / Godot 向けの ZIP（`POST /game-packs`）を
+  作ります。各エンジンでの取り込みは未確認です。
+
 ## Phase 2 — Blender executor MVP
 
 Goal: Blenderを再現可能なheadless post-process engineとして使えるようにする。

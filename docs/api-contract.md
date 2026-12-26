@@ -40,6 +40,8 @@ http://127.0.0.1:8000
 | Generate | `POST` | `/generate/video` | 動画生成開始 |
 | Generate | `POST` | `/generate/assembly` | timeline の動画組み立て開始 |
 | Generate | `POST` | `/generate/3d` | 3D アセット（GLB）生成開始 |
+| Generate | `POST` | `/generate/3d-from-asset` | 既存の作品から 3D を作る・整える |
+| Game packs | `POST` | `/game-packs` | 作品をゲームエンジン向けの ZIP にまとめる |
 | Generate | `POST` | `/generate/text` | ストーリー / 執筆タスク開始 |
 | Bible | `GET` | `/bible` | 作品設定一覧（kind / project / query で絞り込み） |
 | Bible | `POST` | `/bible` | 作品設定作成 |
@@ -898,9 +900,11 @@ CogVideoX-2B learned runtimeは`model_id=learned-video`、`output_format=mp4`を
 - `shape`: `auto`（プロンプトの語から選び、なければ seed で決める）/ `box` / `sphere` / `cylinder` /
   `cone` / `torus` / `crystal`。`detail`: `low` / `medium` / `high`。`size_m`: 0.05〜50。
   `preview_size`: プレビュー PNG の一辺（px、整数）64〜2048、既定 512。
+  `surface`: `none`（既定、色だけ）/ `brick` / `stone` / `wood` / `metal` / `grass` / `fabric`。
+  AI を使わずに BaseColor・Normal・粗さなどの画像を計算し、GLB に埋め込みます。
   不正な値は queue 前に 422 を返します。
-- 既定の `procedural-mesh` は重み不要の手続き的 runtime です。学習済みの画像→3D runtime は
-  `docs/creative-3d-roadmap.md` の Phase 4 で追加予定です。
+- 既定の `procedural-mesh` は重み不要の手続き的 runtime です。学習済みの画像→3D は
+  `docs/local-tool-bridge.md` の差し込み口だけがあり、既定で無効です。
 - 成功した job の `result.outputs[0]` は `outputs/models3d/<id>.glb`、`result.previews[0]` は同名の
   `_preview.png`。`/outputs/models3d/<id>.glb` は `model/gltf-binary` で配信されます。
 - `result.metadata.model3d` は `core/schemas/model3d.py` の `Model3DMetadata` です。生成した GLB を
@@ -925,6 +929,23 @@ CogVideoX-2B learned runtimeは`model_id=learned-video`、`output_format=mp4`を
   `validation.errors`（頂点なし、NaN/Inf、範囲外 index）は使えないファイル、`warnings`（面積ゼロの三角形、
   未対応の部分）は注意です。`result.metadata.provenance` には runtime・shape・detail・seed・処理手順、
   `quality_report` には `heuristic_local_v1` の形状だけの技術指標（プロンプトとの一致は見ません）が入ります。
+
+### POST /generate/3d-from-asset
+
+```json
+{
+  "task_type": "finish-3d",
+  "asset_id": "asset_123",
+  "params": { "height_m": 1.8, "up_axis": "y", "yaw_degrees": 90 }
+}
+```
+
+- `finish-3d`: 高さ（m、0.01〜100、必須）を決め、`up_axis`（元の上方向。`y` / `z` / `-z`）を起こし、
+  Y 軸まわりに `yaw_degrees` 回して、足元を床の中央に置いた GLB を新しい作品として作ります。元の作品は
+  変えません。骨の入った GLB は job が失敗します。
+- `image-to-3d` / `texture-3d` / `rig-3d` / `animate-3d`: `docs/local-tool-bridge.md` の外部プログラムに
+  渡します。manifest が無効、またはプログラムが起動していなければ 422。
+- `prompt` を省くと元の作品の指示文を引き継ぎます。作品が無ければ 404、種類や値が合わなければ 422。
 
 ### POST /generate/assembly
 
@@ -966,6 +987,35 @@ asset は `project_id` に属している必要があります。属さない as
 {
   "job_id": "job_123",
   "status": "queued"
+}
+```
+
+## Game packs
+
+### POST /game-packs
+
+```json
+{ "engine": "unity", "name": "森の冒険", "project_id": "project_123" }
+```
+
+- `engine`: `unity` / `unreal` / `godot`。`asset_ids`（最大 500 件）か `project_id` のどちらか一方を渡します。
+- ZIP を `outputs/exports/game/` に作り、201 を返します。中身は種類ごとのフォルダ（`Images` `Audio` `Models`
+  `Textures` `Movies` `Documents`）、`manifest.json`、`README.md` です。ファイル名は英数字だけです。
+- エンジンが読めない形式は入れず、`skipped` に理由（`unsupported_format` / `missing_file`）を返します。
+- `Textures` は GLB に埋め込まれた画像の写しです。Unreal 向けでは Normal の緑を反転します（DirectX 形式）。
+- `manifest.json` の `commercial_use` は、元になった作品をたどって決めます。1 つでも非商用なら `false`、
+  条件を知らないモデルや LoRA があれば `null` です。`non_commercial` と `unknown_terms` に作品名を返します。
+- 422 の `detail.code`: `game_pack_empty`（使える作品が無い）、`game_pack_too_large`（500 件超）。
+
+```json
+{
+  "pack_path": "/path/to/outputs/exports/game/game_pack_unity_20261226-190413.zip",
+  "asset_count": 6,
+  "file_count": 26,
+  "size_bytes": 3250000,
+  "skipped": [{ "asset_id": "asset_9", "title": "森", "format": "gif", "reason": "unsupported_format" }],
+  "non_commercial": [],
+  "unknown_terms": []
 }
 ```
 
