@@ -22,6 +22,7 @@ from apps.api.routes.bible import router as bible_router
 from apps.api.routes.catalog import router as catalog_router
 from apps.api.routes.feedback import router as feedback_router
 from apps.api.routes.gallery import router as gallery_router
+from apps.api.routes.game_packs import router as game_packs_router
 from apps.api.routes.generate import router as generate_router
 from apps.api.routes.health import router as health_router
 from apps.api.routes.jobs import router as jobs_router
@@ -346,6 +347,7 @@ def create_app(
     app.include_router(metrics_router)
     app.include_router(catalog_router)
     app.include_router(gallery_router)
+    app.include_router(game_packs_router)
     app.include_router(feedback_router)
     app.include_router(generate_router)
     app.include_router(prompts_router)
