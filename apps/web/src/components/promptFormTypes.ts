@@ -58,6 +58,7 @@ export type PromptFormState = {
   visualStyle: string;
   meshShape: string;
   meshDetail: string;
+  meshSurface: string;
 };
 
 export type PromptFormSubmitValues = {
@@ -91,6 +92,7 @@ export type PromptFormSubmitValues = {
   visualStyle: string;
   meshShape: string;
   meshDetail: string;
+  meshSurface: string;
 };
 
 export type LocalModelInstallOptions = {

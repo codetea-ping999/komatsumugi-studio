@@ -2,18 +2,21 @@ import { createOutputUrl } from "../studioClient";
 import { formatDimensions, readModel3DFacts } from "../lib/model3d";
 import { useT } from "../i18n";
 import { GlbViewer } from "./GlbViewer";
+import { Model3DFinish, type Model3DFinishSettings } from "./Model3DFinish";
 import { meshShapeOptions } from "./promptFormConfig";
 
 type Model3DFactsPanelProps = {
   metadata: Record<string, unknown> | null | undefined;
   outputPath: string | null;
+  isBusy?: boolean;
+  onFinish?: (settings: Model3DFinishSettings) => void;
 };
 
 /**
  * Mesh facts, interactive viewer and GLB download for a 3D asset. The stage
  * keeps showing the PNG preview.
  */
-export function Model3DFactsPanel({ metadata, outputPath }: Model3DFactsPanelProps) {
+export function Model3DFactsPanel({ metadata, outputPath, isBusy = false, onFinish }: Model3DFactsPanelProps) {
   const t = useT();
   const facts = readModel3DFacts(metadata);
   const provenance = metadata?.provenance as Record<string, unknown> | undefined;
@@ -40,6 +43,9 @@ export function Model3DFactsPanel({ metadata, outputPath }: Model3DFactsPanelPro
         </p>
       ) : null}
       <GlbViewer key={glbUrl} url={glbUrl} />
+      {onFinish ? (
+        <Model3DFinish height={facts?.dimensions?.[1] ?? null} disabled={isBusy} onFinish={onFinish} />
+      ) : null}
       {facts ? (
         <>
           <div className="metadata-grid">

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
 import { ImageTakeComparison } from "./ImageTakeComparison";
 import { Model3DFactsPanel } from "./Model3DFacts";
+import type { Model3DFinishSettings } from "./Model3DFinish";
 import {
   followsInstructions,
   getQuickReviewIssueOptions,
@@ -48,6 +49,7 @@ type AssetDetailPanelProps = {
   onConditionMelody: () => void;
   onLoadIntoComposer: () => void;
   onExport: () => void;
+  onFinishModel?: (settings: Model3DFinishSettings) => void;
   onBindProject: () => void;
   onSubmitFeedback: (values: FeedbackFormValues) => Promise<boolean>;
 };
@@ -76,6 +78,7 @@ export function AssetDetailPanel({
   onConditionMelody,
   onLoadIntoComposer,
   onExport,
+  onFinishModel,
   onBindProject,
   onSubmitFeedback,
 }: AssetDetailPanelProps) {
@@ -393,7 +396,12 @@ export function AssetDetailPanel({
         </div>
 
         {detail.media_type === "3d" ? (
-          <Model3DFactsPanel metadata={detail.metadata} outputPath={detail.output_path} />
+          <Model3DFactsPanel
+            metadata={detail.metadata}
+            outputPath={detail.output_path}
+            isBusy={isAssetBusy}
+            onFinish={onFinishModel}
+          />
         ) : null}
 
         <div className="form-section">

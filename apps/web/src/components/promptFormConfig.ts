@@ -36,6 +36,7 @@ export const defaultPromptFormValues: PromptFormSubmitValues = {
   visualStyle: "storyboard",
   meshShape: "auto",
   meshDetail: "medium",
+  meshSurface: "none",
 };
 
 export const imagePresets: ImagePreset[] = [
@@ -158,6 +159,17 @@ export const meshShapeOptions: { value: string; label: string }[] = [
   { value: "cone", label: "円錐" },
   { value: "torus", label: "ドーナツ型" },
   { value: "crystal", label: "結晶" },
+];
+
+/** Surfaces the 3D runtime draws itself, without an AI model. */
+export const meshSurfaceOptions: { value: string; label: string }[] = [
+  { value: "none", label: "色だけ" },
+  { value: "brick", label: "レンガ" },
+  { value: "stone", label: "石" },
+  { value: "wood", label: "木" },
+  { value: "metal", label: "金属" },
+  { value: "grass", label: "草" },
+  { value: "fabric", label: "布" },
 ];
 
 export const meshDetailOptions: { value: string; label: string }[] = [

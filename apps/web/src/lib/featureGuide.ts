@@ -51,11 +51,19 @@ export const availableFeatures: readonly AvailableFeature[] = [
   {
     id: "3d",
     name: "3D の基本の立体",
-    description: "箱や球などの立体を作り、画面上で回して見られます。AI は使いません。",
+    description: "箱や球などの立体に、レンガや木などの表面を貼って作れます。画面上で回して見られ、高さと向きも整えられます。AI は使いません。",
     experimental: true,
     view: "create",
     media: "3d",
     action: "3Dをつくる",
+  },
+  {
+    id: "game-pack",
+    name: "ゲーム用の書き出し",
+    description: "選んだ作品やプロジェクト全体を、Unity、Unreal Engine、Godot で使う ZIP にまとめます。利用条件の一覧も入ります。",
+    experimental: true,
+    view: "library",
+    action: "ライブラリを開く",
   },
   {
     id: "library-tags",

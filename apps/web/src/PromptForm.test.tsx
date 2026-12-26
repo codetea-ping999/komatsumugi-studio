@@ -149,6 +149,7 @@ describe("PromptForm", () => {
     await user.type(screen.getByLabelText("プロンプト"), "青い結晶");
     await user.selectOptions(screen.getByLabelText("形"), "crystal");
     await user.selectOptions(screen.getByLabelText("細かさ"), "high");
+    await user.selectOptions(screen.getByLabelText("表面"), "metal");
     await user.click(screen.getByRole("button", { name: "生成する" }));
 
     const values = handleSubmit.mock.calls[0][0];
@@ -161,7 +162,7 @@ describe("PromptForm", () => {
     });
     expect(buildGeneratePayload(values, null)).toMatchObject({
       output_format: "glb",
-      params: { shape: "crystal", detail: "high" },
+      params: { shape: "crystal", detail: "high", surface: "metal" },
     });
   });
 
@@ -743,6 +744,7 @@ describe("studio helpers", () => {
       visualStyle: "storyboard",
       meshShape: "auto",
       meshDetail: "medium",
+      meshSurface: "none",
     };
 
     expect(buildGeneratePayload(values, "project_1")).toEqual({
