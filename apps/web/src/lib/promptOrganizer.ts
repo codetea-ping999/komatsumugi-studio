@@ -19,7 +19,6 @@ export const framingAxes: ReadonlyArray<{
     label: "写す範囲",
     options: [
       { value: "face", label: "顔のアップ" },
-      { value: "bust", label: "胸から上" },
       { value: "waist", label: "腰から上" },
       { value: "full", label: "全身" },
       { value: "wide", label: "引き（風景を広く）" },
@@ -32,7 +31,6 @@ export const framingAxes: ReadonlyArray<{
       { value: "eye", label: "目の高さ" },
       { value: "low", label: "下から見上げる" },
       { value: "high", label: "上から見下ろす" },
-      { value: "overhead", label: "真上から" },
       { value: "side", label: "真横から" },
       { value: "back", label: "後ろ姿" },
     ],

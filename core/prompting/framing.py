@@ -5,8 +5,9 @@ words. It needs no model, so the framing controls work with nothing installed.
 Each choice has a wording for models trained on captions (SDXL, SSD-1B, FLUX)
 and one for models trained on tag lists (the anime checkpoint).
 
-Left and right placement is missing on purpose: on real SDXL output the words
-did not move the subject, so the form must not offer it as a choice.
+Only choices that changed real SDXL output belong here. Left/right placement,
+head-and-shoulders and straight-down views were tried on 2026-12-26 and did not:
+the subject stayed centred, was cut at the thighs, or was seen from an angle.
 """
 
 from __future__ import annotations
@@ -30,7 +31,6 @@ FRAMING_CHOICES: dict[str, dict[str, FramingChoice]] = {
     },
     "shot": {
         "face": FramingChoice("extreme close-up shot of the face", "close-up, face focus"),
-        "bust": FramingChoice("head and shoulders shot", "portrait, upper body"),
         "waist": FramingChoice("medium shot from the waist up", "cowboy shot"),
         "full": FramingChoice(
             "full body shot, head to feet in frame",
@@ -47,7 +47,6 @@ FRAMING_CHOICES: dict[str, dict[str, FramingChoice]] = {
         "eye": FramingChoice("eye-level view", "straight-on"),
         "low": FramingChoice("low angle view from below", "from below"),
         "high": FramingChoice("high angle view from above", "from above"),
-        "overhead": FramingChoice("top-down overhead view", "from directly above"),
         "side": FramingChoice("side view in profile", "from side, profile"),
         "back": FramingChoice("seen from behind", "from behind"),
     },

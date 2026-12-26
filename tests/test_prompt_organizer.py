@@ -36,9 +36,9 @@ def test_framing_goes_first_and_replaces_the_previous_choice() -> None:
     assert "cropped" in first.negative_prompt
 
     second = organize_prompt(
-        first.prompt, negative_prompt=first.negative_prompt, framing={"shot": "bust"}
+        first.prompt, negative_prompt=first.negative_prompt, framing={"shot": "face"}
     )
-    assert second.prompt == "head and shoulders shot, a red fox"
+    assert second.prompt == "extreme close-up shot of the face, a red fox"
     assert second.negative_prompt == ""
 
 
@@ -169,8 +169,8 @@ def test_api_uses_the_running_server(client: TestClient, fake_llm, strict: bool)
 def test_api_without_a_server(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOCAL_PROMPT_LLM_URL", "http://127.0.0.1:9/v1")
     assert client.get("/prompts/helpers").json() == {"servers": []}
-    plain = client.post("/prompts/organize", json={"prompt": "fox", "framing": {"shot": "bust"}})
-    assert plain.json()["prompt"] == "head and shoulders shot, fox"
+    plain = client.post("/prompts/organize", json={"prompt": "fox", "framing": {"shot": "face"}})
+    assert plain.json()["prompt"] == "extreme close-up shot of the face, fox"
     helper = {"server_id": "configured", "model": "m"}
     failed = client.post("/prompts/organize", json={"prompt": "fox", "helper": helper})
     assert failed.status_code == 502
