@@ -825,10 +825,10 @@ export function PromptForm({
                     </option>
                   ))}
                 </select>
-                {renderLoraMismatch()}
               </label>
             ) : null}
           </div>
+          {renderLoraMismatch()}
         </section>
       );
     }
