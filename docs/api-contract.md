@@ -9,6 +9,58 @@ Creative AI Studio の現行フロントエンド連携契約です。
 http://127.0.0.1:8000
 ```
 
+## Authentication
+
+既定では API は無認証です（loopback 専用の前提）。`REQUIRE_DEVICE_TOKEN=true` を設定すると、
+すべての route（`/outputs` の静的配信と Web UI の配信を含む）が端末ごとのトークンを要求します。
+tailnet 越しに iOS などから使う場合の追加の関所で、端末を 1 台だけ切り離せます。
+
+- 送り方: `Authorization: Bearer <token>`
+- トークンの管理は CLI で行います。平文は `create` の出力にだけ表示され、保存されるのは SHA-256 ハッシュです。
+
+```bash
+python scripts/device_tokens.py create "iPhone 15 Pro Max"   # 平文を 1 回だけ表示
+python scripts/device_tokens.py list                          # 一覧（トークンは出ません）
+python scripts/device_tokens.py revoke <id>                   # 次のリクエストから 401
+```
+
+- 保存先は `DB_PATH` と同じディレクトリの `device_tokens.json`（`DEVICE_TOKENS_PATH` で変更可）。
+  API は変更を検知して読み直すので、`revoke` に API の再起動は要りません。
+- 例外: プロキシを通らない loopback 直結のリクエストは、開発用にトークンなしで通します。
+  `tailscale serve` のようなプロキシは loopback から接続しますが、`X-Forwarded-For` などの
+  転送ヘッダーが付くため、トークンが必要です。
+- 信頼境界: この例外は転送ヘッダーの有無で判定します。転送ヘッダーを一切付けずに外部のトラフィックを
+  loopback へ中継するもの（自作の中継など）は、ローカルの呼び出しと区別できず、トークンなしで通ります。
+  そのような中継が同じマシンにありうる場合は `DEVICE_TOKEN_ALLOW_LOOPBACK=false` にしてください。
+  loopback 直結にもトークンを要求するようになります（ローカルの Web UI や curl もトークンが要ります）。
+- トークンファイルの更新（`create` / `revoke`）は、隣の `device_tokens.json.lock` で OS のロックを取って
+  直列化します。CLI を同時に走らせても、失効が古い内容で上書きされることはありません。ロックの待ちは
+  最長 10 秒で、ほかのプロセスが握り続けている場合や、ロックファイルを開けない・ロックできない場合は
+  エラー（終了コード 1）で終わります。待ち続けることはありません。
+- 設定値の誤りは起動時エラーです。`REQUIRE_DEVICE_TOKEN` と `DEVICE_TOKEN_ALLOW_LOOPBACK` は
+  `1/true/yes/on` か `0/false/no/off`（大文字小文字は問わない）だけを受け付けます。未設定なら既定値
+  （認証 off、loopback 直結は許可）のままで、`ture` のような綴り違いや空文字は、API が名前つきのエラーで
+  起動を止めます。認証が黙って緩むことはありません。
+
+トークンがない、または無効な場合は 401 を返し、`detail.code` で判別できます（文言は変わることがあります）。
+
+```json
+{
+  "detail": {
+    "code": "device_token_required",
+    "message": "A device token is required. Send it as 'Authorization: Bearer <token>'."
+  }
+}
+```
+
+| `detail.code` | 状況 |
+| --- | --- |
+| `device_token_required` | `Authorization: Bearer` がない |
+| `device_token_invalid` | 不明、または失効済みのトークン |
+| `device_token_store_unavailable` | トークンファイルが読めない、または形式が不正（HTTP 503。安全側に倒して拒否） |
+
+401 には `WWW-Authenticate: Bearer` が付きます。CORS ヘッダーは 401 にも付くので、Web UI から読めます。
+
 ## Frontend-Facing Endpoints
 
 | 分類 | メソッド | パス | Web UI の主用途 |

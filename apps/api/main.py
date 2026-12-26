@@ -10,6 +10,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from bootstrap import ApplicationServices, create_application_services
+from core.auth import (
+    DeviceTokenMiddleware,
+    DeviceTokenStore,
+    allow_loopback_from_env,
+    require_device_token_from_env,
+)
 from core.jobs.startup_recovery import run_startup_recovery
 from core.model_download import remove_stale_downloads
 from core.model_install import local_install_destination, remove_stale_staging
@@ -165,7 +171,21 @@ def create_app(
     *,
     start_job_runner: bool = True,
     web_dist_dir: str | os.PathLike[str] | None = None,
+    require_device_token: bool | None = None,
+    device_token_store: DeviceTokenStore | None = None,
+    device_token_allow_loopback: bool | None = None,
 ) -> FastAPI:
+    # Resolve the authentication switches first: a misspelled value must stop
+    # startup, not quietly turn authentication off.
+    token_required = (
+        require_device_token_from_env() if require_device_token is None else require_device_token
+    )
+    token_allows_loopback = (
+        allow_loopback_from_env()
+        if device_token_allow_loopback is None
+        else device_token_allow_loopback
+    )
+
     # Keep the default service graph lazy.  JobRepository creates and migrates
     # SQLite during construction, so it must not run until this process owns
     # the configured data directory.
@@ -303,6 +323,15 @@ def create_app(
     if resolved_services is not None:
         app.state.services = resolved_services
     app.state.agent_protocol = AgentProtocol()
+
+    # Added before CORS so CORS stays outermost: a 401 from the token check
+    # still carries the CORS headers a browser client needs to read it.
+    if token_required:
+        app.add_middleware(
+            DeviceTokenMiddleware,
+            store=device_token_store or DeviceTokenStore(),
+            allow_loopback=token_allows_loopback,
+        )
 
     app.add_middleware(HostCheckMiddleware, allowed_hosts=_allowed_hosts())
     allowed_origins = [*_local_web_origins(), *_tauri_webview_origins()]
