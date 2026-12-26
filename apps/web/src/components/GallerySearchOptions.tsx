@@ -1,12 +1,7 @@
 import { useRef, useState } from "react";
 import { useT } from "../i18n";
 
-import { defaultOptions, type GroupMode, type SearchOptions } from "../lib/galleryOptions";
-
-const targets = [
-  ["all", "すべての項目"], ["exact", "タグ（完全一致）"], ["tag", "タグ（部分一致）"],
-  ["prompt", "プロンプト"], ["model", "モデル"],
-];
+import { defaultOptions, orders, targets, type GroupMode, type SearchOptions } from "../lib/galleryOptions";
 
 export function GallerySearchOptions({ value, keyword, apply, tagsOnly = false, group, onGroupChange }: {
   value: SearchOptions;
@@ -56,12 +51,7 @@ export function GallerySearchOptions({ value, keyword, apply, tagsOnly = false, 
         </label>
         <label className="field-group"><span>{t("並び順")}</span>
           <select value={draft.order} onChange={event => setDraft({ ...draft, order: event.target.value })}>
-            <option value="newest">{t("新しい順")}</option>
-            <option value="oldest">{t("古い順")}</option>
-            <option value="updated">{t("更新が新しい順")}</option>
-            <option value="rating">{t("評価が高い順")}</option>
-            <option value="reuse">{t("再利用が多い順")}</option>
-            <option value="export">{t("書き出しが多い順")}</option>
+            {orders.map(([key, title]) => <option key={key} value={key}>{t(title)}</option>)}
           </select>
         </label>
         {onGroupChange && <label className="field-group"><span>{t("まとめ方")}</span>

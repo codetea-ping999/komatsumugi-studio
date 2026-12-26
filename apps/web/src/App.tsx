@@ -31,7 +31,7 @@ import { FeatureGuidePanel } from "./components/FeatureGuidePanel";
 import { ModelInstallList } from "./components/ModelInstallList";
 import { SetupPanel } from "./components/SetupPanel";
 import { BackendConnectionPanel } from "./components/BackendConnectionPanel";
-import { StoryPanel } from "./components/StoryPanel";
+import { StoryPanel, type JobOutcome } from "./components/StoryPanel";
 import {
   getMediaReadiness,
   mediaKindLabels,
@@ -94,8 +94,10 @@ import { jobStatusLabel } from "./lib/jobStatus";
 import {
   readActiveJobId,
   readStoredDrafts,
+  readStoredProjectId,
   storeActiveJobId,
   storeDrafts,
+  storeProjectId,
 } from "./lib/composerSession";
 import { friendlyError } from "./lib/friendlyError";
 import { StudioNotices } from "./components/StudioNotices";
@@ -219,7 +221,9 @@ function App() {
     Partial<Record<MediaType, string>>
   >({});
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
-  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [selectedProjectId, setSelectedProjectId] = useState(readStoredProjectId);
+  useEffect(() => storeProjectId(selectedProjectId), [selectedProjectId]);
+  const isStoredProjectChecked = useRef(false);
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectDescription, setNewProjectDescription] = useState("");
   const [projectStatusDraft, setProjectStatusDraft] = useState("active");
@@ -266,6 +270,13 @@ function App() {
   const handleStoryUpdated = useCallback((storyId: string) => {
     setStorySync((current) => ({ storyId, revision: current.revision + 1 }));
   }, []);
+  // What a "load into the composer" replaced, while its notice offers undo.
+  const [replacedDraft, setReplacedDraft] = useState<{
+    message: string;
+    media: MediaType;
+    draft: Partial<PromptFormSubmitValues>;
+    assetId: string | undefined;
+  } | null>(null);
   const clearError = useCallback(() => setErrorMessage(null), []);
   const clearAssetMessage = useCallback(() => setAssetMessage(null), []);
   const { latestJob, setLatestJob, activeJobId, setActiveJobId, loadJob } = useJobPolling({
@@ -284,6 +295,14 @@ function App() {
                 ? friendlyError(payload.error_message, t)
                 : t("ジョブは{status}になりました。", { status: t(jobStatusLabel(payload.status)) }),
         );
+        // The composer's own status line is only on the create screen.
+        if (refreshAfterFinish && view !== "create") {
+          if (payload.status === "succeeded") {
+            setAssetMessage(t("生成が終わりました。「つくる」画面で確認できます。"));
+          } else if (payload.status === "failed") {
+            setErrorMessage(payload.error_message ?? t("生成できませんでした"));
+          }
+        }
         if (refreshAfterFinish) {
           await refreshStudio(
             payload.media_type,
@@ -353,6 +372,19 @@ function App() {
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiReachable]);
+
+  // Whatever was just loaded into the composer is often a screen or two above
+  // the button that loaded it: bring the prompt into view, ready to edit.
+  useEffect(() => {
+    if (composerRevision === 0) {
+      return;
+    }
+    const form = document.getElementById("studio-prompt-form");
+    form?.scrollIntoView?.({ block: "start" });
+    form
+      ?.querySelector<HTMLTextAreaElement>('textarea[name="prompt"]')
+      ?.focus({ preventScroll: true });
+  }, [composerRevision]);
 
   // Generation can take minutes, so the browser tab says how it is going.
   const runningProgress =
@@ -455,7 +487,7 @@ function App() {
             : readinessState === "offline"
               ? isDesktopRuntime
                 ? t("API に接続できません。API が起動しているか、接続先の設定を確認してから「再試行」を押してください。このアプリは、Studio フォルダの場所が分かるときだけ API を自動で起動します。")
-                : t("API に接続できません。./scripts/start_studio.sh の起動状態を確認してください。")
+                : t("API に接続できません。Studio フォルダで ./scripts/start_studio.sh を実行するか、Windows ではスタートメニューの「Creative AI Studio Backend」を開いてください。")
               : t("API とローカルモデルを確認しています。");
   const generationGateMessage =
     readinessState !== "ready"
@@ -610,6 +642,13 @@ function App() {
   async function loadProjects(): Promise<void> {
     try {
       const payload = await requestJson<ProjectResponse[]>("/projects");
+      // The remembered project may be gone, or belong to another backend.
+      if (!isStoredProjectChecked.current) {
+        isStoredProjectChecked.current = true;
+        setSelectedProjectId((current) =>
+          payload.some((project) => project.id === current) ? current : "",
+        );
+      }
       startTransition(() => {
         setProjects(payload);
       });
@@ -894,36 +933,27 @@ function App() {
   }
 
   /**
-   * Poll a job until it reaches a terminal status and return that status.
+   * Poll a job until it reaches a terminal status and return how it ended.
    *
    * The story and matrix panels drive their own multi-step flows, so they need to
-   * wait on a job without taking over the composer's own submit state.
+   * wait on a job without taking over the composer's own submit state. There is
+   * no time limit: a local model can take longer than any fixed one, and a lost
+   * connection says nothing about the job.
    */
-  async function awaitJobCompletion(jobId: string): Promise<string> {
+  async function awaitJobCompletion(jobId: string): Promise<JobOutcome> {
     const intervalMs = 1200;
     for (;;) {
       try {
         const payload = await requestJson<JobResponse>(`/jobs/${jobId}`);
         if (terminalStatuses.has(payload.status)) {
-          return payload.status;
+          return { status: payload.status, errorMessage: payload.error_message };
         }
       } catch (error) {
-        // A dropped connection or a restarting API must not lose the job.
         if (error instanceof StudioHttpError && error.status < 500) {
           throw error;
         }
       }
       await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
-    }
-  }
-
-  /** Why a finished job failed, in words; empty when the API gave no reason. */
-  async function loadJobFailureReason(jobId: string): Promise<string> {
-    try {
-      const payload = await requestJson<JobResponse>(`/jobs/${jobId}`);
-      return payload.error_message ? friendlyError(payload.error_message, t) : "";
-    } catch {
-      return "";
     }
   }
 
@@ -1233,7 +1263,7 @@ function App() {
     const nextDraft = createDraftFromRequestSnapshot(asset.request_snapshot);
     const composerMediaType = toComposerMediaType(asset.media_type);
     if (nextDraft.prompt !== undefined) {
-      nextDraft.prompt = buildQuickReviewPrompt(nextDraft.prompt, issueTags);
+      nextDraft.prompt = buildQuickReviewPrompt(nextDraft.prompt, issueTags, asset.model_id);
     }
     // Keep view navigation and draft initialization in one React event batch.
     if (options.openCreate) {
@@ -1253,9 +1283,34 @@ function App() {
     setSelectedProjectId(asset.project_id ?? "");
     setMediaType(composerMediaType);
     setComposerRevision((current) => current + 1);
-    setAssetMessage(issueTags.length > 0
+    const message = issueTags.length > 0
       ? t("指摘を保存しました。モデルと設定を確認してから生成できます。")
-      : t("入力欄に読み込みました。直してから生成すると別案として作ります。"));
+      : t("入力欄に読み込みました。直してから生成すると別案として作ります。");
+    setAssetMessage(message);
+    const previous = drafts[composerMediaType];
+    setReplacedDraft(
+      previous.prompt?.trim()
+        ? {
+            message,
+            media: composerMediaType,
+            draft: previous,
+            assetId: composerAssetIds[composerMediaType],
+          }
+        : null,
+    );
+  }
+
+  function restoreReplacedDraft(): void {
+    if (!replacedDraft) {
+      return;
+    }
+    const { media, draft, assetId } = replacedDraft;
+    setDrafts((current) => ({ ...current, [media]: draft }));
+    setComposerAssetIds((current) => ({ ...current, [media]: assetId }));
+    setMediaType(media);
+    setComposerRevision((current) => current + 1);
+    setReplacedDraft(null);
+    setAssetMessage(t("前の入力内容に戻しました。"));
   }
 
   async function handleAssetReuse(options: AssetReuseOptions = {}): Promise<boolean> {
@@ -1294,7 +1349,7 @@ function App() {
           : mergeDraftWithDefaults(sourceMediaType, drafts[sourceMediaType]);
       const reuseValues = {
         ...sourceValues,
-        prompt: buildQuickReviewPrompt(sourceValues.prompt, issueTags),
+        prompt: buildQuickReviewPrompt(sourceValues.prompt, issueTags, sourceAsset.model_id),
         seed: action === "rerun" ? null : sourceValues.seed,
       };
       requestBody = buildReusePayload(reuseValues, projectId, {
@@ -1408,7 +1463,6 @@ function App() {
         setSelectedAssetId(payload.asset_id);
         setSelectedAssetProjectId(payload.project_id ?? "");
       });
-      setSelectedProjectId(payload.project_id ?? "");
       setAssetMessage(
         payload.project_id
           ? t("成果物をプロジェクトに入れました。")
@@ -1458,6 +1512,11 @@ function App() {
       <StudioNotices
         error={errorMessage}
         message={assetMessage}
+        action={
+          replacedDraft && assetMessage === replacedDraft.message
+            ? { label: t("元に戻す"), onClick: restoreReplacedDraft }
+            : null
+        }
         onDismissError={clearError}
         onDismissMessage={clearAssetMessage}
       />
@@ -1469,12 +1528,14 @@ function App() {
             <p>{t(studioViewDescriptions[view])}</p>
           </div>
           <label className="field-group topbar-project">
-            <span>{t("保存先")}</span>
+            <span>{view === "library" ? t("表示するプロジェクト") : t("保存先")}</span>
             <select
               value={selectedProjectId}
               onChange={(event) => setSelectedProjectId(event.target.value)}
             >
-              <option value="">{t("プロジェクトなし")}</option>
+              <option value="">
+                {view === "library" ? t("すべてのプロジェクト") : t("プロジェクトなし")}
+              </option>
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
                   {t("{name}（{count} 件）", { name: project.name, count: project.asset_count })}
@@ -1483,6 +1544,22 @@ function App() {
             </select>
           </label>
         </header>
+
+        {apiReachable === false && view !== "create" && view !== "setup" ? (
+          <p className="readiness-banner is-warning" role="status">
+            <span className="readiness-banner__copy">
+              <strong>{t("接続できません")}</strong>
+              <span>{readinessCopy}</span>
+            </span>
+            <button
+              type="button"
+              className="secondary-button readiness-banner__retry"
+              onClick={() => void handleReadinessRetry()}
+            >
+              {t("再試行")}
+            </button>
+          </p>
+        ) : null}
 
         {view === "create" ? (
           <>
@@ -1778,7 +1855,9 @@ function App() {
               selectedAssetId={selectedAssetId}
               onSelect={(assetId) => {
                 void loadAssetDetail(assetId).then(() => {
-                  document.getElementById("selected-asset")?.scrollIntoView?.({ block: "start" });
+                  const panel = document.getElementById("selected-asset");
+                  panel?.scrollIntoView?.({ block: "start" });
+                  panel?.querySelector("h2")?.focus({ preventScroll: true });
                 });
               }}
               disabled={isAssetBusy || isFeedbackBusy}
@@ -1788,7 +1867,7 @@ function App() {
               <div className="section-card__header">
                 <div>
                   <p className="eyebrow">{t("選んだ成果物")}</p>
-                  <h2>{t("判定・再利用・書き出し")}</h2>
+                  <h2 tabIndex={-1}>{t("判定・再利用・書き出し")}</h2>
                 </div>
               </div>
               {selectedAssetDetail ? (
@@ -1846,8 +1925,13 @@ function App() {
               modelId=""
               writesFromTemplate={storyWritesFromTemplate}
               projectId={selectedProjectId}
+              isApiReachable={apiReachable}
               awaitJob={awaitJobCompletion}
-              jobFailureReason={loadJobFailureReason}
+              onCancelJob={async (jobId) => {
+                await requestJson<JobResponse>(`/jobs/${jobId}/cancel`, { method: "POST" });
+              }}
+              isImageModelMissing={readinessByMedia.image === "missing"}
+              onOpenSetup={() => setView("setup")}
               initialStoryId={storySync.storyId}
               onStoryUpdated={handleStoryUpdated}
               refreshRevision={timelineRevision}
@@ -1890,6 +1974,8 @@ function App() {
             />
 
             <AssemblyTimelinePanel
+              isImageModelMissing={readinessByMedia.image === "missing"}
+              isApiReachable={apiReachable}
               projectId={selectedProjectId}
               follow={storySync}
               onSceneAssetsChanged={() => {
@@ -1902,6 +1988,7 @@ function App() {
 
         {view === "compare" ? (
           <MatrixPanel
+            isApiReachable={apiReachable}
             modelId=""
             projectId={selectedProjectId}
             missingMedia={{

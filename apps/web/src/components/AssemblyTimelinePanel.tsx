@@ -14,11 +14,16 @@ import {
   type StorySummary,
 } from "../lib/storyApi";
 import { terminalStatuses, type JobResponse, type JobStatus } from "../studio";
-import { requestJson } from "../studioClient";
+import { requestJson, StudioHttpError } from "../studioClient";
+import { friendlyError } from "../lib/friendlyError";
 import { jobStatusLabel } from "../lib/jobStatus";
 import { useT, type Translate } from "../i18n";
 
 export type AssemblyTimelinePanelProps = {
+  /** Turning true reloads what could not be read while the API was away. */
+  isApiReachable?: boolean | null;
+  /** No image model is placed, so an image job could only fail. */
+  isImageModelMissing?: boolean;
   projectId?: string;
   /**
    * The story being written above. Each new revision selects it here and
@@ -89,11 +94,17 @@ function busyKey(storyId: string, sceneId: string, role: SceneRole): string {
  */
 async function pollJobStatus(jobId: string): Promise<JobStatus> {
   const intervalMs = 1200;
-  const deadline = Date.now() + 10 * 60 * 1000;
   for (;;) {
-    const payload = await requestJson<JobResponse>(`/jobs/${jobId}`);
-    if (terminalStatuses.has(payload.status) || Date.now() > deadline) {
-      return payload.status;
+    try {
+      const payload = await requestJson<JobResponse>(`/jobs/${jobId}`);
+      if (terminalStatuses.has(payload.status)) {
+        return payload.status;
+      }
+    } catch (error) {
+      // A lost connection says nothing about the job; a 4xx does.
+      if (error instanceof StudioHttpError && error.status < 500) {
+        throw error;
+      }
     }
     await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
   }
@@ -144,11 +155,13 @@ function AssemblyTimelineLoading({ label }: { label: string }) {
 function AssemblyTimelineScenes({
   detail,
   busyRoles,
+  isImageModelMissing,
   onGenerateRole,
 }: {
   detail: StoryDetail;
   busyRoles: Set<string>;
   onGenerateRole: (scene: StoryScene, role: SceneRole) => void;
+  isImageModelMissing: boolean;
 }) {
   const t = useT();
   const scenes = [...detail.story.scenes].sort((left, right) => left.order - right.order);
@@ -275,7 +288,7 @@ function AssemblyTimelineScenes({
                           {status === "failed" && statusEntry?.error_message ? (
                             <details className="assembly-timeline-role__reason">
                               <summary>{t("失敗の理由")}</summary>
-                              <p>{statusEntry.error_message}</p>
+                              <p>{friendlyError(statusEntry.error_message, t)}</p>
                             </details>
                           ) : null}
                           {isBusy ? (
@@ -291,6 +304,12 @@ function AssemblyTimelineScenes({
                             <button
                               type="button"
                               className="secondary-button assembly-timeline-role__action"
+                              disabled={role === "visual" && isImageModelMissing}
+                              title={
+                                role === "visual" && isImageModelMissing
+                                  ? t("画像モデルがまだ置かれていません")
+                                  : undefined
+                              }
                               onClick={() => onGenerateRole(scene, role)}
                             >
                               {status === "failed"
@@ -329,6 +348,8 @@ export function AssemblyTimelinePanel({
   projectId,
   follow,
   onSceneAssetsChanged,
+  isApiReachable,
+  isImageModelMissing = false,
 }: AssemblyTimelinePanelProps) {
   const t = useT();
   const [stories, setStories] = useState<StorySummary[]>([]);
@@ -394,6 +415,14 @@ export function AssemblyTimelinePanel({
     setActionError("");
     void loadDetail(selectedStoryId);
   }, [loadDetail, selectedStoryId]);
+
+  useEffect(() => {
+    if (!isApiReachable) return;
+    if (listState === "error") void refreshStories();
+    if (detailState === "error") void loadDetail(selectedStoryId);
+    // Once per recovery: a failure that is not the connection must not loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isApiReachable]);
 
   const followedStoryId = follow?.storyId ?? "";
   const followedRevision = follow?.revision ?? 0;
@@ -492,7 +521,7 @@ export function AssemblyTimelinePanel({
 
       {error ? (
         <div className="error-banner assembly-timeline-error" role="alert">
-          <span>{error}</span>
+          <span>{friendlyError(error, t)}</span>
           <button
             type="button"
             className="secondary-button"
@@ -507,7 +536,7 @@ export function AssemblyTimelinePanel({
 
       {actionError ? (
         <div className="error-banner assembly-timeline-error" role="alert">
-          <span>{actionError}</span>
+          <span>{friendlyError(actionError, t)}</span>
         </div>
       ) : null}
 
@@ -522,7 +551,10 @@ export function AssemblyTimelinePanel({
             disabled={listState === "error" || stories.length === 0}
           >
             <option value="">
-              {stories.length === 0 ? t("保存済みストーリーはありません") : t("選択してください")}
+              {listState === "error"
+                ? t("ストーリーを読み込めませんでした")
+                : stories.length === 0
+                  ? t("保存済みストーリーはありません") : t("選択してください")}
             </option>
             {stories.map((entry) => (
               <option key={entry.id} value={entry.id}>
@@ -546,6 +578,7 @@ export function AssemblyTimelinePanel({
         <AssemblyTimelineScenes
           detail={detail}
           busyRoles={busyRoles}
+          isImageModelMissing={isImageModelMissing}
           onGenerateRole={(scene, role) => void handleGenerateRole(scene, role)}
         />
       ) : null}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useReturnFocus } from "../hooks/useReturnFocus";
 import { useT } from "../i18n";
 import "./GalleryBrowser.css";
 
@@ -31,6 +32,7 @@ export function TagEditor({ tags: initial, title, counts, suggestions = [], clos
     (initial ?? []).filter(tag => groupOf(tag) === group).map(label).join(", ")));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useReturnFocus();
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();

@@ -40,6 +40,10 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
     message: "VOICEVOX に接続できませんでした。VOICEVOX を起動してから、もう一度生成してください。",
   },
   {
+    pattern: /^process_interrupted/i,
+    message: "生成中にアプリが終了したため、中断されました。もう一度生成してください。",
+  },
+  {
     pattern: /Storyboard is too large to render/i,
     message: "長さかサイズが大きすぎて作れません。秒数を短くするか、サイズを小さくしてください。",
   },
@@ -59,6 +63,14 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
   {
     pattern: /no space left on device|database or disk is full/i,
     message: "保存先の空き容量が足りません。空きを作ってから試してください。",
+  },
+  {
+    pattern: /Asset file is missing/i,
+    message: "元のファイルが見つかりません。移動や削除をしていないか確認してください。",
+  },
+  {
+    pattern: /^Internal Server Error$|^500 /i,
+    message: "Studio の内部で問題が起きました。もう一度試しても直らないときは、API のログを確認してください。",
   },
 ];
 

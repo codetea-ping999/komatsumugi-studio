@@ -7,6 +7,7 @@ import type { MediaType, PromptFormSubmitValues } from "../components/promptForm
  */
 const DRAFTS_KEY = "creative-ai-studio.composer-drafts.v1";
 const ACTIVE_JOB_KEY = "creative-ai-studio.active-job";
+const PROJECT_KEY = "creative-ai-studio.project";
 
 type Drafts = Record<MediaType, Partial<PromptFormSubmitValues>>;
 type Defaults = Record<MediaType, PromptFormSubmitValues>;
@@ -66,6 +67,26 @@ export function storeDrafts(drafts: Drafts, defaults: Defaults): void {
     window.localStorage.setItem(DRAFTS_KEY, JSON.stringify(changed));
   } catch {
     // Storage can be full or refused; the draft still lives in this page.
+  }
+}
+
+export function readStoredProjectId(): string {
+  try {
+    return window.localStorage.getItem(PROJECT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function storeProjectId(projectId: string): void {
+  try {
+    if (projectId) {
+      window.localStorage.setItem(PROJECT_KEY, projectId);
+    } else {
+      window.localStorage.removeItem(PROJECT_KEY);
+    }
+  } catch {
+    // Without storage the choice lasts until the next reload.
   }
 }
 
