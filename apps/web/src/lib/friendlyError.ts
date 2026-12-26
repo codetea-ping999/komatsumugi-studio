@@ -44,6 +44,18 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
     message: "長さかサイズが大きすぎて作れません。秒数を短くするか、サイズを小さくしてください。",
   },
   {
+    pattern: /took too long to answer\.$/i,
+    message: "言語モデルの返事に時間がかかりすぎました。軽いモデルに替えて、もう一度「整理する」を押してください。",
+  },
+  {
+    pattern: /^Unknown local language model server|answered with an error \(\d+\)|(Strata|Ollama|LM Studio|LOCAL_PROMPT_LLM_URL).* could not be reached/i,
+    message: "言語モデルを呼び出せませんでした。起動しているか確かめて、もう一度「整理する」を押してください。",
+  },
+  {
+    pattern: /did not return a usable prompt|sent an answer the Studio cannot read/i,
+    message: "言語モデルがうまく整理できませんでした。もう一度押すか、別のモデルを選んでください。",
+  },
+  {
     pattern: /out of memory|Invalid buffer size/i,
     message:
       "メモリが足りませんでした。サイズや別案の数を小さくするか、ほかの重いアプリを閉じてから試してください。",
