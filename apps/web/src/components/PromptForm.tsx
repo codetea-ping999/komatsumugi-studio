@@ -23,6 +23,7 @@ import type {
   PromptFormSubmitValues,
   VideoPreset,
 } from "./promptFormTypes";
+import { PromptOrganizer } from "./PromptOrganizer";
 import { useT } from "../i18n";
 import {
   applyPresetPrompt,
@@ -155,10 +156,29 @@ function serializeDraft(
   };
 }
 
+/**
+ * What the brief's buttons mean to an image model. The models read English, and
+ * a literal "social post" would draw a screenshot of an app.
+ */
+const briefPhrases: Record<string, string> = {
+  "SNS投稿": "clear focal point, simple background",
+  "キャラクター": "character illustration",
+  "商品イメージ": "product photography, clean background",
+  "YouTube サムネイル": "bold composition, high contrast, clear focal point",
+  "自由入力": "",
+  "やわらかい光": "soft light",
+  "明るくクリーン": "bright and clean lighting",
+  "映画のような光": "cinematic lighting",
+  "落ち着いたトーン": "calm muted tones",
+};
+
 function buildSimpleImagePrompt(formValues: PromptFormState): string {
-  const purpose =
-    formValues.imageBriefPurpose === "自由入力" ? "" : formValues.imageBriefPurpose;
-  return [formValues.imageBriefSubject.trim(), purpose, formValues.imageBriefMood]
+  const phrase = (choice: string) => briefPhrases[choice] ?? choice;
+  return [
+    formValues.imageBriefSubject.trim(),
+    phrase(formValues.imageBriefPurpose),
+    phrase(formValues.imageBriefMood),
+  ]
     .filter(Boolean)
     .join(", ");
 }
@@ -608,6 +628,22 @@ export function PromptForm({
       ) : null}
     </section>
   );
+
+  const renderPromptOrganizer = () =>
+    mediaType === "image" ? (
+      <PromptOrganizer
+        prompt={formValues.prompt}
+        negativePrompt={formValues.negativePrompt}
+        fallbackPrompt={
+          formValues.imageBriefSubject.trim() ? buildSimpleImagePrompt(formValues) : ""
+        }
+        modelId={formValues.modelId}
+        disabled={disabled}
+        onApply={(prompt, negativePrompt) =>
+          setFormValues((current) => ({ ...current, prompt, negativePrompt }))
+        }
+      />
+    ) : null;
 
   const renderSimpleImageBrief = () => {
     if (mediaType !== "image" || controlMode !== "quick") {
@@ -1479,6 +1515,7 @@ export function PromptForm({
       <div className="form-grid">
         {renderSimpleImageBrief()}
         {renderPromptSection()}
+        {renderPromptOrganizer()}
         {isSpeech
           ? null
           : controlMode === "quick"
