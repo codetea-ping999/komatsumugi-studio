@@ -53,6 +53,12 @@ def test_without_a_language_model_japanese_is_reported() -> None:
     assert result.warnings == ["japanese_left"]
 
 
+def test_japanese_left_in_the_negative_prompt_is_reported() -> None:
+    assert organize_prompt("a cat", negative_prompt="文字、透かし").warnings == ["japanese_left"]
+    answer = json.dumps({"subject": "one cat", "avoid": "文字"}, ensure_ascii=False)
+    assert organize_prompt("猫", ask=lambda *_: answer).warnings == ["japanese_left"]
+
+
 def test_language_model_parts_are_ordered_and_picked_framing_wins() -> None:
     result = organize_prompt("灯台", framing={"shot": "full"}, ask=_answer())
     assert result.prompt == (

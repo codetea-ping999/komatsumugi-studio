@@ -184,14 +184,15 @@ def organize_prompt(
         avoid = parts.avoid or avoid
         summary = parts.summary_ja
 
+    negatives = join_unique(avoid.replace("、", ","), *negative)
     warnings: list[str] = []
-    if _JAPANESE_RE.search(organized):
+    if _JAPANESE_RE.search(f"{organized}\n{negatives}"):
         warnings.append(WARNING_JAPANESE)
     if len(organized.split()) > _MAX_WORDS:
         warnings.append(WARNING_LONG)
     return OrganizedPrompt(
         prompt=organized,
-        negative_prompt=join_unique(avoid.replace("、", ","), *negative),
+        negative_prompt=negatives,
         summary_ja=summary,
         warnings=warnings,
     )
