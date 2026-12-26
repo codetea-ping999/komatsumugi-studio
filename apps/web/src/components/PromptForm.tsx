@@ -937,7 +937,7 @@ export function PromptForm({
           ) : null}
           {selectedModel?.tags.includes("stability-ai") ? (
             <small className="field-help">
-              {t("指示文は英語で書いてください。音楽と効果音を作れます。歌は作れません。")}{" "}
+              {t("指示文は英語で書いてください。歌のない曲を作ります。")}{" "}
               <a href="https://stability.ai" target="_blank" rel="noreferrer">
                 Powered by Stability AI
               </a>

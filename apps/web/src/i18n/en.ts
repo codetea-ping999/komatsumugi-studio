@@ -141,7 +141,7 @@ export const en: Record<string, string> = {
   "例：[Verse]\n灯台まで走れ\n[Chorus]\n朝が来る前に": "e.g. [Verse]\nRun to the lighthouse\n[Chorus]\nBefore the morning comes",
   "空欄なら歌のない曲になります。[Verse] や [Chorus] の行で区切ると構成が伝わります。": "Leave empty for an instrumental. Lines such as [Verse] and [Chorus] mark the song's sections.",
   "このモデルの提供元：": "Model by ",
-  "指示文は英語で書いてください。音楽と効果音を作れます。歌は作れません。": "Write the prompt in English. Makes music and sound effects, not singing.",
+  "指示文は英語で書いてください。歌のない曲を作ります。": "Write the prompt in English. Makes instrumental music.",
   "キャラクター": "Character",
   "キャンセル": "Cancel",
   "キービジュアル": "Key visual",
