@@ -340,7 +340,60 @@ describe("PromptForm", () => {
     expect((screen.getByLabelText("プロンプト") as HTMLTextAreaElement).value).toContain(
       "夕暮れの花束",
     );
-    expect(screen.getByText("作られる内容の要約")).toBeTruthy();
+    expect(screen.getByText("送信するプロンプト")).toBeTruthy();
+  });
+
+  it("puts the quick image subject before purpose and visual presets, without changing advanced mode", async () => {
+    const user = userEvent.setup();
+    render(<PromptForm mediaType="image" modelOptions={[storyboardModel]} />);
+    const subject = screen.getByLabelText("1. 主役・内容");
+    const purpose = screen.getByRole("group", { name: "制作目的" });
+    const presets = screen.getByRole("group", { name: "プリセット" });
+    const prompt = screen.getByLabelText("プロンプト");
+
+    expect(subject.compareDocumentPosition(purpose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(purpose.compareDocumentPosition(presets) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(presets.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: "詳細" }));
+    expect(screen.queryByLabelText("1. 主役・内容")).toBeNull();
+    expect(screen.getByRole("group", { name: "プリセット" }).closest(".form-toolbar")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "かんたん" }));
+    expect(screen.getByLabelText("1. 主役・内容")).toBeTruthy();
+  });
+
+  it("previews exactly the quick-image prompt sent, including unchanged and explicitly replaced drafts", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<PromptForm mediaType="image" modelOptions={[storyboardModel]} onSubmit={onSubmit} />);
+    const subject = screen.getByLabelText("1. 主役・内容");
+    const prompt = screen.getByLabelText("プロンプト");
+    const preview = () => screen.getByText("送信するプロンプト").parentElement;
+    const warning = /入力済みのプロンプトを送信します/;
+
+    await user.type(subject, "Forest cabin");
+    expect(preview()?.textContent).toContain("Forest cabin, clear focal point, simple background, soft light");
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({
+      prompt: "Forest cabin, clear focal point, simple background, soft light",
+    }));
+
+    await user.type(prompt, "Existing beach scene");
+    expect(preview()?.textContent).toContain("Existing beach scene");
+    expect(screen.getByText(warning)).toBeTruthy();
+    await user.clear(subject);
+    await user.type(subject, "Mountain sunrise");
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: "Existing beach scene" }));
+
+    await user.click(screen.getByRole("button", { name: "プロンプトに反映" }));
+    const applied = "Mountain sunrise, clear focal point, simple background, soft light";
+    expect((prompt as HTMLTextAreaElement).value).toBe(applied);
+    expect(preview()?.textContent).toContain(applied);
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: applied }));
   });
 
   it("submits structured MusicGen composition and sampling controls", async () => {
