@@ -35,7 +35,7 @@ export const en: Record<string, string> = {
   "LoRA のパス": "LoRA path",
   "LoRA の強さ": "LoRA strength",
   "LoRA 一覧": "LoRA catalog",
-  "アプリからはダウンロードできません。SDXL 系のアニメモデルから好みのものを選び、Diffusers 形式の一式を `models/image/anime-sdxl` に配置します。単体の .safetensors ファイルだけでは使えません。": "This cannot be downloaded from the app. Pick an SDXL-based anime model you like and place its full Diffusers-format folder in `models/image/anime-sdxl`. A lone .safetensors file will not work.",
+  "Animagine XL 4.0 を `models/image/anime-sdxl` に配置します。ほかの SDXL 系アニメモデルも、Diffusers 形式の一式なら使えます。単体の .safetensors ファイルだけでは使えません。": "Place Animagine XL 4.0 in `models/image/anime-sdxl`. Other SDXL-based anime models also work as a full Diffusers-format folder. A lone .safetensors file will not work.",
   "FLUX.1-dev を取得して `models/image/flux-1-dev` に配置します。取得には Hugging Face へのログインと、非商用ライセンスなどの利用条件への同意が必要です。": "Download FLUX.1-dev and place it in `models/image/flux-1-dev`. You need to log in to Hugging Face and accept its terms, including a non-commercial license.",
   "SNS投稿": "Social post",
   "YouTube サムネイル": "YouTube thumbnail",

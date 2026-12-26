@@ -69,11 +69,14 @@ describe("SetupPanel local model install", () => {
     expect(screen.getByText(/ログインと、非商用ライセンスなどの利用条件への同意が必要/)).toBeTruthy();
   });
 
-  it("says an anime model has to be chosen and must be in Diffusers format", () => {
+  it("links to Animagine XL and says another anime model must be in Diffusers format", () => {
     renderPanel(undefined, { ...missingSsd, id: "anime-sdxl", displayName: "Anime SDXL Local" });
     openMissing();
 
-    expect(screen.getByText(/好みのものを選び、Diffusers 形式の一式を/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "取得先を開く" }).getAttribute("href")).toBe(
+      "https://huggingface.co/cagliostrolab/animagine-xl-4.0",
+    );
+    expect(screen.getByText(/Diffusers 形式の一式なら使えます/)).toBeTruthy();
   });
 
   it("picks a folder for the right media and reports the outcome", async () => {
