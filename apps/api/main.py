@@ -28,6 +28,7 @@ from apps.api.routes.model_download import router as model_download_router
 from apps.api.routes.model_install import router as model_install_router
 from apps.api.routes.models import router as models_router
 from apps.api.routes.projects import router as projects_router
+from apps.api.routes.prompts import router as prompts_router
 from apps.api.routes.stories import router as stories_router
 from core.remote import AgentProtocol
 from core.storage.ownership import DataDirectoryOwnership
@@ -332,6 +333,7 @@ def create_app(
     app.include_router(gallery_router)
     app.include_router(feedback_router)
     app.include_router(generate_router)
+    app.include_router(prompts_router)
     app.include_router(bible_router)
     app.include_router(batches_router)
     app.include_router(stories_router)

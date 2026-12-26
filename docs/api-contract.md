@@ -960,6 +960,51 @@ asset は `project_id` に属している必要があります。属さない as
 }
 ```
 
+## Prompts
+
+画像の指示文を、生成する前に整えるための API です。ジョブは作らず、何も保存しません。
+
+### GET /prompts/helpers
+
+このパソコンで動いている言語モデルのサーバーと、使えるモデルを返します。見つからなければ `servers` は空です。
+探す先は `127.0.0.1` の 8080（Strata / llama.cpp）、11434（Ollama）、1234（LM Studio）です。
+`LOCAL_PROMPT_LLM_URL` を設定すると、そこだけを見ます。loopback 以外の URL は
+`ALLOW_REMOTE_TEXT_ENDPOINTS=true` が無いかぎり 422 です。
+
+```json
+{ "servers": [{ "id": "ollama", "name": "Ollama", "models": ["qwen2.5:14b"] }] }
+```
+
+### POST /prompts/organize
+
+```json
+{
+  "prompt": "灯台を守る小さなロボット",
+  "negative_prompt": "文字",
+  "model_id": "sdxl",
+  "framing": { "shot": "full", "angle": "low" },
+  "helper": { "server_id": "ollama", "model": "qwen2.5:14b" }
+}
+```
+
+- `framing`（任意）: `people`（none / one / two）、`shot`（face / bust / waist / full / wide）、
+  `angle`（eye / low / high / overhead / side / back）。
+  空文字は「指定なし」。英語の言葉は `core/prompting/framing.py` の表だけで決まります。
+- `helper`（任意）: 省くと言語モデルを使わず、構図の言葉だけを先頭に足します。
+- `model_id`（任意）: タグに `anime` を持つモデルには、文ではなくタグの形で書きます。
+
+```json
+{
+  "prompt": "full body shot, head to feet in frame, low angle view from below, a small robot...",
+  "negative_prompt": "text, cropped, out of frame, cut off feet",
+  "summary_ja": "灯台を守る小さなロボットの全身です。",
+  "warnings": []
+}
+```
+
+`warnings` は `japanese_left`（日本語が残っている）と `too_long`（後ろが読まれないおそれ）です。
+知らない構図は 422、言語モデルに届かない・使えない返事が 2 回続いたときは 502 です。
+
 ## Metrics
 
 ### GET /metrics/summary
