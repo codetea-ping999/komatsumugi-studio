@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- 音楽モデル ACE-Step 1.5 Turbo と ACE Music V1 Flash に対応しました（Experimental）。モデルと専用の Python 環境は
+  別に用意します。歌詞を入力すると歌入りの曲を、空欄にすると歌のない曲を作れます。長さは 180 秒までです。
+- Stable Audio 3 Medium に対応しました（Experimental、NVIDIA GPU が必要）。380 秒までの歌のない音楽と、
+  テンポやジャンルを付けない効果音を作れます。モデルと専用の Python 環境は別に用意します。手順は
+  [docs/model-download-guide.md](docs/model-download-guide.md) を参照してください。
+- 選んだ画像モデルに合わない LoRA は、一覧で選べないようにしました。パスを直接入力した場合も、モデルを
+  読み込む前に理由を示して止めます。
+
 ## [1.1.0] - 未公開（v1.1.0-rc.7）
 
 v1.1.0 は Studio の画面を用途ごとに分け直したリリースです。v1.0.0 から持ち越した残りの項目は
