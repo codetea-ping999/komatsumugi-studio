@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SetupPanel } from "./SetupPanel";
 import type { ModelOption } from "./promptFormTypes";
+import { easiestFirst, recommendedModelId, suggestedFirst } from "../lib/modelCards";
 import type { ModelDownloadClient, ModelDownloadJob } from "../lib/modelDownloads";
 
 const missingSsd: ModelOption = {
@@ -68,11 +69,14 @@ describe("SetupPanel local model install", () => {
     expect(screen.getByText(/ログインと、非商用ライセンスなどの利用条件への同意が必要/)).toBeTruthy();
   });
 
-  it("says an anime model has to be chosen and must be in Diffusers format", () => {
+  it("links to Animagine XL and says another anime model must be in Diffusers format", () => {
     renderPanel(undefined, { ...missingSsd, id: "anime-sdxl", displayName: "Anime SDXL Local" });
     openMissing();
 
-    expect(screen.getByText(/好みのものを選び、Diffusers 形式の一式を/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "取得先を開く" }).getAttribute("href")).toBe(
+      "https://huggingface.co/cagliostrolab/animagine-xl-4.0",
+    );
+    expect(screen.getByText(/Diffusers 形式の一式なら使えます/)).toBeTruthy();
   });
 
   it("picks a folder for the right media and reports the outcome", async () => {
@@ -254,6 +258,7 @@ const ssdOffer = {
   licenseUrl: "https://www.apache.org/licenses/LICENSE-2.0",
   commercialUse: true,
   requiresLogin: false,
+  loginCommand: null,
 };
 
 function job(overrides: Partial<ModelDownloadJob> = {}): ModelDownloadJob {
@@ -376,13 +381,13 @@ describe("SetupPanel licence-gated download", () => {
       ...missingSsd,
       id: "flux-1-dev",
       displayName: "FLUX.1 dev",
-      download: { ...ssdOffer, licenseName: "FLUX.1 [dev] Non-Commercial License", commercialUse: false, requiresLogin: true },
+      download: { ...ssdOffer, licenseName: "FLUX.1 [dev] Non-Commercial License", commercialUse: false, requiresLogin: true, loginCommand: "/studio/venv/bin/hf auth login" },
     });
 
     expect(screen.getByText(/商用利用不可/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "ダウンロード…" }));
     expect(screen.getByText(/商用利用を認めていません/)).toBeTruthy();
-    expect(screen.getByText(/hf auth login/)).toBeTruthy();
+    expect(screen.getByText("/studio/venv/bin/hf auth login")).toBeTruthy();
   });
 
   it("offers to replace existing files when the install location is not empty", async () => {
@@ -407,10 +412,117 @@ describe("SetupPanel licence-gated download", () => {
     expect(client.start).toHaveBeenLastCalledWith("image", "ssd-1b", "Apache-2.0", true);
   });
 
+  it("explains a failed download in plain words and keeps the original message", async () => {
+    const raw = "Hugging Face could not be reached: timed out";
+    renderDownloadPanel(
+      fakeClient({
+        active: vi.fn().mockResolvedValue(job({ status: "failed", message: raw, errorCode: "download_failed" })),
+      }),
+    );
+
+    expect(await screen.findByText(/配布元（Hugging Face）に接続できませんでした/)).toBeTruthy();
+    expect(screen.getByText(raw)).toBeTruthy();
+  });
+
+  it("lists models the app can fetch before the ones it cannot, lightest first", () => {
+    const model = (id: string, size: number | null, requiresLogin = false): ModelOption => ({
+      ...missingSsd,
+      id,
+      download: size === null ? null : { ...ssdOffer, approxSizeBytes: size, requiresLogin },
+    });
+    const order = easiestFirst([
+      model("anime", null),
+      model("flux", 1, true),
+      model("sdxl", 7),
+      model("ssd", 4),
+    ]).map((entry) => entry.id);
+
+    expect(order).toEqual(["ssd", "sdxl", "flux", "anime"]);
+  });
+
+  it("marks the default downloadable model as the one to start with", () => {
+    const option = (id: string, extra: Partial<ModelOption>): ModelOption => ({
+      ...missingSsd,
+      id,
+      displayName: id,
+      download: { ...ssdOffer, requiresLogin: false },
+      ...extra,
+    });
+    const models = [
+      option("flux", { download: { ...ssdOffer, requiresLogin: true } }),
+      option("ssd", {}),
+      option("sdxl", { isDefault: true }),
+      option("anime", { download: null }),
+    ];
+
+    expect(recommendedModelId(models)).toBe("sdxl");
+    expect(suggestedFirst(models, "sdxl")[0].id).toBe("sdxl");
+    // Falls back to the easiest when the default cannot be downloaded.
+    expect(recommendedModelId(models.filter((model) => model.id !== "sdxl"))).toBe("ssd");
+    // Nothing to recommend once a model works, or when there is no choice.
+    expect(recommendedModelId([...models, option("ready", { isAvailable: true })])).toBeNull();
+    expect(recommendedModelId([option("only", {})])).toBeNull();
+    // A working speech engine does not hide the suggestion for music.
+    expect(
+      recommendedModelId([
+        option("voicevox", { isAvailable: true, taskType: "text-to-speech" }),
+        option("small", { taskType: "text-to-music" }),
+        option("melody", { taskType: "text-to-music" }),
+      ]),
+    ).toBe("small");
+  });
+
   it("keeps a model without a download source on the source link", () => {
     renderDownloadPanel(fakeClient(), { ...missingSsd, id: "anime-sdxl", displayName: "Anime SDXL", download: null });
 
     expect(screen.queryByRole("button", { name: "ダウンロード…" })).toBeNull();
     expect(screen.getByRole("link", { name: "取得先を開く" })).toBeTruthy();
+  });
+});
+
+describe("SetupPanel placeholder runtimes", () => {
+  afterEach(cleanup);
+
+  const storyboard: ModelOption = {
+    ...missingSsd,
+    id: "storyboard-video",
+    displayName: "Storyboard Video Local",
+    tags: ["video", "no-weights"],
+    isAvailable: true,
+  };
+  const realVideo: ModelOption = {
+    ...storyboard,
+    id: "real-video",
+    displayName: "Real Video",
+    tags: ["video"],
+  };
+
+  function renderVideo(models: ModelOption[]) {
+    render(
+      <SetupPanel
+        modelsByMedia={{ image: [], audio: [], video: models, "3d": [] }}
+        readinessByMedia={{ image: "missing", audio: "missing", video: "ready", "3d": "missing" }}
+        metrics={null}
+        galleryStats={null}
+        apiReachable
+        onRetry={() => {}}
+        onUseVideoModel={() => {}}
+        isRetrying={false}
+      />,
+    );
+  }
+
+  it("does not call a media type usable when it only has a no-AI runtime", () => {
+    renderVideo([storyboard]);
+    expect(screen.getByText("AI なし（仮の出力のみ）")).toBeTruthy();
+    expect(screen.queryByText("使える")).toBeNull();
+    expect(screen.getByText(/入力した内容の映像にはなりません/)).toBeTruthy();
+  });
+
+  it("calls it usable once a real model is available, and still explains the other", () => {
+    renderVideo([storyboard, realVideo]);
+    expect(screen.getByText("使える")).toBeTruthy();
+    expect(screen.queryByText("AI なし（仮の出力のみ）")).toBeNull();
+    expect(screen.getByText(/入力した内容の映像にはなりません/)).toBeTruthy();
   });
 });

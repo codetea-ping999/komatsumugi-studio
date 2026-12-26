@@ -1,5 +1,5 @@
 import type { MediaType, ModelOption } from "./PromptForm";
-import { ModelInstallCard, type ModelInstallCardDownload } from "./ModelInstallCard";
+import { ModelInstallCard } from "./ModelInstallCard";
 import type {
   LocalModelInstallOptions,
   LocalModelInstallOutcome,
@@ -13,8 +13,14 @@ import {
   type MetricsSummaryResponse,
 } from "../studio";
 import { mediaKindLabels, type MediaReadiness } from "../lib/mediaReadiness";
+import {
+  hasOnlyPlaceholderModels,
+  isPlaceholderModel,
+  placeholderNote,
+} from "../lib/placeholderModels";
 import { useT } from "../i18n";
-import { useModelDownloads, type ModelDownloads } from "../hooks/useModelDownloads";
+import { useModelDownloads } from "../hooks/useModelDownloads";
+import { cardDownload, recommendedModelId, suggestedFirst } from "../lib/modelCards";
 import type { ModelDownloadClient } from "../lib/modelDownloads";
 
 type SetupPanelProps = {
@@ -36,6 +42,8 @@ type SetupPanelProps = {
   downloadClient?: ModelDownloadClient;
   /** Reload one media type's models after a download placed new files. */
   onModelsChanged?: (media: MediaType) => void;
+  /** Open the create screen with a model that has just become usable. */
+  onUseModel?: (media: MediaType, model: ModelOption) => void;
 };
 
 const setupOrder: MediaType[] = ["video", "image", "audio", "3d"];
@@ -71,6 +79,7 @@ export function SetupPanel({
   onInstallLocalModel,
   downloadClient,
   onModelsChanged,
+  onUseModel,
 }: SetupPanelProps) {
   const t = useT();
   const downloads = useModelDownloads(downloadClient, (job) => {
@@ -78,16 +87,18 @@ export function SetupPanel({
       onModelsChanged?.(job.mediaType);
     }
   });
-  const cardFor = (media: MediaType, model: ModelOption) => (
+  const cardFor = (media: MediaType, model: ModelOption, recommended = false) => (
     <ModelInstallCard
       key={model.id}
       model={model}
+      recommended={recommended}
       guide={getInstallGuide(media, model)}
       onInstallLocalModel={
         onInstallLocalModel
           ? (modelId, options, onPhase) => onInstallLocalModel(media, modelId, options, onPhase)
           : undefined
       }
+      onUse={onUseModel && model.isAvailable ? () => onUseModel(media, model) : undefined}
       download={downloadClient ? cardDownload(downloads, media, model.id) : undefined}
     />
   );
@@ -156,14 +167,23 @@ export function SetupPanel({
             const readiness = readinessByMedia[media];
             const models = modelsByMedia[media];
             const available = models.filter((model) => model.isAvailable);
-            const missing = models.filter((model) => needsCard(model) && model !== learnedVideo);
+            const placeholderOnly = readiness === "ready" && hasOnlyPlaceholderModels(models);
+            const recommendedId = recommendedModelId(models);
+            const missing = suggestedFirst(
+              models.filter((model) => needsCard(model) && model !== learnedVideo),
+              recommendedId,
+            );
             return (
               <li key={media} className="setup-row">
                 <div className="setup-row__head">
                   <strong>{t(mediaKindLabels[media])}</strong>
-                  <span className={`setup-status setup-status--${readiness}`}>
-                    <span aria-hidden="true">{readinessMark[readiness]}</span>{" "}
-                    {t(readinessText[readiness])}
+                  <span
+                    className={`setup-status setup-status--${placeholderOnly ? "missing" : readiness}`}
+                  >
+                    <span aria-hidden="true">
+                      {placeholderOnly ? readinessMark.missing : readinessMark[readiness]}
+                    </span>{" "}
+                    {placeholderOnly ? t("AI なし（仮の出力のみ）") : t(readinessText[readiness])}
                   </span>
                   <span className="setup-row__summary">
                     {readiness === "ready"
@@ -177,9 +197,19 @@ export function SetupPanel({
                           : ""}
                   </span>
                 </div>
+                {readiness === "ready" && available.some(isPlaceholderModel) ? (
+                  <p className="section-footnote">
+                    {available
+                      .filter(isPlaceholderModel)
+                      .map((model) => model.displayName)
+                      .join(t("、"))}
+                    {": "}
+                    {t(placeholderNote(media))}
+                  </p>
+                ) : null}
                 {missing.length > 0 ? (
                   <ul className="setup-missing">
-                    {missing.map((model) => cardFor(media, model))}
+                    {missing.map((model) => cardFor(media, model, model.id === recommendedId))}
                   </ul>
                 ) : null}
               </li>
@@ -187,7 +217,7 @@ export function SetupPanel({
           })}
         </ul>
         <p className="section-footnote">
-          {t("重みが無くても、文章と動画（絵コンテ）はすぐに作れます。画像と音楽は models/ にモデルを置くと使えるようになります。")}
+          {t("モデルが無くても作れるのは、文章のひな形、絵コンテ、基本の立体だけです。AI で作るには、作りたい種類のモデルを用意してください。")}
         </p>
       </section>
 
@@ -227,28 +257,6 @@ export function SetupPanel({
       </section>
     </>
   );
-}
-
-function cardDownload(
-  downloads: ModelDownloads,
-  media: MediaType,
-  modelId: string,
-): ModelInstallCardDownload {
-  const job = downloads.jobsByModel[modelId] ?? null;
-  const ownActive =
-    job !== null && (job.status === "preparing" || job.status === "downloading" || job.status === "placing");
-  return {
-    job,
-    startError: downloads.startError[modelId] ?? null,
-    otherBusy: downloads.busy && !ownActive,
-    start: (licenseName, replace) => {
-      void downloads.start(media, modelId, licenseName, replace);
-    },
-    cancel: (jobId) => {
-      void downloads.cancel(jobId);
-    },
-    dismiss: () => downloads.dismiss(modelId),
-  };
 }
 
 export default SetupPanel;

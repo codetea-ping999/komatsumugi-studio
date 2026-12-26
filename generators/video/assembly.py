@@ -67,6 +67,10 @@ _FONT_CANDIDATES = (
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/opentype/noto/NotoSansCJKjp-Regular.otf",
     "/System/Library/Fonts/Hiragino Sans GB.ttc",
+    # Windows: Pillow resolves bare names against the system font directory.
+    "YuGothM.ttc",
+    "meiryo.ttc",
+    "msgothic.ttc",
     "Arial Unicode.ttf",
     "/Library/Fonts/Arial Unicode.ttf",
     "Arial.ttf",

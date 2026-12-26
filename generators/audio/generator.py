@@ -1029,6 +1029,11 @@ def _extract_lineage_metadata(params: dict[str, Any]) -> dict[str, Any]:
         "reuse_action",
         "review_issue_tags",
         "review_source",
+        # A story scene's BGM carries where it belongs; MusicGen rejects any
+        # keyword it does not know, so these must not reach the model.
+        "story_id",
+        "scene_id",
+        "scene_role",
     )
     lineage_payload: dict[str, Any] = {}
     for key in lineage_keys:

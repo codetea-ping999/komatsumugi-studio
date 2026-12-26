@@ -77,7 +77,9 @@ models/
 - `loader`: 呼び出す loader 名
 - `default_params`: 既定推論パラメータ
 - `aliases`: legacy id や互換 id を internal manifest id に解決する追加マッピング
-- `is_default`: デフォルト候補かどうか
+- `is_default`: デフォルト候補かどうか。`model_id` を省略した生成で、既定のモデルのファイルが揃って
+  いなければ、resolver は同じ `media_type` / `task_type` の使えるモデル（`download` を持つものを優先し、
+  小さい順）を代わりに選びます。`model_id` を指定した場合は置き換えません
 - `enabled`: 利用可否
 
 ### Diffusers の dtype 方針（#141）

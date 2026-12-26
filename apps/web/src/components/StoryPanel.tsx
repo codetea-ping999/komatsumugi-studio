@@ -1,3 +1,5 @@
+import { placeholderNote } from "../lib/placeholderModels";
+import { hasJapanese } from "../lib/promptLanguage";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyStoryResult,
@@ -36,11 +38,15 @@ type BusyScene = {
 };
 
 export type StoryPanelProps = {
+  /** The text model only fills in templates, so say so before writing. */
+  writesFromTemplate?: boolean;
   /** Text model to write with; empty falls back to the API default. */
   modelId: string;
   projectId?: string;
   /** Poll a job until it is terminal; returns the final status. */
   awaitJob: (jobId: string) => Promise<string>;
+  /** Why a failed job failed, already in the reader's language; "" if unknown. */
+  jobFailureReason?: (jobId: string) => Promise<string>;
   /** A scene clip or the exported MP4 was saved, so the library list is stale. */
   onAssetSaved?: () => void;
   /** Story to reopen when the panel is shown again. */
@@ -165,6 +171,11 @@ function StoryScenes({
 
   return (
     <div className="story-scene-table__scroll">
+      {scenes.some((scene) => hasJapanese(scene.image_prompt)) ? (
+        <p className="model-availability-note">
+          {t("画像と音楽のモデルは英語の指示で学習しています。日本語のままでは、場面の内容が絵や曲に出ないことがあります。「画像を入力欄へ」を押すと、英語に書き直してから作れます。")}
+        </p>
+      ) : null}
       <table className="story-scene-table">
         <caption>
           {t("{count} シーン / {seconds} 秒", { count: scenes.length, seconds: totalDuration.toFixed(1) })}
@@ -297,13 +308,13 @@ function StoryScenes({
                                     aria-busy={isProceduralBusy}
                                     title={
                                       hasSource
-                                        ? t("モデル不要の絵コンテ動画を生成して、このシーンに紐付ける")
+                                        ? t("文字と図形だけの絵コンテ動画（AI なし）を作って、このシーンに紐付ける")
                                         : t("ビジュアルのもとになる画像プロンプトがありません")
                                     }
                                   >
                                     {isProceduralBusy
                                       ? t("絵コンテ動画を生成中…")
-                                      : t("絵コンテ動画を生成（モデル不要）")}
+                                      : t("絵コンテ動画を作る（AI なし）")}
                                   </button>
                                 ) : null}
                               </Fragment>
@@ -356,6 +367,7 @@ export function StoryPanel({
   modelId,
   projectId,
   awaitJob,
+  jobFailureReason,
   onAssetSaved,
   onGenerateSceneImage,
   onGenerateSceneNarration,
@@ -363,6 +375,7 @@ export function StoryPanel({
   initialStoryId = "",
   onStoryUpdated,
   refreshRevision = 0,
+  writesFromTemplate = false,
 }: StoryPanelProps) {
   const t = useT();
   const [stories, setStories] = useState<StorySummary[]>([]);
@@ -600,7 +613,11 @@ export function StoryPanel({
           : t("{label}の生成が「{status}」で終了しました。", { label, status: t(jobStatusLabel(status)) }),
       );
       if (status !== "succeeded") {
-        setError(t("{label}の生成に失敗しました（{status}）。", { label, status: t(jobStatusLabel(status)) }));
+        const reason = (await jobFailureReason?.(jobId)) ?? "";
+        setError(
+          t("{label}の生成に失敗しました（{status}）。", { label, status: t(jobStatusLabel(status)) }) +
+            reason,
+        );
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -626,7 +643,8 @@ export function StoryPanel({
           : t("書き出しが「{status}」で終了しました。", { status: t(jobStatusLabel(status)) }),
       );
       if (status !== "succeeded") {
-        setError(t("書き出しに失敗しました（{status}）。", { status: t(jobStatusLabel(status)) }));
+        const reason = (await jobFailureReason?.(jobId)) ?? "";
+        setError(t("書き出しに失敗しました（{status}）。", { status: t(jobStatusLabel(status)) }) + reason);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -676,8 +694,10 @@ export function StoryPanel({
       if (!isMounted.current) return;
       if (status !== "succeeded") {
         storePendingStage(null);
+        const reason = (await jobFailureReason?.(jobId)) ?? "";
         setError(
-          t("{stage}の生成は「{status}」で終了しました。入力は保持されています。", { stage: t(stageResultLabels[task] ?? task), status: t(jobStatusLabel(status)) }),
+          t("{stage}の生成は「{status}」で終了しました。入力は保持されています。", { stage: t(stageResultLabels[task] ?? task), status: t(jobStatusLabel(status)) }) +
+            reason,
         );
         return;
       }
@@ -910,6 +930,9 @@ export function StoryPanel({
             </p>
           ) : null}
 
+          {writesFromTemplate ? (
+            <p className="model-availability-note">{t(placeholderNote("text"))}</p>
+          ) : null}
           <ol className="story-stage-list" aria-label={t("執筆段階")}>
             {storyStages.map((stage, index) => {
               const isPending = pending?.task === stage.task;

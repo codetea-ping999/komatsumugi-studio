@@ -81,7 +81,7 @@ create_log() {
 start_api() {
   API_LOG="$(create_log api)"
   chmod 600 "$API_LOG"
-  nohup "$ROOT_DIR/scripts/run_api_dev.sh" >"$API_LOG" 2>&1 < /dev/null &
+  nohup "$ROOT_DIR/scripts/run_api_dev.sh" --no-reload >"$API_LOG" 2>&1 < /dev/null &
 }
 
 start_web() {

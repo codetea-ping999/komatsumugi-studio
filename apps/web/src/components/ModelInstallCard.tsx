@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useT } from "../i18n";
+import { friendlyError } from "../lib/friendlyError";
 import { formatGiB, type ModelDownloadJob } from "../lib/modelDownloads";
 import type {
   LocalModelInstallOptions,
@@ -23,12 +24,16 @@ export type ModelInstallCardDownload = {
 type ModelInstallCardProps = {
   model: ModelOption;
   guide: ModelInstallGuide | null;
+  /** Marks the one model to start with when none is installed. */
+  recommended?: boolean;
   onInstallLocalModel?: (
     modelId: string,
     options?: LocalModelInstallOptions,
     onPhase?: (phase: LocalModelInstallPhase) => void,
   ) => Promise<LocalModelInstallOutcome>;
   download?: ModelInstallCardDownload;
+  /** Shown once a download has made the model usable. */
+  onUse?: () => void;
 };
 
 type InstallState =
@@ -54,7 +59,9 @@ export function ModelInstallCard({
   model,
   guide,
   onInstallLocalModel,
+  recommended = false,
   download,
+  onUse,
 }: ModelInstallCardProps) {
   const t = useT();
   const [state, setState] = useState<InstallState>({ kind: "idle" });
@@ -105,13 +112,35 @@ export function ModelInstallCard({
     job?.errorCode === "destination_not_empty" ||
     download?.startError?.code === "destination_not_empty";
 
+  const failure = download?.startError?.message ?? (job?.status === "failed" ? job.message : null);
+  const failureCode = download?.startError?.code ?? job?.errorCode ?? null;
+  const signIn = offer?.requiresLogin ? (
+    <ol className="setup-consent__login">
+      <li>
+        <a href={offer.pageUrl} target="_blank" rel="noreferrer">
+          {t("配布元のページ")}
+        </a>
+        {t("で利用条件に同意する")}
+      </li>
+      <li>
+        {t("ターミナルで次を実行してサインインする")}: <code>{offer.loginCommand ?? "hf auth login"}</code>
+      </li>
+    </ol>
+  ) : null;
+
   return (
     <li className="setup-install" aria-busy={isWorking}>
       <div className="setup-install__row">
         <div>
           <strong>{model.displayName}</strong>
+          {recommended ? (
+            <p className="setup-install__recommended">
+              <strong>{t("まずはこれ")}</strong> {t("迷ったらこのモデルから。ログインなしでダウンロードできます。")}
+            </p>
+          ) : null}
           {offer ? (
             <p className="setup-install__facts">
+              <span>{offer.repoId}</span>
               <span>{t("約 {size} GiB", { size: formatGiB(offer.approxSizeBytes) })}</span>
               <span
                 className={`setup-install__license setup-install__license--${offer.commercialUse ? "commercial" : "noncommercial"}`}
@@ -122,15 +151,20 @@ export function ModelInstallCard({
               </span>
             </p>
           ) : null}
-          {guide ? <p>{t(guide.note)}</p> : null}
+          {guide && !offer ? <p>{t(guide.note)}</p> : null}
           {model.installPath ? (
             <p className="setup-missing__files">
               {t("配置先")}: <code>{model.installPath}</code>
             </p>
           ) : null}
-          <p className="setup-missing__files">
-            {model.availabilityMessage || t("必要なモデルファイルが見つかりません。")}
-          </p>
+          {model.isAvailable ? null : model.availabilityMessage ? (
+            <details className="setup-missing__files">
+              <summary>{t("使えない理由の詳細")}</summary>
+              {model.availabilityMessage}
+            </details>
+          ) : (
+            <p className="setup-missing__files">{t("必要なモデルファイルが見つかりません。")}</p>
+          )}
         </div>
         <div className="setup-install__actions">
           {offer ? (
@@ -196,9 +230,10 @@ export function ModelInstallCard({
             </p>
           ) : null}
           {offer.requiresLogin ? (
-            <p className="setup-consent__warning">
-              {t("このモデルは配布元での同意とサインインが必要です。先に配布元のページで利用条件に同意し、この端末で `hf auth login` を実行してください。")}
-            </p>
+            <div className="setup-consent__warning">
+              <p>{t("このモデルは、先に次の 2 つを済ませないとダウンロードできません。")}</p>
+              {signIn}
+            </div>
           ) : null}
           <label className="setup-consent__agree">
             <input
@@ -276,6 +311,11 @@ export function ModelInstallCard({
           {job.restartRequired
             ? ` ${t("このモデルは使用中だったため、新しいファイルは API を再起動すると使われます。")}`
             : ""}
+          {job.isAvailable && onUse ? (
+            <button type="button" className="primary-button" onClick={onUse}>
+              {t("このモデルで作る")}
+            </button>
+          ) : null}
         </p>
       ) : null}
       {job?.status === "cancelled" ? (
@@ -283,9 +323,10 @@ export function ModelInstallCard({
           {t("ダウンロードを中止しました。途中のファイルは削除しました。")}
         </p>
       ) : null}
-      {job?.status === "failed" || download?.startError ? (
+      {failure ? (
         <div className="setup-install__status setup-install__status--error" role="alert">
-          <p>⚠ {download?.startError?.message ?? job?.message}</p>
+          <FailureText message={failure} />
+          {failureCode === "login_required" ? signIn : null}
           {needsReplace && offer ? (
             <div className="setup-install__actions">
               <button
@@ -321,9 +362,9 @@ export function ModelInstallCard({
         </p>
       ) : null}
       {state.kind === "failed" ? (
-        <p className="setup-install__status setup-install__status--error" role="alert">
-          ⚠ {state.message}
-        </p>
+        <div className="setup-install__status setup-install__status--error" role="alert">
+          <FailureText message={state.message} />
+        </div>
       ) : null}
       {state.kind === "confirm" ? (
         <div className="setup-install__status" role="alert">
@@ -354,5 +395,22 @@ export function ModelInstallCard({
         </p>
       ) : null}
     </li>
+  );
+}
+
+/** What went wrong in plain words, with the API's own message one click away. */
+function FailureText({ message }: { message: string }) {
+  const t = useT();
+  const text = friendlyError(message, t);
+  return (
+    <>
+      <p>⚠ {text}</p>
+      {text !== message ? (
+        <details>
+          <summary>{t("元のエラー")}</summary>
+          <code>{message}</code>
+        </details>
+      ) : null}
+    </>
   );
 }
