@@ -9,7 +9,8 @@ const workflowPath = path.resolve(testDirectory, '../.claude/workflows/issue-fle
 const workflowSource = await readFile(workflowPath, 'utf8')
 const workflowBody = workflowSource.replace(/^export const meta = \{[\s\S]*?\r?\n\}\r?\n\r?\n/, '')
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
-const runWorkflow = new AsyncFunction('args', 'phase', 'agent', 'pipeline', 'log', workflowBody)
+const workflowParameters = ['args', 'phase', 'agent', 'pipeline', 'log']
+const runWorkflow = new AsyncFunction(...workflowParameters, workflowBody)
 
 const issue = (number, filesToChange) => ({
   number,
@@ -102,6 +103,15 @@ async function executeFleet({ issues, triagedIssues = issues, conflicts = [], bu
   )
   return { calls, logs, result }
 }
+
+// The workflow runner accepts `export const meta` together with a top-level
+// `return`, which is neither a script nor a module, so `node --check` rejects it
+// on Node 24. Compile the whole file the way the runner does instead.
+test('has valid syntax, including the exported meta block', () => {
+  const wholeFile = workflowSource.replace(/^export const meta = /, 'const meta = ')
+  assert.notEqual(wholeFile, workflowSource)
+  assert.doesNotThrow(() => new AsyncFunction(...workflowParameters, wholeFile))
+})
 
 test('isolates implementation and verification worktrees', async () => {
   const { calls, result } = await executeFleet({

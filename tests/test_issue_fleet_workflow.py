@@ -18,21 +18,14 @@ class IssueFleetWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(node, "Node.js is required to validate the agent harness")
         assert node is not None
 
-        syntax_check = subprocess.run(
-            [node, "--check", str(REPOSITORY_ROOT / ".claude" / "workflows" / "issue-fleet.js")],
-            cwd=REPOSITORY_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        self.assertEqual(syntax_check.returncode, 0, syntax_check.stdout + syntax_check.stderr)
-
+        # Node 24 prints a UTF-8 report with check marks, which the ANSI code page
+        # of a Japanese Windows cannot decode.
         result = subprocess.run(
             [node, "--test", str(NODE_TEST_PATH)],
             cwd=REPOSITORY_ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=30,
             check=False,
         )

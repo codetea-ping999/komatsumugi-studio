@@ -1,0 +1,71 @@
+name: Cross-platform tests
+
+# ci.yml runs the full gate on Linux with the oldest supported toolchain. This
+# workflow runs the tests on the two operating systems the Studio is used on,
+# with the recommended toolchain (.python-version / .nvmrc). Lint, type,
+# coverage and audit results do not depend on the OS, so they stay in ci.yml.
+#
+# Hosted runners have no CUDA GPU and no model weights: a green run here does
+# not replace checking a model on a real Mac and a real Windows machine.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      # One OS failing must not hide the result of the other.
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - macos-latest
+    env:
+      PYTHONUTF8: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install -r requirements.txt
+
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Run OS-dependent checks
+        run: >-
+          python scripts/verify_local_stack.py --start-api
+          --skip-eslint --skip-ruff --skip-mypy
+          --skip-coverage --skip-web-coverage --skip-npm-audit
+          --api-timeout 90

@@ -1930,6 +1930,7 @@ def test_voicevox_connection_failure_says_what_to_start() -> None:
     """A stopped engine is the usual cause, and the raw errno does not say so."""
 
     # Port 9 (discard) refuses connections on the loopback of a normal machine.
-    runtime = build_voicevox_runtime(base_url="http://127.0.0.1:9", timeout_seconds=2)
+    # Windows retries a refused connection for about two seconds before it fails.
+    runtime = build_voicevox_runtime(base_url="http://127.0.0.1:9", timeout_seconds=15)
     with pytest.raises(RuntimeError, match="VOICEVOX engine is not running at"):
         runtime["synthesize"]("こんにちは")
