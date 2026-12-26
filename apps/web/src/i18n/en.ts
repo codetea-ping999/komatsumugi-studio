@@ -1,5 +1,10 @@
 // English UI copy. Keys are the Japanese source strings passed to t().
 export const en: Record<string, string> = {
+  "ローカルAI動画にしたい場面と動きを書いてください": "Describe the scene and motion for local AI video",
+  "以下は絵コンテ用の設定です。ローカルAI動画で使える設定はモデルによって異なります。": "The settings below are for storyboards. Supported local AI video settings depend on the model.",
+  "選択中：ローカルAI動画（{model}）。プロンプトから動画を生成します。": "Selected: Local AI video ({model}). Generate a video from the prompt.",
+  "選択中：絵コンテ（AI動画ではありません）。構図とカメラの動きを確認します。": "Selected: Storyboard (not AI video). Check composition and camera motion.",
+  "動画モデルを選び、見せたい場面を書きます。": "Choose a video model and describe the scene.",
   "既定の配置先": "Default model folder",
   "ローカルAI動画の準備": "Set up local AI video",
   "CogVideoX-2Bは文章から動画を作る試験機能です。絵コンテや写真からの動画とは別です。": "CogVideoX-2B is experimental text-to-video, not storyboard or image-to-video.",

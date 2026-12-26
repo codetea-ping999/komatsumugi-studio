@@ -616,6 +616,57 @@ describe("PromptForm", () => {
     );
   });
 
+  it("distinguishes the selected storyboard and learned video without generating on selection", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const learned: ModelOption = {
+      ...storyboardModel,
+      id: "learned-video",
+      displayName: "CogVideoX-2B Local",
+      tags: ["video", "learned"],
+      defaultParams: { output_format: "mp4", width: 720, height: 480 },
+      isDefault: false,
+    };
+    render(
+      <PromptForm
+        mediaType="video"
+        modelOptions={[storyboardModel, learned]}
+        initialValues={{ modelId: storyboardModel.id, prompt: "quiet river" }}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const prompt = screen.getByLabelText("プロンプト") as HTMLTextAreaElement;
+    const model = screen.getByLabelText("モデル");
+    expect(screen.getByText("選択中：絵コンテ（AI動画ではありません）。構図とカメラの動きを確認します。")).toBeTruthy();
+    expect(prompt.placeholder).toBe("作りたい動画（絵コンテ）の場面を書いてください");
+
+    await user.selectOptions(model, learned.id);
+    expect(screen.getByText("選択中：ローカルAI動画（CogVideoX-2B Local）。プロンプトから動画を生成します。")).toBeTruthy();
+    expect(prompt.placeholder).toBe("ローカルAI動画にしたい場面と動きを書いてください");
+    expect(screen.getByText("以下は絵コンテ用の設定です。ローカルAI動画で使える設定はモデルによって異なります。")).toBeTruthy();
+    expect(prompt.value).toBe("quiet river");
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      modelId: learned.id,
+      prompt: "quiet river",
+      outputFormat: "mp4",
+    }));
+    onSubmit.mockClear();
+    await user.selectOptions(model, storyboardModel.id);
+    expect(screen.getByText("選択中：絵コンテ（AI動画ではありません）。構図とカメラの動きを確認します。")).toBeTruthy();
+    expect(prompt.placeholder).toBe("作りたい動画（絵コンテ）の場面を書いてください");
+    expect(screen.getByText("長さ、カメラの動き、絵コンテの見た目を決めます")).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("uses neutral video guidance when no model is available", () => {
+    render(<PromptForm mediaType="video" modelOptions={[]} />);
+    expect(screen.getByText("動画モデルを選び、見せたい場面を書きます。")).toBeTruthy();
+  });
+
   it("names an unavailable runtime and points to the setup screen", () => {
     render(
       <PromptForm
@@ -656,6 +707,7 @@ describe("PromptForm", () => {
           {
             ...storyboardModel,
             id: "missing-video",
+            tags: ["video", "learned"],
             isAvailable: false,
             isDefault: true,
             runtimeStatus: "missing_files",
@@ -673,6 +725,7 @@ describe("PromptForm", () => {
         "storyboard-video",
       );
     });
+    expect(screen.getByText("選択中：絵コンテ（AI動画ではありません）。構図とカメラの動きを確認します。")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Create video" }));
 
     expect(handleSubmit).toHaveBeenCalledWith(
