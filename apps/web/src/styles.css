@@ -26,6 +26,38 @@
   --warning: #8b5a08;
   --danger: #b13c3c;
   --focus-ring: #3559e6;
+  /* Foundation geometry/type tokens are shared by the existing palettes. */
+  --space-0: 0;
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-28: 28px;
+  --space-32: 32px;
+  --space-36: 36px;
+  --space-40: 40px;
+  --space-44: 44px;
+  --space-48: 48px;
+  --space-56: 56px;
+  --space-64: 64px;
+  --layout-gutter: var(--space-16);
+  --layout-inset: var(--space-16);
+  --panel-padding: var(--space-20);
+  /* Preserve existing card and compact control dimensions, not new scale steps. */
+  --panel-padding-compact: 18px;
+  --panel-padding-narrow: 14px;
+  --panel-gap: var(--space-16);
+  --stack-gap: var(--space-12);
+  --control-height: var(--space-36);
+  --control-compact-padding-block: 7px;
+  --font-size-body: 0.875rem;
+  --font-size-button: 0.8rem;
+  --line-height-body: 1.5;
   --radius-xl: 8px;
   --radius-lg: 8px;
   --radius-md: 6px;
@@ -79,8 +111,8 @@ body {
   margin: 0;
   background: var(--page-bg);
   color: var(--text-primary);
-  font-size: 0.875rem;
-  line-height: 1.5;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 button,
@@ -151,9 +183,9 @@ pre,
 .app-shell--studio {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--layout-gutter);
   align-items: start;
-  padding: 16px;
+  padding: var(--layout-inset);
 }
 
 .studio-sidebar,
@@ -169,16 +201,16 @@ pre,
 
 .studio-sidebar {
   position: sticky;
-  top: 16px;
-  gap: 12px;
-  max-height: calc(100vh - 32px);
+  top: var(--layout-inset);
+  gap: var(--stack-gap);
+  max-height: calc(100vh - var(--space-32));
   overflow: auto;
   scrollbar-color: var(--border-strong) transparent;
 }
 
 .studio-main {
   min-width: 0;
-  gap: 16px;
+  gap: var(--panel-gap);
 }
 
 .studio-topbar {
@@ -186,8 +218,8 @@ pre,
   justify-content: space-between;
   align-items: end;
   min-height: 92px;
-  gap: 24px;
-  padding: 8px 4px 16px;
+  gap: var(--space-24);
+  padding: var(--space-8) var(--space-4) var(--space-16);
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -211,7 +243,7 @@ pre,
 
 .topbar-project {
   display: grid;
-  gap: 4px;
+  gap: var(--space-4);
   min-width: 220px;
 }
 
@@ -248,10 +280,10 @@ pre,
 .secondary-button.is-selected { border-color: var(--accent); color: var(--accent); background: var(--surface-accent); }
 .quick-review-panel {
   display: grid;
-  gap: 12px;
+  gap: var(--stack-gap);
   min-width: 0;
   margin: 0;
-  padding: 12px 16px 16px;
+  padding: var(--space-12) var(--space-16) var(--space-16);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
@@ -262,9 +294,9 @@ pre,
 .quick-review-option {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
-  gap: 8px;
-  padding: 6px 10px;
+  min-height: var(--control-height);
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-10);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
   background: var(--surface-base);
@@ -277,14 +309,14 @@ pre,
 .workspace-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(360px, 0.92fr);
-  gap: 16px;
+  gap: var(--panel-gap);
   align-items: start;
 }
 
 .detail-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(360px, 0.92fr);
-  gap: 20px;
+  gap: var(--space-20);
   align-items: start;
 }
 
@@ -293,14 +325,14 @@ pre,
 .model-shelf,
 .asset-list,
 .quality-check-list {
-  gap: 12px;
+  gap: var(--stack-gap);
 }
 
 /* Panels and type hierarchy */
 
 .section-card {
   min-width: 0;
-  padding: 20px;
+  padding: var(--panel-padding);
   overflow: hidden;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-xl);
@@ -308,15 +340,15 @@ pre,
 }
 
 .studio-sidebar .section-card {
-  padding: 16px;
+  padding: var(--layout-inset);
 }
 
 .section-card__header {
   display: flex;
   justify-content: space-between;
   align-items: start;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: var(--panel-gap);
+  margin-bottom: var(--panel-gap);
 }
 
 .section-card__header h2,
@@ -357,7 +389,7 @@ pre,
 
 .sidebar-brand {
   display: grid;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .sidebar-brand::before {
@@ -446,15 +478,15 @@ pre,
 
 .view-nav {
   display: grid;
-  gap: 2px;
-  margin-top: 12px;
+  gap: var(--space-2);
+  margin-top: var(--stack-gap);
 }
 
 .view-nav__item {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   min-height: 52px;
-  padding: 8px 10px;
+  padding: var(--space-8) var(--space-10);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   color: var(--text-primary);
@@ -1101,15 +1133,15 @@ pre,
 .prompt-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--panel-gap);
 }
 
 .form-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: start;
-  gap: 16px;
-  padding-bottom: 16px;
+  gap: var(--panel-gap);
+  padding-bottom: var(--space-16);
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -1142,8 +1174,8 @@ pre,
 
 .form-section {
   display: grid;
-  gap: 12px;
-  padding: 16px 0;
+  gap: var(--stack-gap);
+  padding: var(--space-16) 0;
   border-top: 1px solid var(--border-soft);
 }
 
@@ -1157,7 +1189,7 @@ pre,
   display: flex;
   justify-content: space-between;
   align-items: start;
-  gap: 16px;
+  gap: var(--panel-gap);
   margin: 0;
   padding: 0;
   border: 0;
@@ -1187,7 +1219,7 @@ pre,
 .field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--stack-gap);
 }
 
 .field-grid--controls {
@@ -1411,10 +1443,10 @@ pre,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 7px 12px;
+  min-height: var(--control-height);
+  padding: var(--control-compact-padding-block) var(--space-12);
   border-radius: var(--radius-md);
-  font-size: 0.8rem;
+  font-size: var(--font-size-button);
   font-weight: 650;
   line-height: 1.2;
   text-decoration: none;
@@ -2067,7 +2099,7 @@ pre,
   }
 
   .section-card {
-    padding: 18px;
+    padding: var(--panel-padding-compact);
   }
 }
 
@@ -2108,12 +2140,12 @@ pre,
 
 @media (max-width: 768px) {
   .app-shell--studio {
-    gap: 12px;
-    padding: 12px;
+    gap: var(--space-12);
+    padding: var(--space-12);
   }
 
   .studio-sidebar {
-    gap: 12px;
+    gap: var(--stack-gap);
   }
 
   .studio-topbar {
@@ -2140,7 +2172,7 @@ pre,
 
 @media (max-width: 560px) {
   .app-shell--studio {
-    padding: 8px;
+    padding: var(--space-8);
   }
 
   .studio-sidebar {
@@ -2161,15 +2193,15 @@ pre,
     grid-template-columns: repeat(6, auto);
     gap: 0;
     margin: 0;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    padding: var(--space-6) var(--space-8) calc(var(--space-6) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--border-soft);
     background: var(--surface-base);
   }
 
   .view-nav__item {
-    min-height: 48px;
+    min-height: var(--space-48);
     place-items: center;
-    padding: 6px 4px;
+    padding: var(--space-6) var(--space-4);
     text-align: center;
   }
 
@@ -2229,7 +2261,7 @@ pre,
   .studio-topbar {
     display: grid;
     min-height: 0;
-    padding: 8px 4px 12px;
+    padding: var(--space-8) var(--space-4) var(--space-12);
   }
 
   .topbar-project {
@@ -2252,11 +2284,11 @@ pre,
 
   .section-card,
   .studio-sidebar .section-card {
-    padding: 14px;
+    padding: var(--panel-padding-narrow);
   }
 
   .section-card__header {
-    margin-bottom: 12px;
+    margin-bottom: var(--stack-gap);
   }
 
   .preset-row,

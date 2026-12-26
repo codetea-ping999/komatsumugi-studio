@@ -1,5 +1,10 @@
 # Creative AI Studio Design System
 
+For the current implementation-level token contract, scoped legacy aliases, and
+Anti-Slop review gates, see [DESIGN.md](../DESIGN.md). The principles below
+remain the product design intent; intentional existing HUD palettes and the
+compatible micro-spacing aliases documented in DESIGN.md are retained.
+
 ## Design intent
 
 Creative AI Studio is a quiet, precise production workbench. Quality comes from

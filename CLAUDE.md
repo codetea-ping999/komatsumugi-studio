@@ -162,6 +162,7 @@ surface (gallery, matrix/batch, story, asset detail, models summary).
 
 ## Conventions
 
+- Read the root `DESIGN.md` and canonical `.agents/skills/studio-frontend-design/SKILL.md` before any frontend task or review; the Claude adapter is only a discovery pointer.
 - Follow `AGENTS.md` for any Web UI change: source-of-truth docs are `docs/design-system.md`,
   `docs/ui-principles.md`, `docs/design-directions.md`. Do not add a UI library without explicit
   approval — reuse the existing React + CSS implementation and semantic design tokens. Before
