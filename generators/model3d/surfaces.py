@@ -102,9 +102,9 @@ def _stone(rng: np.random.Generator, color: Rgb, size: int) -> Layers:
     points = rng.uniform(0.15, 0.85, (cells, cells, 2))
     tones = rng.uniform(0.75, 1.15, (cells, cells))
     cell_x, cell_y = np.floor(x).astype(int), np.floor(y).astype(int)
-    nearest = np.full((size, size), np.inf)
-    second = np.full((size, size), np.inf)
-    tone = np.zeros((size, size))
+    nearest: np.ndarray = np.full((size, size), np.inf)
+    second: np.ndarray = np.full((size, size), np.inf)
+    tone: np.ndarray = np.zeros((size, size))
     for dy in (-1, 0, 1):
         for dx in (-1, 0, 1):
             cy, cx = (cell_y + dy) % cells, (cell_x + dx) % cells

@@ -376,7 +376,9 @@ def _preview_texture(
     stride = stride or 8
     if int(accessor.get("count", 0)) != count or offset + (count - 1) * stride + 8 > len(data):
         return None, None
-    uvs = np.ndarray((count, 2), dtype="<f4", buffer=data, offset=offset, strides=(stride, 4))
+    uvs: np.ndarray = np.ndarray(
+        (count, 2), dtype="<f4", buffer=data, offset=offset, strides=(stride, 4)
+    )
     # Only the colour is drawn, so the other two maps are left empty.
     return (
         [(float(u), float(v)) for u, v in uvs],
