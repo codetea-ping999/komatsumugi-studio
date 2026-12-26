@@ -25,6 +25,9 @@ python scripts/device_tokens.py revoke <id>                   # 次のリクエ�
 ```
 
 - 保存先は `DB_PATH` と同じディレクトリの `device_tokens.json`（`DEVICE_TOKENS_PATH` で変更可）。
+  CLI は `.env` を自動で読み込まないため、API と同じ作業ディレクトリ・環境変数で実行するか、
+  `python scripts/device_tokens.py --path /absolute/path/device_tokens.json revoke <id>` のように
+  稼働中 API と同じ保存先を明示してください。別ファイルの失効は稼働中 API に反映されません。
   API は変更を検知して読み直すので、`revoke` に API の再起動は要りません。
 - 例外: プロキシを通らない loopback 直結のリクエストは、開発用にトークンなしで通します。
   `tailscale serve` のようなプロキシは loopback から接続しますが、`X-Forwarded-For` などの
@@ -33,6 +36,13 @@ python scripts/device_tokens.py revoke <id>                   # 次のリクエ�
   loopback へ中継するもの（自作の中継など）は、ローカルの呼び出しと区別できず、トークンなしで通ります。
   そのような中継が同じマシンにありうる場合は `DEVICE_TOKEN_ALLOW_LOOPBACK=false` にしてください。
   loopback 直結にもトークンを要求するようになります（ローカルの Web UI や curl もトークンが要ります）。
+- Host 検査（#526）は DNS rebinding 対策であり認証の代わりではありません。
+  Tailscale Serve 経由では `REQUIRE_DEVICE_TOKEN=true` とし、接続に使う正確な MagicDNS 名を
+  `API_ALLOWED_HOSTS` に加えてください。未許可の Host は有効なトークンがあっても 400 です。
+  非 loopback bind は既定では拒否され、`ALLOW_UNSAFE_API_BIND=1` の明示設定が必要です。
+  転送ヘッダーを確実に付けることが確認できない中継では loopback 免除も無効化してください。
+  その場合は通常の Web UI と起動スクリプトの疎通確認にも Bearer トークンが必要になります
+  （現状これらはトークンを送らないため、通常の GUI 起動では利用できません）。
 - トークンファイルの更新（`create` / `revoke`）は、隣の `device_tokens.json.lock` で OS のロックを取って
   直列化します。CLI を同時に走らせても、失効が古い内容で上書きされることはありません。ロックの待ちは
   最長 10 秒で、ほかのプロセスが握り続けている場合や、ロックファイルを開けない・ロックできない場合は
