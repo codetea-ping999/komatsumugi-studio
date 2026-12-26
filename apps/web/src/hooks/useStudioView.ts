@@ -4,9 +4,9 @@ import { useCallback, useEffect, useState } from "react";
  * Top-level screens of the studio. Each one owns a single task so the page
  * no longer stacks every panel into one long scroll.
  */
-export type StudioView = "create" | "library" | "story" | "compare" | "setup";
+export type StudioView = "create" | "library" | "story" | "compare" | "setup" | "new";
 
-export const studioViews: readonly StudioView[] = ["create", "library", "story", "compare", "setup"];
+export const studioViews: readonly StudioView[] = ["create", "library", "story", "compare", "setup", "new"];
 
 export const studioViewLabels: Record<StudioView, string> = {
   create: "つくる",
@@ -14,6 +14,7 @@ export const studioViewLabels: Record<StudioView, string> = {
   story: "ストーリー",
   compare: "比較",
   setup: "準備",
+  new: "新機能",
 };
 
 export const studioViewDescriptions: Record<StudioView, string> = {
@@ -22,6 +23,7 @@ export const studioViewDescriptions: Record<StudioView, string> = {
   story: "構想から絵コンテ、シーン素材、タイムラインまで",
   compare: "条件を振って一括生成し、並べて選ぶ",
   setup: "モデル、プロジェクト、表示の設定と利用実績",
+  new: "新しく使えるものと、開発中のもの",
 };
 
 const DEFAULT_VIEW: StudioView = "create";

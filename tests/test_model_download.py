@@ -156,6 +156,7 @@ class DownloadSpecTests(unittest.TestCase):
                 offered.append(manifest.public_model_id)
                 self.assertIsNotNone(model_download.offered_download(manifest), path.name)
         self.assertIn("ssd-1b", offered)
+        self.assertIn("anime-sdxl", offered)
         self.assertIn("learned-video", offered)
 
 

@@ -149,7 +149,7 @@ OS 側で失敗を起こすのは難しいため、**不正な accelerator を�
 | --- | --- |
 | `/Applications/Creative AI Studio.app` との取り違え | 旧 DMG 版が同じ bundle ID `com.creativeaistudio.desktop` のため、`open` は LaunchServices で /Applications へ逃げる。**smoke は必ずビルドツリーのバイナリを直接起動する** |
 | `models/image/sdxl` | tracked の stub（`LICENSE.md` / `README.md` / `model_index.json`）+ ローカル `~/models/image/sdxl` への component symlink（未追跡）。動作確認用に維持し、**削除・`git clean` しない** |
-| `anime-sdxl` / `ssd-1b` weights | `git clean -dfx` で消失済み。復元は `scripts/setup_anime_sdxl.py` 再実行が必要（ローカル実機タスク） |
+| `anime-sdxl` / `ssd-1b` weights | `git clean -dfx` で消失済み。復元は 「準備」画面からの再ダウンロードが必要（ローカル実機タスク） |
 | `apps/desktop/src-tauri/target` / `gen` | gitignore 済み（`.gitignore` 修正済み、`b6204db`）。誤って追跡しない |
 | 画面キャプチャ | screen recording 権限が無いと取得不可。ウィンドウ一覧は `swift` + CGWindowList で取得可能 |
 | 並列エージェント | `codex/feature/desktop-shell-v0.1` は別ワークツリー（`Creative_AI_Studio-desktop-385`）に checkout。同一ワークツリーへの複数プロバイダ書き込み禁止（`docs/agent-harness.md`） |
