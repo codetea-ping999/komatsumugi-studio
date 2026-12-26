@@ -49,6 +49,16 @@ export const availableFeatures: readonly AvailableFeature[] = [
     action: "画像をつくる",
   },
   {
+    id: "sound-effects",
+    name: "レトロな効果音",
+    description:
+      "コインやジャンプなど 8 種類のゲーム風の短い音を WAV で作ります。「音声」のモデルで Retro Sound Effects を選びます。AI は使いません。",
+    experimental: true,
+    view: "create",
+    media: "audio",
+    action: "音声をつくる",
+  },
+  {
     id: "3d",
     name: "3D の基本の立体",
     description: "箱や球などの立体を作り、画面上で回して見られます。AI は使いません。",

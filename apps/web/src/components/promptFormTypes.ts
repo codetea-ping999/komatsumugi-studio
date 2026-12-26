@@ -7,7 +7,7 @@ export type ModelOption = {
   displayName: string;
   defaultParams: Record<string, unknown>;
   tags: string[];
-  /** Manifest task, e.g. "text-to-music" or "text-to-speech". */
+  /** Manifest task, e.g. "text-to-music", "text-to-speech" or "text-to-sound-effect". */
   taskType?: string;
   isAvailable: boolean;
   isDefault: boolean;
@@ -58,6 +58,7 @@ export type PromptFormState = {
   visualStyle: string;
   meshShape: string;
   meshDetail: string;
+  soundEffect: string;
 };
 
 export type PromptFormSubmitValues = {
@@ -91,6 +92,7 @@ export type PromptFormSubmitValues = {
   visualStyle: string;
   meshShape: string;
   meshDetail: string;
+  soundEffect: string;
 };
 
 export type LocalModelInstallOptions = {

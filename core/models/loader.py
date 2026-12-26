@@ -586,6 +586,25 @@ class ProceduralMeshLoader(ProceduralVideoLoader):
         }
 
 
+class ProceduralSoundEffectLoader(ProceduralVideoLoader):
+    """Expose the no-weights sound effect runtime (``generators.audio.sound_effects``)."""
+
+    def load(self, manifest: ModelManifest) -> dict[str, Any]:
+        return {
+            "stub": False,
+            "loader": self.__class__.__name__,
+            "manifest_id": manifest.id,
+            "display_name": manifest.display_name,
+            "runtime": manifest.runtime,
+            "provider": manifest.provider,
+            "local_path": self._resolve_local_path(manifest),
+            "device": "cpu",
+            "default_params": dict(manifest.default_params),
+            "path_exists": True,
+            "procedural_sound_effect": True,
+        }
+
+
 class LearnedVideoLoader(BaseModelLoader):
     """Load a learned text-to-video runtime through a local adapter entrypoint.
 
@@ -1043,6 +1062,7 @@ def create_default_loader_registry() -> LoaderRegistry:
     registry.register("procedural_video_loader", ProceduralVideoLoader())
     registry.register("learned_video_loader", LearnedVideoLoader())
     registry.register("procedural_mesh_loader", ProceduralMeshLoader())
+    registry.register("procedural_sound_effect_loader", ProceduralSoundEffectLoader())
     registry.register("template_text_loader", TemplateTextLoader())
     registry.register("llama_cpp_text_loader", LlamaCppTextLoader())
     registry.register("openai_compatible_text_loader", OpenAICompatibleTextLoader())

@@ -4,7 +4,12 @@ import json
 from pathlib import Path
 
 MANIFESTS = Path(__file__).resolve().parents[1] / "models" / "manifests"
-PLACEHOLDER_IDS = {"procedural-mesh-local", "storyboard-local", "template-writer-local"}
+PLACEHOLDER_IDS = {
+    "procedural-mesh-local",
+    "retro-sound-effects-local",
+    "storyboard-local",
+    "template-writer-local",
+}
 
 
 def test_only_the_placeholder_runtimes_are_tagged_no_weights() -> None:

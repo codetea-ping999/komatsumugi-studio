@@ -366,10 +366,17 @@ function App() {
         : `${t("生成中 {percent}%", { percent: runningProgress })} - Creative AI Studio`;
   }, [runningProgress, t]);
 
-  const isSpeechModel = (modelId: string): boolean =>
-    modelOptionsByMedia.audio.some(
-      (model) => model.id === modelId && model.taskType === "text-to-speech",
-    );
+  /** Speech and sound effects have their own route and send no music settings. */
+  const audioTaskOf = (media: MediaType, modelId: string) => {
+    const taskType =
+      media === "audio"
+        ? modelOptionsByMedia.audio.find((model) => model.id === modelId)?.taskType
+        : undefined;
+    return {
+      speech: taskType === "text-to-speech",
+      soundEffect: taskType === "text-to-sound-effect",
+    };
+  };
   const activeModels = modelOptionsByMedia[mediaType];
   const readinessByMedia: Record<MediaType, MediaReadiness> = {
     image: getMediaReadiness(modelLoadState.image, modelOptionsByMedia.image),
@@ -986,14 +993,18 @@ function App() {
     setAssetMessage(null);
 
     try {
-      const speech = values.mediaType === "audio" && isSpeechModel(values.modelId);
-      const route = speech ? "speech" : values.mediaType;
+      const audioTask = audioTaskOf(values.mediaType, values.modelId);
+      const route = audioTask.speech
+        ? "speech"
+        : audioTask.soundEffect
+          ? "sound-effect"
+          : values.mediaType;
       const created = await requestJson<CreateJobResponse>(`/generate/${route}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(buildGeneratePayload(values, selectedProjectId || null, { speech })),
+        body: JSON.stringify(buildGeneratePayload(values, selectedProjectId || null, audioTask)),
       });
 
       setActiveJobId(created.job_id);
@@ -1299,7 +1310,7 @@ function App() {
       };
       requestBody = buildReusePayload(reuseValues, projectId, {
         action,
-        speech: sourceMediaType === "audio" && isSpeechModel(reuseValues.modelId),
+        ...audioTaskOf(sourceMediaType, reuseValues.modelId),
         params:
           issueTags.length > 0
             ? {
@@ -1906,7 +1917,10 @@ function App() {
             projectId={selectedProjectId}
             missingMedia={{
               image: readinessByMedia.image === "missing",
-              audio: readinessByMedia.audio === "missing",
+              // Built-in sound effects cannot stand in for the music this screen makes.
+              audio:
+                readinessByMedia.audio === "missing" ||
+                hasOnlyPlaceholderModels(modelOptionsByMedia.audio),
               video: readinessByMedia.video === "missing",
             }}
             onOpenSetup={() => setView("setup")}

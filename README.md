@@ -108,6 +108,7 @@ opt-in の開発者向け機能です。安定性の約束はありません。
 | FLUX.1-dev Image | 画面から取得できますが、先に Hugging Face での利用条件への同意とサインインが必要。非商用ライセンスです。negative prompt は使われません。Apple M1 Max での実測は未実施です |
 | MusicGen（音楽生成） | Small と Melody は画面から取得できます（非商用ライセンス）。Medium と Long-form は画面から取得できず、手動の配置が必要です |
 | CogVideoX / learned video | CogVideoX-2B は「準備」画面から取得できます。**learned runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。信頼できるバンドルのみ `MODELS_ROOT` に置いてください** |
+| レトロな効果音 | 「音声」で 8 種類のゲーム風の短い音を WAV で作ります。AI もダウンロードも使いません。足音や雨のような写実的な音は作れません |
 | 実 TTS（kokoro / VOICEVOX / cloud） | VOICEVOX は別アプリで、インストールして起動しておく必要があります。kokoro と cloud は画面から有効にできず、manifest の編集が必要です |
 | 実 LLM（GGUF / OpenAI 互換 endpoint） | 既定の Story Engine は template runtime です。実 LLM は画面から有効にできず、manifest の編集とモデルの配置が必要です |
 | Semantic Judge | `QUALITY_ENABLE_SEMANTIC_JUDGE=true` のときだけ動作します（既定 false） |

@@ -254,6 +254,7 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     visualStyle: "storyboard",
     meshShape: "auto",
     meshDetail: "medium",
+    soundEffect: "coin",
   },
   audio: {
     mediaType: "audio",
@@ -286,6 +287,7 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     visualStyle: "storyboard",
     meshShape: "auto",
     meshDetail: "medium",
+    soundEffect: "coin",
   },
   video: {
     mediaType: "video",
@@ -318,6 +320,7 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     visualStyle: "storyboard",
     meshShape: "auto",
     meshDetail: "medium",
+    soundEffect: "coin",
   },
   "3d": {
     mediaType: "3d",
@@ -350,6 +353,7 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     visualStyle: "storyboard",
     meshShape: "auto",
     meshDetail: "medium",
+    soundEffect: "coin",
   },
 };
 
@@ -534,6 +538,7 @@ export function createDraftFromRequestSnapshot(
         asNumber(params.temperature) ?? defaultSubmitValues.audio.temperature,
       topK: asNumber(params.top_k) ?? defaultSubmitValues.audio.topK,
       topP: asNumber(params.top_p) ?? defaultSubmitValues.audio.topP,
+      soundEffect: asString(params.effect) ?? defaultSubmitValues.audio.soundEffect,
       seed: request.seed,
     };
   }
