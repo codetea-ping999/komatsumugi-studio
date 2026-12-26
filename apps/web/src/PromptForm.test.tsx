@@ -387,6 +387,35 @@ describe("PromptForm", () => {
     expect(handleSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ lyrics: "" }));
   });
 
+  it("keeps a full-length duration and credits Stability AI", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    const stable: ModelOption = {
+      ...storyboardModel,
+      id: "stable-audio-3-medium",
+      displayName: "Stable Audio 3 Medium",
+      tags: ["audio", "music", "stability-ai", "full-length"],
+      defaultParams: { duration_seconds: 30 },
+    };
+    render(
+      <PromptForm
+        mediaType="audio"
+        modelOptions={[stable]}
+        initialValues={{ modelId: stable.id, prompt: "warm piano", durationSeconds: 240 }}
+        submitLabel="Create music"
+        onSubmit={handleSubmit}
+      />,
+    );
+
+    expect(screen.getByLabelText("長さ（秒）").getAttribute("max")).toBe("380");
+    expect(screen.queryByLabelText("歌詞（任意）")).toBeNull();
+    expect(screen.getByRole("link", { name: "Powered by Stability AI" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Create music" }));
+    expect(handleSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ durationSeconds: 240 }),
+    );
+  });
+
   it("submits structured MusicGen composition and sampling controls", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();

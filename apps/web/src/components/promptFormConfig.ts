@@ -5,6 +5,14 @@ import type {
   VideoPreset,
 } from "./promptFormTypes";
 
+/** The clip lengths (seconds) an audio model accepts, from its manifest tags. */
+export function audioDurationRange(tags: string[]): [number, number] {
+  if (tags.includes("long-form")) return [31, 120];
+  if (tags.includes("song")) return [2, 180];
+  if (tags.includes("full-length")) return [2, 380];
+  return [2, 30];
+}
+
 export const defaultPromptFormValues: PromptFormSubmitValues = {
   mediaType: "image",
   modelId: "sdxl",

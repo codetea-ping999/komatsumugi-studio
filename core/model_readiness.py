@@ -73,6 +73,14 @@ _ACE_MUSIC_FLASH_FILES: tuple[str, ...] = (
     "dit/tokenizer/tokenizer.json",
     "decoder/weights.safetensors",
 )
+#: One Stable Audio 3 Medium download, including its text encoder.
+_STABLE_AUDIO_3_FILES: tuple[str, ...] = (
+    "model_config.json",
+    "model.safetensors",
+    "t5gemma-b-b-ul2/config.json",
+    "t5gemma-b-b-ul2/model.safetensors",
+    "t5gemma-b-b-ul2/tokenizer.json",
+)
 _AUDIOCRAFT_T5_FILES: tuple[str, ...] = (
     "config.json",
     "model.safetensors",
@@ -243,6 +251,8 @@ def evaluate_readiness(
         return acestep_readiness(model_root)
     if runtime == "ace-music-flash":
         return ace_music_flash_readiness(model_root)
+    if runtime == "stable-audio-3":
+        return stable_audio_3_readiness(model_root)
     if runtime == "learned":
         return _learned_runtime_readiness(model_root, params, repo_root=repo_root)
     if runtime == "llama_cpp":
@@ -617,15 +627,15 @@ def acestep_readiness(project_root: Path) -> ModelReadiness:
 
 
 @dataclass(frozen=True)
-class AceMusicFlashPaths:
-    """Where one ACE Music V1 Flash installation keeps its three parts."""
+class SideRuntimePaths:
+    """Where a model that runs in its own interpreter keeps its three parts."""
 
     python_executable: Path
     source_root: Path
     models_root: Path
 
 
-def ace_music_flash_paths(root: Path) -> AceMusicFlashPaths:
+def side_runtime_paths(root: Path) -> SideRuntimePaths:
     """Read ``local-runtime.json``; anything it leaves out is looked for in ``root``."""
 
     config: dict[str, Any] = {}
@@ -641,7 +651,7 @@ def ace_music_flash_paths(root: Path) -> AceMusicFlashPaths:
         return root / value if value else default
 
     relative = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
-    return AceMusicFlashPaths(
+    return SideRuntimePaths(
         python_executable=configured("python_executable", root / ".venv" / relative),
         source_root=configured("source_root", root),
         models_root=configured("models_root", root / "models"),
@@ -652,7 +662,7 @@ def ace_music_flash_readiness(root: Path) -> ModelReadiness:
     """Check ACE Music V1 Flash's code, weights and separate interpreter."""
 
     try:
-        paths = ace_music_flash_paths(root)
+        paths = side_runtime_paths(root)
     except (OSError, ValueError) as exc:
         return ModelReadiness(
             STATUS_INVALID_CONFIGURATION,
@@ -677,6 +687,34 @@ def ace_music_flash_readiness(root: Path) -> ModelReadiness:
             missing,
         )
     return ModelReadiness(STATUS_READY, "ACE Music V1 Flash runtime files are ready.")
+
+
+def stable_audio_3_readiness(root: Path) -> ModelReadiness:
+    """Check Stable Audio 3's weights and separate interpreter."""
+
+    try:
+        paths = side_runtime_paths(root)
+    except (OSError, ValueError) as exc:
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            f"Stable Audio 3 local-runtime.json is invalid: {exc}",
+        )
+    if not paths.python_executable.is_file():
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            "Stable Audio 3's Python environment was not found. Update python_executable "
+            "in local-runtime.json.",
+        )
+    missing = tuple(
+        name for name in _STABLE_AUDIO_3_FILES if not (paths.models_root / name).is_file()
+    )
+    if missing:
+        return ModelReadiness(
+            STATUS_MISSING_FILES,
+            "Stable Audio 3 model files are missing: " + ", ".join(missing),
+            missing,
+        )
+    return ModelReadiness(STATUS_READY, "Stable Audio 3 runtime files are ready.")
 
 
 def _learned_runtime_readiness(

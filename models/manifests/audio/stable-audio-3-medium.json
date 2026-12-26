@@ -1,0 +1,27 @@
+{
+  "id": "stable-audio-3-medium-local",
+  "public_id": "stable-audio-3-medium",
+  "display_name": "Stable Audio 3 Medium Local",
+  "media_type": "audio",
+  "task_type": "text-to-music",
+  "provider": "local",
+  "runtime": "stable-audio-3",
+  "local_path": "./vendors/stable-audio-3",
+  "loader": "stable_audio_3_loader",
+  "dtype": "float16",
+  "default_params": {
+    "duration_seconds": 30,
+    "inference_steps": 8
+  },
+  "aliases": [
+    "stable-audio-3-medium-local"
+  ],
+  "tags": [
+    "audio",
+    "music",
+    "stability-ai",
+    "full-length"
+  ],
+  "is_default": false,
+  "enabled": true
+}

@@ -32,6 +32,7 @@ from .providers import (
     ensure_capabilities_declared,
     manifest_declared_capabilities,
 )
+from .stable_audio import run_stable_audio_3
 
 _MAX_INT16 = 32_767
 _AUDIO_PARAM_RANGES = {
@@ -44,6 +45,7 @@ _AUDIO_PARAM_RANGES = {
 }
 _SHORT_DURATION_RANGE = (2.0, 30.0)
 _SONG_DURATION_RANGE = (2.0, 180.0)
+_FULL_LENGTH_DURATION_RANGE = (2.0, 380.0)
 _LONG_DURATION_RANGE = (31.0, 120.0)
 _MAX_LYRICS_CHARACTERS = 3_000
 _KANA = re.compile("[\u3041-\u30ff]")
@@ -125,6 +127,8 @@ class AudioGenerator(BaseGenerator):
             duration_minimum, duration_maximum = _LONG_DURATION_RANGE
         elif "song" in manifest.tags:
             duration_minimum, duration_maximum = _SONG_DURATION_RANGE
+        elif "full-length" in manifest.tags:
+            duration_minimum, duration_maximum = _FULL_LENGTH_DURATION_RANGE
         else:
             duration_minimum, duration_maximum = _SHORT_DURATION_RANGE
         duration_value = request.params.get(
@@ -278,7 +282,7 @@ class AudioGenerator(BaseGenerator):
                 progress_callback=progress_callback,
                 cancel_requested=cancel_requested,
             )
-        if manifest.runtime in ("acestep-external", "ace-music-flash"):
+        if manifest.runtime in ("acestep-external", "ace-music-flash", "stable-audio-3"):
             return self._generate_external_song(
                 request,
                 manifest=manifest,
@@ -588,6 +592,7 @@ class AudioGenerator(BaseGenerator):
         """Generate in the model's own interpreter (see ``external_process.py``)."""
 
         is_flash = manifest.runtime == "ace-music-flash"
+        is_stable_audio = manifest.runtime == "stable-audio-3"
         effective_params = {**manifest.default_params, **request.params}
         lineage_metadata = _extract_lineage_metadata(effective_params)
         if lineage_metadata.get("reuse_action") == "melody":
@@ -613,16 +618,17 @@ class AudioGenerator(BaseGenerator):
             "postprocess": _coerce_postprocess_flag(effective_params.get("postprocess", True)),
         }
         if not is_flash:
-            params["guidance_scale"] = float(effective_params.get("guidance_scale", 7.0))
             params["inference_steps"] = int(effective_params.get("inference_steps", 8))
+            if not is_stable_audio:
+                params["guidance_scale"] = float(effective_params.get("guidance_scale", 7.0))
         conditioning_prompt = self._build_conditioning_prompt(
             request.prompt,
             mood=params["mood"],
             genre=params["genre"],
             instruments=params["instruments"],
             structure=params["structure"],
-            # ACE-Step takes the tempo as its own argument; Flash reads the text.
-            bpm=params["bpm"] if is_flash else None,
+            # ACE-Step takes the tempo as its own argument; the others read the text.
+            bpm=params["bpm"] if is_flash or is_stable_audio else None,
         )
         lyrics = params["lyrics"]
         payload: dict[str, Any] = {
@@ -638,6 +644,8 @@ class AudioGenerator(BaseGenerator):
                     "The prompt and lyrics together must be at most "
                     f"{_FLASH_MAX_TEXT_CHARACTERS} characters."
                 )
+        elif is_stable_audio:
+            payload["inference_steps"] = params["inference_steps"]
         else:
             payload.update(
                 guidance_scale=params["guidance_scale"],
@@ -662,7 +670,11 @@ class AudioGenerator(BaseGenerator):
         with self._acquire_runtime(requested_model_id, cancel_requested) as handle:
             runtime_obj = handle.runtime
             if not should_stop():
-                run_song = run_ace_music_flash if is_flash else run_acestep_bridge
+                run_song = run_acestep_bridge
+                if is_flash:
+                    run_song = run_ace_music_flash
+                elif is_stable_audio:
+                    run_song = run_stable_audio_3
                 clip = run_song(runtime_obj, payload, should_stop=should_stop)
         if probe_error is not None:
             raise probe_error

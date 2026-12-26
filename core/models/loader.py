@@ -12,13 +12,14 @@ from typing import Any
 
 from core.model_readiness import (
     WEIGHT_PATTERNS,
-    ace_music_flash_paths,
     ace_music_flash_readiness,
     acestep_interpreter,
     acestep_readiness,
     audiocraft_model_readiness,
     missing_diffusers_files,
     missing_transformers_files,
+    side_runtime_paths,
+    stable_audio_3_readiness,
 )
 
 from .image_pipelines import resolve_image_pipeline_family
@@ -567,7 +568,7 @@ class AceMusicFlashLoader(BaseModelLoader):
         if not readiness.is_ready:
             raise FileNotFoundError(readiness.message)
 
-        paths = ace_music_flash_paths(root)
+        paths = side_runtime_paths(root)
         return {
             "stub": False,
             "loader": self.__class__.__name__,
@@ -580,6 +581,33 @@ class AceMusicFlashLoader(BaseModelLoader):
             "project_root": str(paths.source_root),
             "models_root": str(paths.models_root),
             "python_executable": str(paths.python_executable),
+        }
+
+
+class StableAudio3Loader(BaseModelLoader):
+    """Describe a local Stable Audio 3 install that runs in its own interpreter."""
+
+    def load(self, manifest: ModelManifest) -> dict[str, Any]:
+        if not manifest.local_path:
+            raise ValueError(f"Manifest {manifest.id!r} is missing local_path.")
+        root = (_REPO_ROOT / manifest.local_path).resolve()
+        readiness = stable_audio_3_readiness(root)
+        if not readiness.is_ready:
+            raise FileNotFoundError(readiness.message)
+
+        paths = side_runtime_paths(root)
+        return {
+            "stub": False,
+            "loader": self.__class__.__name__,
+            "manifest_id": manifest.id,
+            "runtime": manifest.runtime,
+            "provider": manifest.provider,
+            "local_path": str(root),
+            "device": "external",
+            "runtime_adapter": "stable_audio_3",
+            "models_root": str(paths.models_root),
+            "python_executable": str(paths.python_executable),
+            "bridge_script": str(_REPO_ROOT / "scripts" / "run_stable_audio_bridge.py"),
         }
 
 
@@ -1102,6 +1130,7 @@ def create_default_loader_registry() -> LoaderRegistry:
     registry.register("audiocraft_musicgen_loader", AudioCraftMusicgenLoader())
     registry.register("acestep_external_loader", AceStepExternalLoader())
     registry.register("ace_music_flash_loader", AceMusicFlashLoader())
+    registry.register("stable_audio_3_loader", StableAudio3Loader())
     registry.register("procedural_video_loader", ProceduralVideoLoader())
     registry.register("learned_video_loader", LearnedVideoLoader())
     registry.register("procedural_mesh_loader", ProceduralMeshLoader())
@@ -1129,6 +1158,7 @@ __all__ = [
     "LoaderRegistry",
     "OpenAICompatibleTextLoader",
     "ProceduralVideoLoader",
+    "StableAudio3Loader",
     "TemplateTextLoader",
     "TransformersMusicgenLoader",
     "TransformersMusicgenMelodyLoader",

@@ -202,6 +202,24 @@ Studio は Flash のインストールや重みの取得をしません。公式
 - 重みは ACE Music v1 Flash Community License です。使う前に条件を確認してください。Flash を使う製品を
   他の人に提供する場合は「ACE Music」の表示とリンクが必要で、音楽生成サービスには別の契約が必要です
 
+### Stable Audio 3 Medium をつなぐ例
+
+1. <https://huggingface.co/stabilityai/stable-audio-3-medium> で規約に同意し、`hf auth login` を済ませます
+2. weight（約 10.4GB）を取得します。読み込みに時間がかかるため、SSD を勧めます
+
+```bash
+hf download stabilityai/stable-audio-3-medium --local-dir /path/to/stable-audio-3-medium
+```
+
+3. 専用の Python 環境（3.10〜3.12）に
+   [公式コード](https://github.com/Stability-AI/stable-audio-3) と CUDA 版の torch 2.7.1 を入れます
+4. `./vendors/stable-audio-3/local-runtime.json` に場所を書きます。書き方は
+   [model-system.md](model-system.md) の「Stable Audio 3 Runtime Contract」を参照してください
+
+weight は Stability AI Community License と Gemma Terms of Use です。商用で使う場合は Stability AI への
+登録が必要で、年間売上が 100 万米ドルを超える場合は別の契約が必要です。このモデルを使う製品を他の人に
+提供する場合は「Powered by Stability AI」の表示などが必要です。使う前に条件を確認してください。
+
 ### MusicGen long-form を配置する例
 
 長尺モデルは optional です。通常の Transformers checkpoint に加えて、

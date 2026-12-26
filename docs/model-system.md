@@ -577,6 +577,21 @@ text runtime の `api_key_env` 規約（`core/models/text_runtimes.py`）と同�
 
 > ⚠️ セキュリティ注意: `source_root` の `acemusic` パッケージと、指定した Python を実行します。
 
+## Stable Audio 3 Runtime Contract
+
+- `stable_audio_3_loader` は専用の Python で 1 回ごとに子プロセス
+  （`scripts/run_stable_audio_bridge.py`）を起動します
+- 公式が求める `flash-attn` がなくても、PyTorch 標準の attention で動きます。入っていればそれを使います
+- `local-runtime.json` の `python_executable` と `models_root`（weight のディレクトリ）で場所を指定します。
+  省略時の場所は ACE Music V1 Flash と同じです
+- `guidance_scale` は使いません（蒸留済みモデルのため 1.0 固定）
+
+> ⚠️ セキュリティ注意: 指定した Python と、そこに入っている `stable_audio_3` パッケージを実行します。
+
+### `full-length` タグ
+
+manifest の `tags` に `full-length` がある音楽モデルは、2〜380 秒の `duration_seconds` を受け付けます。
+
 ### `song` タグ
 
 manifest の `tags` に `song` があるモデルは、`params.lyrics`（3,000 文字まで）と 2〜180 秒の

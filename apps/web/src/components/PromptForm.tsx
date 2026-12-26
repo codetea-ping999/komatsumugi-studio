@@ -2,6 +2,7 @@ import { isPlaceholderModel, placeholderNote } from "../lib/placeholderModels";
 import { needsEnglishPrompt } from "../lib/promptLanguage";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
+  audioDurationRange,
   audioGenreOptions,
   audioMoodOptions,
   audioPresets,
@@ -224,6 +225,7 @@ export function PromptForm({
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
   const isSongModel =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("song"));
+  const [minimumDuration, maximumDuration] = audioDurationRange(selectedModel?.tags ?? []);
   const isSpeech = mediaType === "audio" && selectedModel?.taskType === "text-to-speech";
   const promptErrorId = `${formId ?? "prompt-form"}-prompt-error`;
   const imageFormatValue = resolveImageFormatPreset(
@@ -245,8 +247,7 @@ export function PromptForm({
       if (mediaType === "audio") {
         const longForm = selectedModel.tags.includes("long-form");
         const duration = Number.parseInt(formValues.durationSeconds, 10);
-        const minimum = longForm ? 31 : 2;
-        const maximum = longForm ? 120 : 30;
+        const [minimum, maximum] = audioDurationRange(selectedModel.tags);
         const stride = Number.parseInt(formValues.extendStrideSeconds, 10);
         const invalidDuration =
           !Number.isFinite(duration) || duration < minimum || duration > maximum;
@@ -353,7 +354,7 @@ export function PromptForm({
       instruments: preset.instruments,
       structure: preset.structure,
       bpm: String(preset.bpm),
-      durationSeconds: isLongFormAudio || isSongModel
+      durationSeconds: isLongFormAudio || maximumDuration > 30
         ? current.durationSeconds
         : String(preset.durationSeconds),
     }));
@@ -785,8 +786,8 @@ export function PromptForm({
               <input
                 type="number"
                 inputMode="numeric"
-                min={isLongFormAudio ? "31" : "2"}
-                max={isLongFormAudio ? "120" : isSongModel ? "180" : "30"}
+                min={minimumDuration}
+                max={maximumDuration}
                 step="1"
                 name="durationSeconds"
                 value={formValues.durationSeconds}
@@ -931,6 +932,14 @@ export function PromptForm({
               {t("このモデルの提供元：")}
               <a href="https://acemusic.ai" target="_blank" rel="noreferrer">
                 ACE Music
+              </a>
+            </small>
+          ) : null}
+          {selectedModel?.tags.includes("stability-ai") ? (
+            <small className="field-help">
+              {t("指示文は英語で書いてください。音楽と効果音を作れます。歌は作れません。")}{" "}
+              <a href="https://stability.ai" target="_blank" rel="noreferrer">
+                Powered by Stability AI
               </a>
             </small>
           ) : null}
