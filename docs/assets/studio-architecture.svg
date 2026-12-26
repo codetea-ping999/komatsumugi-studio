@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+ <title id="title">KomaTsumugi Studio — local-first creative architecture</title>
+ <desc id="desc">React UI and loopback FastAPI send jobs through a single JobRunner. The stable weight-free journey is Project, Template Story, Procedural Storyboard, Gallery and Reuse, then Assembly MP4. Preview and experimental capabilities are optional and need compatible models or services where applicable. WorkerPool is not wired to the shipped runtime.</desc>
+ <defs>
+   <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+     <stop stop-color="#101c28"/><stop offset="1" stop-color="#111520"/>
+   </linearGradient>
+   <linearGradient id="st" x1="0" y1="0" x2="1" y2="0">
+     <stop stop-color="#173b40"/><stop offset="1" stop-color="#172d35"/>
+   </linearGradient>
+   <marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+     <path d="M0,0 L6,3 L0,6" fill="none" stroke="#829dac" stroke-width="1.4" stroke-linejoin="round"/>
+   </marker>
+   <marker id="arTeal" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+     <path d="M0,0 L6,3 L0,6" fill="none" stroke="#78e0cc" stroke-width="1.4" stroke-linejoin="round"/>
+   </marker>
+ </defs>
+ <rect width="1200" height="720" rx="22" fill="url(#bg)"/>
+ <rect x="1" y="1" width="1198" height="718" rx="21" fill="none" stroke="#344654" stroke-width="2"/>
+ <g font-family="Arial, Helvetica, sans-serif">
+   <text x="32" y="39" fill="#9bdacb" font-size="15" font-weight="700" letter-spacing="2.2">KOMATSUMUGI STUDIO / ARCHITECTURE</text>
+   <text x="32" y="78" fill="#f3f7fb" font-size="34" font-weight="700" letter-spacing="-0.8">Local-first creative workflow</text>
+   <text x="1168" y="67" text-anchor="end" fill="#a6bac9" font-size="17">Runtime &amp; feature maturity</text>
+   <!-- Runtime: only one lane actually shipped -->
+   <g>
+     <rect x="32" y="107" width="300" height="104" rx="14" fill="#1b2c3b" stroke="#405967"/>
+     <path d="M54 130h32v25H54zM54 137h32m-24-3h1m4 0h1m4 0h1" stroke="#a9c0d0" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+     <text x="100" y="148" font-size="22" font-weight="700" fill="#f3f7fb">Studio UI</text>
+     <text x="53" y="178" font-size="17" fill="#b8c8d5">React Web · 5 workspace views</text>
+     <text x="53" y="198" font-size="15" fill="#8fa6b8">Create · Review · Reuse</text>
+
+     <path d="M334 159h37" fill="none" stroke="#829dac" stroke-width="2" marker-end="url(#ar)"/>
+     <rect x="380" y="107" width="304" height="104" rx="14" fill="#1b2c3b" stroke="#405967"/>
+     <path d="M402 133h30v20h-30zm5 6h20m-20 4h20m-20 4h20" stroke="#a9c0d0" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+     <text x="447" y="148" font-size="22" font-weight="700" fill="#f3f7fb">Local API</text>
+     <text x="401" y="178" font-size="17" fill="#b8c8d5">FastAPI · loopback by default</text>
+     <text x="401" y="198" font-size="15" fill="#8fa6b8">JobService · Queue</text>
+
+     <path d="M686 159h37" fill="none" stroke="#829dac" stroke-width="2" marker-end="url(#ar)"/>
+     <rect x="732" y="107" width="436" height="104" rx="14" fill="#22413f" stroke="#5aaa9d"/>
+     <g transform="translate(755 131)" fill="none" stroke="#9df2dc" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+       <rect width="29" height="25" rx="5"/><path d="M9 6l11 6.5L9 19z"/>
+     </g>
+     <text x="799" y="148" font-size="22" font-weight="700" fill="#e3fff6">JobRunner · Single lane</text>
+     <text x="753" y="178" font-size="17" fill="#c2ddd5">Lifecycle · Runtime ownership</text>
+     <text x="753" y="198" font-size="15" fill="#a9bfb8">Cancel / recovery · no parallel WorkerPool</text>
+   </g>
+   <!-- Stable: user journey, not a false direct code pipeline -->
+   <rect x="32" y="242" width="1136" height="230" rx="16" fill="#152a31" stroke="#426e6a"/>
+   <rect x="52" y="262" width="90" height="30" rx="15" fill="#264c45"/>
+   <text x="97" y="283" text-anchor="middle" font-size="15" letter-spacing=".6" font-weight="700" fill="#a8f6d5">STABLE</text>
+   <text x="159" y="284" fill="#e1f7ed" font-size="24" font-weight="700">Core creative journey</text>
+   <text x="1148" y="283" fill="#a4d9d0" font-size="17" text-anchor="end">No model weights required</text>
+
+   <g fill="url(#st)" stroke="#477e77" stroke-width="1">
+     <rect x="52" y="313" width="187" height="102" rx="11"/>
+     <rect x="274" y="313" width="187" height="102" rx="11"/>
+     <rect x="496" y="313" width="208" height="102" rx="11"/>
+     <rect x="739" y="313" width="180" height="102" rx="11"/>
+     <rect x="954" y="313" width="194" height="102" rx="11"/>
+   </g>
+   <g fill="none" stroke="#78e0cc" stroke-width="1.9" marker-end="url(#arTeal)">
+     <path d="M242 364h24"/><path d="M464 364h24"/><path d="M707 364h24"/><path d="M922 364h24"/>
+   </g>
+   <g fill="#e9f8f3" text-anchor="middle" font-weight="700">
+     <text x="145.5" y="352" font-size="21">Project</text>
+     <text x="367.5" y="352" font-size="21">Template Story</text>
+     <text x="600" y="345" font-size="20">Procedural</text>
+     <text x="600" y="368" font-size="20">Storyboard</text>
+     <text x="829" y="352" font-size="20">Gallery / Reuse</text>
+     <text x="1051" y="352" font-size="21">Assembly</text>
+   </g>
+   <g fill="#b1d3cd" text-anchor="middle" font-size="15">
+     <text x="145.5" y="384">Organize work</text>
+     <text x="367.5" y="384">Draft scenes</text>
+     <text x="600" y="391">Deterministic visuals</text>
+     <text x="829" y="384">Inspect &amp; reuse</text>
+     <text x="1051" y="384">Export MP4</text>
+   </g>
+   <path d="M52 432H1148" stroke="#34534f"/>
+   <text x="52" y="453" fill="#aecfca" font-size="15">Local persistence: job DB + project JSON + output files · Quality score: technical proxy, not artistic judgment</text>
+
+   <!-- Optional capability groups, independent of the required creative journey -->
+   <rect x="32" y="491" width="372" height="162" rx="14" fill="#202b3b" stroke="#57677d"/>
+   <rect x="52" y="510" width="96" height="27" rx="13.5" fill="#32445d"/>
+   <text x="100" y="529" text-anchor="middle" fill="#cbdfff" font-size="14" font-weight="700" letter-spacing=".5">PREVIEW</text>
+   <text x="52" y="567" fill="#e2eafa" font-size="21" font-weight="700">SDXL / SSD-1B images</text>
+   <text x="52" y="594" fill="#c2ccda" font-size="17">Variations · Batch · Feedback</text>
+   <text x="52" y="625" fill="#9faec4" font-size="15">UX / API stability not promised</text>
+
+   <rect x="420" y="491" width="748" height="162" rx="14" fill="#2b2936" stroke="#776c8e"/>
+   <rect x="440" y="510" width="137" height="27" rx="13.5" fill="#493c58"/>
+   <text x="508.5" y="529" text-anchor="middle" fill="#e9d6fd" font-size="14" font-weight="700" letter-spacing=".5">EXPERIMENTAL</text>
+   <text x="440" y="567" fill="#f0eafa" font-size="20" font-weight="700">FLUX.1-dev · CogVideoX · MusicGen</text>
+   <text x="440" y="594" fill="#ddd0eb" font-size="17">Optional TTS / LLM · procedural 3D (GLB)</text>
+   <text x="440" y="625" fill="#bbafcc" font-size="15">Opt-in; requires supported models / services where applicable</text>
+
+   <text x="32" y="689" fill="#a0b0bf" font-size="15">Feature maturity as documented; experimental components are not required for the stable journey.</text>
+   <text x="1168" y="689" text-anchor="end" fill="#8b9ea9" font-size="14">Architecture overview · Not a UI screenshot</text>
+ </g>
+</svg>

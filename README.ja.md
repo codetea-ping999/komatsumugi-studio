@@ -1,0 +1,70 @@
+# KomaTsumugi Studio
+
+![KomaTsumugi Studio — 物語から絵コンテ、ライブラリ、MP4へ。制作工程のイメージ図。](docs/assets/studio-hero.svg)
+
+**物語を、一コマずつ映像へ。**
+
+ストーリーの下書き、絵コンテ、素材の管理・再利用、MP4 の書き出しをひとつにつなぐ、ローカルファーストの制作環境です。モデルの重みが不要な基本フローから始め、必要に応じて対応する生成 AI モデルを追加できます。
+
+[![CI](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml) [MIT License](LICENSE) · [リリース](https://github.com/codetea-ping999/komatsumugi-studio/releases) · [English](README.md)
+
+### 実際のStudio画面
+
+![実Chromeで表示した「つくる」画面](docs/assets/create-desktop.png)
+
+*rc.7の開発候補をWindowsの実Chromeで表示した画面例（合成APIデータ、生成処理なし）。[モバイル幅の画面](docs/assets/create-mobile.png)。公開版や全機能の動作保証を表すものではありません。*
+
+## KomaTsumugi の特徴
+
+- **制作工程をひとつにつなぐ。** 物語、シーンのビジュアル、素材の比較、MP4 の書き出しを別々のツールで手作業せず、同じ環境で扱えます。
+- **手元を中心に制作する。** PC 上で動作し、成果物はローカルのライブラリで管理します。外部プロバイダーは既定で無効です。
+- **モデルの重みなしでも始められる。** テンプレートによるストーリー、手続き型の絵コンテ、成果物再利用、MP4 の書き出しが基本フローです。追加の学習済みモデルを利用する場合は、モデルの重み・実行環境・対応するハードウェアが必要です。
+
+## 制作の流れ
+
+```text
+プロジェクト → 物語 → 絵コンテ → ライブラリ / 再利用 → MP4 書き出し
+```
+
+アプリ内の表示名は **Creative AI Studio** です。「つくる / ライブラリ / ストーリー / 比較 / 準備」の 5 画面があり、日本語と英語に対応しています。ナレーション・音楽は任意の追加工程です。
+
+![構成図：安定提供の基本フローと任意のPreview・Experimental機能](docs/assets/studio-architecture.svg)
+
+## すぐに始める
+
+標準のソース導入は macOS と Linux 向けです。Python **3.12** と Node.js **24 LTS**（[Python 版](.python-version)、[Node 版](.nvmrc)）を準備して実行します。
+
+```bash
+git clone https://github.com/codetea-ping999/komatsumugi-studio.git
+cd komatsumugi-studio
+./setup.sh
+./scripts/start_studio.sh
+```
+
+初回セットアップでは依存関係を導入するため、ネット接続が必要になる場合があります。配布アーカイブを使う場合は [成果物からの導入](docs/release/install-from-artifact.md) を参照してください。ビルド済み UI は `./scripts/run_studio.sh` で起動でき、実行時の Node.js は不要です。
+
+**対応環境の注意：** Ubuntu は CI、Apple Silicon macOS は手動検証済みです。標準スクリプトはネイティブ Windows に対応していません。Windows では標準導入に WSL2 上の Linux を使用してください。ネイティブ Windows・デスクトップ版の開発は、一般的な Windows 環境への導入・互換性を保証するものではありません。[インストーラー設計](docs/release/installer.md) と [詳細リファレンス](docs/reference.md) を参照してください。
+
+## 機能と提供範囲
+
+v1.0 での機能の提供範囲を、次のように区別しています。
+
+| 段階 | 主な機能 |
+| --- | --- |
+| **Stable** | ランタイム安全性、ジョブ実行（単一レーン）、協調的キャンセル、再起動後の状態整理、限定された永続化、テンプレートのストーリー、手続き型絵コンテ、ライブラリ・再利用、MP4 書き出し |
+| **Preview** | SDXL/SSD-1B の画像生成、バリエーション・バッチ生成、フィードバック・品質指標 |
+| **Experimental** | FLUX.1-dev、CogVideoX、MusicGen、実 TTS・LLM、セマンティック判定、任意のプロバイダー |
+
+開発中の版は [VERSION](VERSION) を参照してください。公開済みリリースと開発ブランチは別で、v1.1.0 の安定版はまだ公開されていません。デスクトップ版・3D の開発は v1.0 の安定提供範囲外です。再起動後の状態整理は、中断したジョブの再開を意味しません。品質指標は技術的な代理指標であり、芸術性や意味的な正しさの判定ではありません。[詳細な提供範囲](docs/reference.md#v10-で約束する範囲) と [変更履歴](CHANGELOG.md) を参照してください。
+
+モデルは同梱されません。[モデルの配置](docs/model-download-guide.md) と各モデルのライセンスを確認してください（例：FLUX.1-dev は非商用制約あり）。実 TTS はローカルパッケージまたは別プロセスのエンドポイントが必要です。API は未認証・既定でループバック専用のため、適切な認証なしに外部公開しないでください。学習済みモデルのランタイムは Python アダプターを実行する場合があるため、信頼できるバンドルだけを利用してください。
+
+## ドキュメント
+
+- [セットアップ・トラブルシューティングの詳細](docs/reference.md)
+- [設計](docs/architecture.md) · [設定](docs/configuration.md) · [モデルの配置](docs/model-download-guide.md)
+- [リリース手順](docs/release/runbook.md) · [Git の運用](docs/git-workflow.md) · [変更履歴](CHANGELOG.md)
+
+## ライセンス
+
+アプリ本体は [MIT License](LICENSE) です。依存パッケージの情報は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。モデルのライセンスは個別に適用されます。
