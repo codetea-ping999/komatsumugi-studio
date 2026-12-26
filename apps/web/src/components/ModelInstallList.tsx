@@ -1,5 +1,5 @@
 import { useModelDownloads } from "../hooks/useModelDownloads";
-import { cardDownload, easiestFirst } from "../lib/modelCards";
+import { cardDownload, recommendedModelId, suggestedFirst } from "../lib/modelCards";
 import type { ModelDownloadClient } from "../lib/modelDownloads";
 import { getInstallGuide } from "../lib/modelInstallGuide";
 import { ModelInstallCard } from "./ModelInstallCard";
@@ -37,12 +37,14 @@ export function ModelInstallList({
       onModelsChanged(job.mediaType);
     }
   });
+  const recommendedId = recommendedModelId(models);
   return (
     <ul className="setup-missing">
-      {easiestFirst(models).map((model) => (
+      {suggestedFirst(models, recommendedId).map((model) => (
         <ModelInstallCard
           key={model.id}
           model={model}
+          recommended={model.id === recommendedId}
           guide={getInstallGuide(mediaType, model)}
           onInstallLocalModel={(modelId, options, onPhase) =>
             onInstallLocalModel(mediaType, modelId, options, onPhase)

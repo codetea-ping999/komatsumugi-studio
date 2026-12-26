@@ -24,6 +24,8 @@ export type ModelInstallCardDownload = {
 type ModelInstallCardProps = {
   model: ModelOption;
   guide: ModelInstallGuide | null;
+  /** Marks the one model to start with when none is installed. */
+  recommended?: boolean;
   onInstallLocalModel?: (
     modelId: string,
     options?: LocalModelInstallOptions,
@@ -57,6 +59,7 @@ export function ModelInstallCard({
   model,
   guide,
   onInstallLocalModel,
+  recommended = false,
   download,
   onUse,
 }: ModelInstallCardProps) {
@@ -130,6 +133,11 @@ export function ModelInstallCard({
       <div className="setup-install__row">
         <div>
           <strong>{model.displayName}</strong>
+          {recommended ? (
+            <p className="setup-install__recommended">
+              <strong>{t("まずはこれ")}</strong> {t("迷ったらこのモデルから。ログインなしでダウンロードできます。")}
+            </p>
+          ) : null}
           {offer ? (
             <p className="setup-install__facts">
               <span>{offer.repoId}</span>
