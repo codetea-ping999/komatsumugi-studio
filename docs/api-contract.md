@@ -967,7 +967,8 @@ CogVideoX-2B learned runtimeは`model_id=learned-video`、`output_format=mp4`を
   `target_triangles`（100〜1,000,000 の整数、必須）、`distance_levels`（目標の半分と 4 分の 1 も作る。
   100 面を下回る段階は作らない）、`collision`（全体を包む凸形状、120 面まで）を渡します。元が目標以下なら
   形はそのままです。追加の形は `result.metadata.companions`（`role` は `lod1` / `lod2` / `collision`、`file`、
-  `triangle_count`）に入り、本体と同じ場所に保存され、ゲーム用の ZIP にも入ります。骨・動き・モーフの入った
+  `triangle_count`）に入り、本体と同じ場所に保存され、ゲーム用の ZIP にも入ります（Godot 向けは自分で遠くの形を作るため
+  `collision` だけ）。骨・動き・モーフの入った
   GLB と、Blender が使えない場合は 422。
 - `image-to-3d` / `texture-3d` / `rig-3d` / `animate-3d`: `docs/local-tool-bridge.md` の外部プログラムに
   渡します。manifest が無効、またはプログラムが起動していなければ 422。
