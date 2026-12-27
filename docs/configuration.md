@@ -98,7 +98,8 @@ WEB_PORT=5174
 - `data/` 配下には job SQLite 以外に `bible/`、`stories/`、`batches/`、`projects/`、
   `assets/`、`feedback/` の JSON が置かれます。いずれも `DB_PATH` の親ディレクトリ基準です
 - asset export の既定先は `outputs/exports/...` 系です
-- `/outputs/*` の static mount は API 起動時に行われます
+- `/outputs/*` の static mount は API 起動時に行われます。配信するのは画像の出力先と、同じ階層の `images`・`audio`・
+  `videos`・`models3d`・`text`・`exports` の中だけです
 
 ### 例
 
