@@ -158,6 +158,10 @@ _MUTABLE_FIELDS: tuple[str, ...] = (
 )
 
 
+# Every other field must keep a value; a stored null makes the entry unreadable.
+_NULLABLE_FIELDS = frozenset({"project_id", "lora"})
+
+
 class BibleRepository:
     """Persist and manage bible entries on disk."""
 
@@ -198,6 +202,14 @@ class BibleRepository:
         if unknown_fields:
             raise ValueError(
                 f"Unknown bible fields: {', '.join(sorted(unknown_fields))}"
+            )
+
+        null_fields = {
+            name for name, value in fields.items() if value is None
+        } - _NULLABLE_FIELDS
+        if null_fields:
+            raise ValueError(
+                f"Bible fields cannot be null: {', '.join(sorted(null_fields))}"
             )
 
         before = entry.to_dict()

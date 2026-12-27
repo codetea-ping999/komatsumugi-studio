@@ -124,6 +124,15 @@ class BatchSpec(BaseModel):
 
         return self.stages or [Stage(name="single")]
 
+    def with_overrides(self, overrides: dict[str, Any]) -> "BatchSpec":
+        """Return a validated copy with caller-supplied fields replaced.
+
+        ``model_copy(update=...)`` skips validation, which let an invalid spec
+        be saved in a form that could never be loaded again.
+        """
+
+        return BatchSpec.model_validate({**self.model_dump(), **overrides})
+
     @model_validator(mode="after")
     def _validate_axes(self) -> "BatchSpec":
         seen_names: set[str] = set()

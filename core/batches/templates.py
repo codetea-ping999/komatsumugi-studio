@@ -67,7 +67,7 @@ def _logo_30(**overrides: Any) -> BatchSpec:
         ],
         limit=64,
     )
-    return spec.model_copy(update=overrides)
+    return spec.with_overrides(overrides)
 
 
 def _thumbnail_tone_grid(**overrides: Any) -> BatchSpec:
@@ -112,7 +112,7 @@ def _thumbnail_tone_grid(**overrides: Any) -> BatchSpec:
         ],
         limit=64,
     )
-    return spec.model_copy(update=overrides)
+    return spec.with_overrides(overrides)
 
 
 # A character sheet exists to prove one identity holds across views, so these
@@ -199,7 +199,7 @@ def _character_sheet(**overrides: Any) -> BatchSpec:
         stages=[Stage(name="sheet", param_overrides={"steps": 26})],
         limit=32,
     )
-    return spec.model_copy(update=overrides)
+    return spec.with_overrides(overrides)
 
 
 def _logline_candidates(**overrides: Any) -> BatchSpec:
@@ -224,7 +224,7 @@ def _logline_candidates(**overrides: Any) -> BatchSpec:
         stages=[Stage(name="draft")],
         limit=16,
     )
-    return spec.model_copy(update=overrides)
+    return spec.with_overrides(overrides)
 
 
 _TEMPLATES = {
