@@ -29,7 +29,9 @@ import sys
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENTS = REPOSITORY_ROOT / "requirements.txt"
 NODE_MODULES = REPOSITORY_ROOT / "apps" / "web" / "node_modules"
+WEB_PACKAGE_JSON = REPOSITORY_ROOT / "apps" / "web" / "package.json"
 DEFAULT_OUTPUT = REPOSITORY_ROOT / "THIRD_PARTY_NOTICES.md"
+APACHE_2_TEXT = Path(__file__).resolve().parent / "licenses" / "Apache-2.0.txt"
 
 #: ``package~=1.2``, ``package[extra]>=1.2``, ``package``
 _REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9._-]+)")
@@ -46,6 +48,13 @@ DEVELOPMENT_ONLY = frozenset(
 ENVIRONMENT_BOOTSTRAP = frozenset({"pip", "setuptools", "wheel", "pkg-resources"})
 
 UNKNOWN_LICENSE = "UNKNOWN"
+
+#: Decoders that three.js carries as prebuilt files and the web UI bundles.
+#: They have their own licenses but no package.json, so a walk over
+#: ``node_modules`` cannot find them.
+_THREE_LIBS = Path("three") / "examples" / "jsm" / "libs"
+DRACO_DIR = _THREE_LIBS / "draco"
+MESHOPT_DECODER = _THREE_LIBS / "meshopt_decoder.module.js"
 
 
 @dataclass(frozen=True, order=True)
@@ -212,7 +221,76 @@ def node_packages() -> list[Package]:
     return sorted(set(packages))
 
 
-def render(python: list[Package], node: list[Package]) -> str:
+def bundled_web_packages() -> list[str]:
+    """Return the runtime dependencies, which end up in ``apps/web/dist``."""
+
+    manifest = json.loads(WEB_PACKAGE_JSON.read_text(encoding="utf-8"))
+    pending = list(manifest.get("dependencies", {}))
+    found: set[str] = set()
+    while pending:
+        name = pending.pop()
+        if name in found:
+            continue
+        found.add(name)
+        package = json.loads(
+            (NODE_MODULES / name / "package.json").read_text(encoding="utf-8")
+        )
+        pending.extend(package.get("dependencies", {}))
+    return sorted(found)
+
+
+def _package_license_text(name: str) -> str:
+    for path in sorted((NODE_MODULES / name).glob("LICENSE*")):
+        return path.read_text(encoding="utf-8").strip()
+    raise SystemExit(
+        f"{name} is compiled into apps/web/dist but ships no LICENSE file. "
+        "Its license text has to be redistributed, so add it by hand."
+    )
+
+
+def bundled_license_texts() -> list[tuple[str, str]]:
+    """Return (component, license text) for code redistributed in the web build.
+
+    MIT and Apache-2.0 both require the text itself to travel with a copy; a
+    table naming the license is not enough for what ``apps/web/dist`` contains.
+    """
+
+    texts = [(name, _package_license_text(name)) for name in bundled_web_packages()]
+
+    if "Apache License 2.0" not in (NODE_MODULES / DRACO_DIR / "README.md").read_text(
+        encoding="utf-8"
+    ):
+        raise SystemExit("three's Draco decoder no longer states Apache License 2.0.")
+    texts.append(
+        (
+            "Draco decoder (https://github.com/google/draco, bundled through three)",
+            APACHE_2_TEXT.read_text(encoding="utf-8").strip("\n"),
+        )
+    )
+
+    header = (NODE_MODULES / MESHOPT_DECODER).read_text(encoding="utf-8")[:1000]
+    copyright_line = re.search(r"Copyright \(C\).*", header)
+    if "MIT License" not in header or copyright_line is None:
+        raise SystemExit("three's meshopt decoder no longer states the MIT License.")
+    # The decoder names the MIT License without repeating it; three's own file
+    # holds the same standard text from "Permission is hereby granted" on.
+    three_text = _package_license_text("three")
+    permission = three_text[three_text.index("Permission is hereby granted") :]
+    texts.append(
+        (
+            "meshoptimizer decoder (https://github.com/zeux/meshoptimizer, "
+            "bundled through three)",
+            f"MIT License\n\n{copyright_line.group(0).strip()}\n\n{permission}",
+        )
+    )
+    return texts
+
+
+def render(
+    python: list[Package],
+    node: list[Package],
+    bundled: list[tuple[str, str]] | None = None,
+) -> str:
     def table(packages: list[Package]) -> str:
         rows = ["| Package | Version | License |", "|---|---|---|"]
         for package in packages:
@@ -252,6 +330,19 @@ def render(python: list[Package], node: list[Package]) -> str:
         "",
     ]
 
+    if bundled:
+        sections.extend(
+            [
+                "## License texts for code compiled into `apps/web/dist`",
+                "",
+                "The prebuilt web UI redistributes these components, so their full",
+                "license texts are included here.",
+                "",
+            ]
+        )
+        for component, text in bundled:
+            sections.extend([f"### {component}", "", "```text", text, "```", ""])
+
     if unknown:
         sections.extend(
             [
@@ -283,7 +374,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    content = render(python_packages(), node_packages())
+    content = render(python_packages(), node_packages(), bundled_license_texts())
 
     if args.check:
         if not args.output.exists():
