@@ -22,6 +22,8 @@
 - 対応する Python が 3.11〜3.15 になりました（これまでは 3.10〜3.14、推奨は 3.12 のまま）。
   macOS は 14 以降の Apple Silicon が必要です。更新後は `./setup.sh` をもう一度実行してください。
 - Windows で NVIDIA GPU を使う場合に、CUDA 版の `torch` を先に入れる手順をセットアップの文書に加えました。
+- 新しい `torch` の Mac 版で音楽生成（MusicGen）がエラーになる問題を避けるため、Mac の CPU で MusicGen を使うときは
+  `torch` の oneDNN を無効にします。
 
 ## [1.1.0] - 未公開（v1.1.0-rc.8）
 
