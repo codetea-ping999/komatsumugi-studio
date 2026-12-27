@@ -213,7 +213,7 @@ class SetupScriptTests(unittest.TestCase):
             calls = call_log.read_text(encoding="utf-8").splitlines()
             self.assertIn("python3 -m venv venv", calls)
             self.assertIn("pip install --upgrade pip setuptools wheel", calls)
-            self.assertIn("pip install -r requirements.txt", calls)
+            self.assertIn("pip install -r requirements.txt -c constraints.txt", calls)
             self.assertIn("npm ci", calls)
 
     def _run_setup_with_failing_installer(self, failing: str) -> subprocess.CompletedProcess[str]:
@@ -278,7 +278,7 @@ class SetupScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 23)
         self.assertIn("pip underlying error sentinel", result.stderr)
         self.assertIn("Python パッケージをインストールしています", result.stderr)
-        self.assertIn("pip install -r requirements.txt", result.stderr)
+        self.assertIn("pip install -r requirements.txt -c constraints.txt", result.stderr)
         self.assertIn("次の手順", result.stderr)
         self.assertNotIn("requirements.txt からパッケージをインストールしました", result.stdout)
         self.assertNotIn("Web UI のロック済み依存パッケージ", result.stdout)

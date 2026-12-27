@@ -287,7 +287,7 @@ creative-ai-studio/
 ```bash
 # キャッシュをクリアして再試行
 pip install --upgrade pip setuptools wheel
-pip install -r requirements.txt --no-cache-dir
+pip install -r requirements.txt -c constraints.txt --no-cache-dir
 ```
 
 ### ポート既に使用中エラー
@@ -382,8 +382,8 @@ source venv/bin/activate  # Linux/macOS
 # または
 # venv\Scripts\activate  # Windows
 
-# 依存パッケージをインストール
-pip install -r requirements.txt
+# 依存パッケージをインストール（constraints.txt で検証済みの版に固定）
+pip install -r requirements.txt -c constraints.txt
 ```
 
 #### ステップ 2: ディレクトリ構造を作成

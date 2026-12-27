@@ -34,7 +34,7 @@ cd creative-ai-studio-v<VERSION>
 python3.12 -m venv venv              # 3.12 が無ければ 3.10〜3.14 のいずれか
 ./venv/bin/python --version          # 3.10〜3.14 であることを確認する
 ./venv/bin/pip install --upgrade pip   # venv 同梱の pip は古いことがあるため
-./venv/bin/pip install -r requirements.txt
+./venv/bin/pip install -r requirements.txt -c constraints.txt   # constraints.txt で検証済みの版に固定する
 
 # 4. 起動する（ビルド済み UI を API と同じ origin で配信）
 ./scripts/run_studio.sh

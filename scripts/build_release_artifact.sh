@@ -141,6 +141,14 @@ if ! grep -Fqx "${ARTIFACT_NAME}/VERSION" "${OUT_DIR}/artifact-manifest.txt"; th
   echo "ERROR: ${ARTIFACT_NAME}/VERSION missing; /version cannot report the release" >&2
   exit 1
 fi
+# The documented install is `pip install -r requirements.txt -c constraints.txt`;
+# without constraints.txt it fails, and without the pins it installs untested versions.
+for required in requirements.txt constraints.txt; do
+  if ! grep -Fqx "${ARTIFACT_NAME}/${required}" "${OUT_DIR}/artifact-manifest.txt"; then
+    echo "ERROR: ${ARTIFACT_NAME}/${required} missing; the documented pip install cannot run" >&2
+    exit 1
+  fi
+done
 
 echo "=== Build complete ==="
 echo "Artifact: ${OUT_DIR}/${ARTIFACT_NAME}.tar.gz"
