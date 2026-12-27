@@ -80,7 +80,7 @@ cd ~/creative-ai-studio-v$VERSION
 python3.12 -m venv venv
 ./venv/bin/python --version            # Python 3.12.x
 ./venv/bin/pip install --upgrade pip
-./venv/bin/pip install -r requirements.txt
+./venv/bin/pip install -r requirements.txt -c constraints.txt
 ```
 
 `pip install` は [install-from-artifact.md](install-from-artifact.md) の手順 3 と同じコマンドです。
