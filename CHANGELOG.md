@@ -161,6 +161,9 @@ v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.
   MusicGen Melody / Medium / Long-form、CogVideoX、VOICEVOX などの音声、ローカル LLM、デスクトップ版は試験的です。
   v1.0.0 で Preview だった SDXL、Variation Matrix / Batch、Feedback は試験的に、Experimental だった MusicGen Small は
   プレビューに移しました。
+- v1.0.0 から作品を移す手順 `docs/release/upgrade-from-v1.0.md` を加えました。新しい版は別のフォルダに入れ、
+  `data/`、`outputs/`、`.env` と、モデルの重みのフォルダだけをコピーします。`models/` をまるごとコピーすると
+  モデルの一覧が v1.0.0 のものに戻り、画面からダウンロードできなくなります。実機ではまだ確かめていません。
 
 ### Removed
 

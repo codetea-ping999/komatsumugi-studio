@@ -66,6 +66,8 @@ Python 3.15 以降（`torch~=2.10.0` の配布物がない）、Node.js 20.19 �
 `run_studio.sh` は Node を実行時に必要としません。既定では loopback にのみ bind します。
 配布された tarball から導入する手順は
 [docs/release/install-from-artifact.md](docs/release/install-from-artifact.md) にあります。
+v1.0.0 から更新する場合は、別のフォルダに入れて作品をコピーで移します。手順は
+[docs/release/upgrade-from-v1.0.md](docs/release/upgrade-from-v1.0.md) にあります。
 
 起動スクリプトはルートの `.env` にある `API_PORT` と `WEB_PORT` をそろえて
 利用し、ブラウザを開きます。失敗時は表示された API / Web ログを確認してください。
@@ -166,7 +168,7 @@ curl -s http://127.0.0.1:8000/version
   再開することではありません。
 - **永続データの引き継ぎ**は、main の `55c4127` が生成した永続データ形式からの更新を回帰テスト
   しています。v1.0 と v1.1.0 は汎用的なマイグレーション基盤を導入しません。それより古い履歴上のスキーマは
-  暗黙には保証しません。
+  暗黙には保証しません。v1.0.0 からの移し方は [docs/release/upgrade-from-v1.0.md](docs/release/upgrade-from-v1.0.md) にあります。
 
 ### 検証済みプラットフォーム
 
@@ -289,6 +291,7 @@ creative-ai-studio/
 - [Model Download Guide](docs/model-download-guide.md) - モデル配置と manifest 管理
 - [Release Runbook](docs/release/runbook.md) - 版数の扱いとリリース手順
 - [Install from Artifact](docs/release/install-from-artifact.md) - 配布物からの導入手順
+- [Upgrade from v1.0](docs/release/upgrade-from-v1.0.md) - v1.0.0 から作品を移す手順
 - [Validation Window](docs/release/validation-window.md) - RC を実機で検証する手順と所見の記録
 - [CHANGELOG](CHANGELOG.md) - リリースごとの利用者向け変更点
 - [Issue Execution Plan](docs/issue-execution-plan.md) - v0.3 期の着手順（履歴。v1.0 の正は Issue #425）

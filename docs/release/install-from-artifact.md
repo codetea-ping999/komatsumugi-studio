@@ -9,6 +9,9 @@
 モデルの重みは含まれないので、必要に応じて
 [docs/model-download-guide.md](../model-download-guide.md) を参照して配置してください。
 
+v1.0.0 から更新する場合は、新しい版を別のフォルダに入れ、作品と設定をコピーで移します。
+手順は [upgrade-from-v1.0.md](upgrade-from-v1.0.md) にあります。古いフォルダの上に展開しないでください。
+
 ## 前提
 
 - 対応するのは macOS（Apple Silicon）です。Windows は WSL2 で動かすプレビューです。
