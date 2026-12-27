@@ -697,7 +697,7 @@ def _copy_into_place(
     placed: list[str] = []
     try:
         staging.mkdir()
-        _write_owner(staging)
+        write_owner(staging)
         _copy_selection(model_root, staging, selection)
         readiness = _readiness_for(
             runtime=runtime,
@@ -806,7 +806,9 @@ def _roll_back(
     shutil.rmtree(staging, ignore_errors=True)
 
 
-def _write_owner(staging: Path) -> None:
+def write_owner(staging: Path) -> None:
+    """Record this process as the one using ``staging`` (see :func:`is_abandoned`)."""
+
     (staging / _OWNER_FILE).write_text(f"{os.getpid()}\n", encoding="utf-8")
 
 
@@ -867,6 +869,26 @@ def _owner_is_alive(staging: Path) -> bool | None:
     return True
 
 
+def is_abandoned(folder: Path, *, now: float | None = None) -> bool:
+    """Whether a temporary folder next to a model can be deleted at startup.
+
+    Another API process may share ``models/`` (``make verify`` starts a second
+    one), so a folder is abandoned only when the process that wrote it is gone,
+    or, if that cannot be told, when it has not changed for an hour.
+    """
+
+    if not folder.is_dir() or _is_link_or_junction(folder):
+        return False
+    alive = _owner_is_alive(folder)
+    if alive is not None:
+        return not alive
+    try:
+        modified = folder.stat().st_mtime
+    except OSError:
+        return False
+    return (time.time() if now is None else now) - modified >= _STALE_STAGING_SECONDS
+
+
 def remove_stale_staging(
     destinations: Iterable[Path],
     *,
@@ -874,31 +896,17 @@ def remove_stale_staging(
 ) -> list[Path]:
     """Delete staging folders an interrupted import left next to ``destinations``.
 
-    Called once when the API starts. Another API process may share ``models/``
-    (``make verify`` starts a second one), so a staging folder is removed only
-    when the process that wrote it is gone, or, if that cannot be told, when it
-    has not changed for an hour.
+    Called once when the API starts; :func:`is_abandoned` decides which go.
     """
 
-    current = time.time() if now is None else now
     removed: list[Path] = []
     for destination in destinations:
         parent = destination.parent
         if not parent.is_dir():
             continue
         for stale in parent.glob(f".{destination.name}{_STAGING_MARKER}*"):
-            if not stale.is_dir() or _is_link_or_junction(stale):
+            if not is_abandoned(stale, now=now):
                 continue
-            alive = _owner_is_alive(stale)
-            if alive:
-                continue
-            if alive is None:
-                try:
-                    age = current - stale.stat().st_mtime
-                except OSError:
-                    continue
-                if age < _STALE_STAGING_SECONDS:
-                    continue
             shutil.rmtree(stale, ignore_errors=True)
             removed.append(stale)
     return removed
@@ -919,5 +927,7 @@ __all__ = [
     "install_from_local_folder",
     "local_install_destination",
     "locate_model_root",
+    "is_abandoned",
     "remove_stale_staging",
+    "write_owner",
 ]
