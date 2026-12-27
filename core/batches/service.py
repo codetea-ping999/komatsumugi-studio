@@ -5,6 +5,7 @@ from __future__ import annotations
 from enum import Enum
 import logging
 import os
+import secrets
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -208,6 +209,13 @@ class BatchService:
             # An operator ceiling overrides an over-ambitious request rather than
             # rejecting it, so a preset written for a bigger machine still runs.
             effective_spec = spec.model_copy(update={"limit": self.max_items_limit})
+        if effective_spec.seed_policy == "shared" and effective_spec.seed is None:
+            # Without a concrete seed each child would draw its own, so nothing
+            # would be shared. 31 bits fits every runtime and stays exact in
+            # JavaScript. A seed locked in the bible still takes precedence.
+            effective_spec = effective_spec.model_copy(
+                update={"seed": secrets.randbits(31)}
+            )
 
         stages = effective_spec.resolved_stages()
         batch_id = f"batch_{uuid4().hex}"

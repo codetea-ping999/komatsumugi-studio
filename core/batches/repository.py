@@ -43,6 +43,11 @@ class BatchRepository:
         self._lock = RLock()
 
     def create(self, record: BatchRecord) -> BatchRecord:
+        # Child jobs are queued against this file, and only a readable file can
+        # resume them after a restart. Refuse to save one that will not load:
+        # pydantic's ValidationError is a ValueError, so callers report it as
+        # a bad request.
+        BatchRecord.model_validate_json(json.dumps(record.model_dump(mode="json")))
         with self._lock:
             self._save(record)
             return record
