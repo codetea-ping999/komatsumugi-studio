@@ -68,7 +68,8 @@ def _require_lora_backend() -> None:
         detail = str(exc)
     raise RuntimeError(
         f"This image uses a LoRA, which needs the PEFT package ({detail}). "
-        "Run `pip install -r requirements.txt -c constraints.txt` in the Studio's Python environment "
+        "Run `pip install -r requirements.txt -c constraints.txt` in the Studio's "
+        "Python environment "
         "and restart the Studio, or remove the LoRA from the request."
     )
 
