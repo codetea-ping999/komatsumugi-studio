@@ -97,12 +97,12 @@ class SetupScriptTests(unittest.TestCase):
             )
 
     def test_migration_python_and_node_floor_warn_but_complete_setup(self) -> None:
-        """Python 3.10 / Node 20.19 stay supported for migration with a warning."""
+        """Python 3.11 / Node 20.19 stay supported for migration with a warning."""
 
-        result = self._run_setup_with_versions(python_version="3.10.0", node_version="20.19.0")
+        result = self._run_setup_with_versions(python_version="3.11.0", node_version="20.19.0")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("[WARN] Python version: 3.10.0", result.stdout)
+        self.assertIn("[WARN] Python version: 3.11.0", result.stdout)
         self.assertIn("[WARN] Node.js version: v20.19.0", result.stdout)
         self.assertIn("推奨バージョン以外で続行します", result.stdout)
         self.assertIn("セットアップが完了しました", result.stdout)

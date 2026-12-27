@@ -21,7 +21,7 @@ supported floors live only in `scripts/check_local_setup.py`. Both
 
 | Toolchain | PASS | WARN (setup continues) | FAIL |
 | --- | --- | --- | --- |
-| Python | canonical minor | 3.10 / 3.11 (supported for migration, not canonical); newer than canonical (untested) | below 3.10 |
+| Python | canonical minor | 3.11 (supported for migration, not canonical); newer than canonical (untested) | below 3.11, or 3.16 and newer |
 | Node.js | canonical major | 20.19+ / 22.12+ (not canonical); newer major than canonical (untested) | below 20.19, or 21.x / 22.0–22.11 |
 
 Check only the toolchain with

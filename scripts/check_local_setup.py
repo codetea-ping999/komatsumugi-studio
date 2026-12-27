@@ -27,11 +27,11 @@ if str(ROOT) not in sys.path:
 # below are the single place for the oldest still-supported versions.
 PYTHON_VERSION_FILE = ROOT / ".python-version"
 NODE_VERSION_FILE = ROOT / ".nvmrc"
-MIN_PYTHON_VERSION = (3, 10)
-# First minor with no ``torch~=2.10.0`` wheel on PyPI (cp310..cp314 only), so
+MIN_PYTHON_VERSION = (3, 11)
+# First minor with no ``torch~=2.16.0`` wheel on PyPI (cp311..cp315 only), so
 # ``pip install -r requirements.txt`` cannot succeed there.  Raise it together
 # with the torch pin in requirements.txt.
-PYTHON_CEILING_EXCLUSIVE = (3, 15)
+PYTHON_CEILING_EXCLUSIVE = (3, 16)
 MIN_NODE_20_VERSION = (20, 19, 0)
 MIN_NODE_22_VERSION = (22, 12, 0)
 

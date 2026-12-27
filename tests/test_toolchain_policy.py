@@ -37,7 +37,7 @@ class PythonClassificationTests(unittest.TestCase):
         self.assertFalse(classification.is_blocking)
 
     def test_migration_versions_warn(self) -> None:
-        for version in ((3, 10, 0), (3, 11, 9)):
+        for version in ((3, 11, 0), (3, 11, 9)):
             with self.subTest(version=version):
                 classification = policy.classify_python_version(version, canonical=PYTHON_PIN)
                 self.assertEqual(classification.status, policy.SUPPORTED)
@@ -47,25 +47,26 @@ class PythonClassificationTests(unittest.TestCase):
     def test_newer_than_canonical_warns_as_untested(self) -> None:
         self.assertEqual(self._status((3, 13, 0)), policy.UNTESTED)
         self.assertEqual(self._status((3, 14, 2)), policy.UNTESTED)
+        self.assertEqual(self._status((3, 15, 0)), policy.UNTESTED)
         self.assertEqual(
             policy.classify_python_version((3, 13, 0), canonical=PYTHON_PIN).level, "WARN"
         )
 
     def test_at_or_above_ceiling_fails(self) -> None:
-        # torch~=2.10.0 ships no wheel past cp314, so pip install cannot work.
-        for version in ((3, 15, 0), (3, 15, 3), (3, 16, 0), (4, 0, 0)):
+        # torch~=2.16.0 ships no wheel past cp315, so pip install cannot work.
+        for version in ((3, 16, 0), (3, 16, 3), (3, 17, 0), (4, 0, 0)):
             with self.subTest(version=version):
                 classification = policy.classify_python_version(version, canonical=PYTHON_PIN)
                 self.assertEqual(classification.status, policy.UNSUPPORTED)
                 self.assertTrue(classification.is_blocking)
-                self.assertIn("requires Python 3.10-3.14", classification.summary)
+                self.assertIn("requires Python 3.11-3.15", classification.summary)
 
     def test_below_floor_fails(self) -> None:
-        classification = policy.classify_python_version((3, 9, 18), canonical=PYTHON_PIN)
+        classification = policy.classify_python_version((3, 10, 18), canonical=PYTHON_PIN)
         self.assertEqual(classification.status, policy.UNSUPPORTED)
         self.assertEqual(classification.level, "FAIL")
         self.assertTrue(classification.is_blocking)
-        self.assertIn("requires Python 3.10-3.14", classification.summary)
+        self.assertIn("requires Python 3.11-3.15", classification.summary)
 
 
 class NodeClassificationTests(unittest.TestCase):
@@ -155,10 +156,10 @@ class ToolchainOnlyCliTests(unittest.TestCase):
         )
 
     def test_supported_non_canonical_versions_exit_zero_with_warnings(self) -> None:
-        result = self._run("Python 3.10.0", "v20.19.0")
+        result = self._run("Python 3.11.0", "v20.19.0")
 
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("[WARN] Python version: 3.10.0", result.stdout)
+        self.assertIn("[WARN] Python version: 3.11.0", result.stdout)
         self.assertIn("[WARN] Node.js version: v20.19.0", result.stdout)
 
     def test_unsupported_versions_exit_one(self) -> None:

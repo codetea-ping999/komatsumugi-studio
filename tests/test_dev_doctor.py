@@ -36,8 +36,8 @@ class DevDoctorTests(unittest.TestCase):
         self.assertEqual(keys, frozenset({"API_HOST", "MODELS_ROOT"}))
 
     def test_supported_python_and_node_boundaries_follow_setup_contract(self) -> None:
-        self.assertTrue(dev_doctor.is_supported_python((3, 10, 0)))
-        self.assertFalse(dev_doctor.is_supported_python((3, 9, 99)))
+        self.assertTrue(dev_doctor.is_supported_python((3, 11, 0)))
+        self.assertFalse(dev_doctor.is_supported_python((3, 10, 99)))
         self.assertTrue(dev_doctor.is_supported_node((20, 19, 0)))
         self.assertFalse(dev_doctor.is_supported_node((20, 18, 99)))
         self.assertTrue(dev_doctor.is_supported_node((22, 12, 0)))
@@ -62,8 +62,8 @@ class DevDoctorTests(unittest.TestCase):
 
         canonical_python = ".".join(str(part) for part in CANONICAL_PYTHON_VERSION)
         self.assertEqual(venv_status(canonical_python), dev_doctor.PASS)
-        self.assertEqual(venv_status("3.10.0"), dev_doctor.WARN)
-        self.assertEqual(venv_status("3.9.18"), dev_doctor.FAIL)
+        self.assertEqual(venv_status("3.11.0"), dev_doctor.WARN)
+        self.assertEqual(venv_status("3.10.18"), dev_doctor.FAIL)
         self.assertEqual(node_status(f"{CANONICAL_NODE[0]}.0.0"), dev_doctor.PASS)
         self.assertEqual(node_status("20.19.0"), dev_doctor.WARN)
         self.assertEqual(node_status("26.0.0"), dev_doctor.WARN)
@@ -72,7 +72,7 @@ class DevDoctorTests(unittest.TestCase):
     def test_non_canonical_system_python_warns(self) -> None:
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
-            with patch("scripts.dev_doctor._system_python_version", return_value=(3, 10, 0)):
+            with patch("scripts.dev_doctor._system_python_version", return_value=(3, 11, 0)):
                 checks = dev_doctor._python_checks(root, lambda argv: self.fail(argv))
 
         system = next(check for check in checks if check.name == "System Python")
@@ -148,7 +148,7 @@ class DevDoctorTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             self._prepare_repo(root)
-            alternate = (3, 10, 0) if sys.version_info[:2] != (3, 10) else (3, 11, 0)
+            alternate = (3, 11, 0) if sys.version_info[:2] != (3, 11) else (3, 12, 0)
 
             def runner(argv: tuple[str, ...]) -> dev_doctor.CommandResult:
                 if tuple(argv) == (str(root / "venv" / "bin" / "python"), "--version"):
