@@ -16,7 +16,7 @@ export const en: Record<string, string> = {
   "斜めから、夕暮れの青い光": "Three-quarter view, blue twilight",
   "上から見下ろす、朝のやわらかい光": "From above, soft morning light",
   "下から見上げる、金色の逆光": "From below, golden backlight",
-  "左右非対称の構図、窓辺の光": "Off-centre framing, window light",
+  "左右非対称の構図、横からのやわらかい光": "Off-centre framing, soft side light",
   "かんたん創作": "Easy creation",
   "自分のキャラクターを登録し、画風・衣装・表情・構図・背景をボタンで選んで、画像の指示文を作ります。": "Save your own characters, then pick a style, outfit, expression, framing and background to build the prompt.",
   "キャラクターと画風・衣装・表情・構図・背景を選んで、プロンプトを作ります。": "Pick a character, style, outfit, expression, framing and background to build a prompt.",

@@ -13,12 +13,13 @@ from .framing import strip_framing
 from .local_llm import LocalLlmError
 from .organizer import Ask
 
-# Worded without a subject, so they suit a teapot as well as a portrait.
+# Worded without a subject, so they suit a teapot as well as a portrait. Naming a
+# light source draws it: "window light" put a building into a seascape (SDXL).
 LOOKS: dict[str, str] = {
     "twilight": "three-quarter view, cinematic rim lighting, deep blue twilight",
     "morning": "high angle view, diagonal composition, soft morning light",
     "backlight": "low angle view, dramatic golden backlight",
-    "window": "asymmetrical framing, soft window light, gentle shadows",
+    "sidelight": "asymmetrical framing, soft diffused side light, gentle shadows",
 }
 _MAX_RAISED_LORA_SCALE = 1.2
 

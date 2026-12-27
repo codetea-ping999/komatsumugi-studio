@@ -31,10 +31,10 @@ def test_language_model_picks_the_look_and_lora_strength() -> None:
 
     def ask(system: str, prompt: str) -> str:
         seen.append(system)
-        return '{"look": "window", "strength": 1.1}'
+        return '{"look": "sidelight", "strength": 1.1}'
 
     plan = plan_variation("a cat", lora_scale=0.8, avoid="morning", ask=ask)
-    assert (plan.look, plan.lora_scale, plan.used_helper) == ("window", 0.88, True)
+    assert (plan.look, plan.lora_scale, plan.used_helper) == ("sidelight", 0.88, True)
     assert "- morning" not in seen[0]
     # Raised to at most 1.2, but a stronger saved value is not cut.
     assert plan_variation("a cat", lora_scale=1.15, ask=ask).lora_scale == 1.2
@@ -43,7 +43,7 @@ def test_language_model_picks_the_look_and_lora_strength() -> None:
 
 
 @pytest.mark.parametrize(
-    "answer", ["no idea", '{"look": "morning"}', '{"look": "window", "strength": 9}', None]
+    "answer", ["no idea", '{"look": "morning"}', '{"look": "sidelight", "strength": 9}', None]
 )
 def test_an_unusable_answer_falls_back_to_a_random_pick(answer: str | None) -> None:
     def ask(system: str, prompt: str) -> str:

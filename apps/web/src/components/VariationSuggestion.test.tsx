@@ -22,7 +22,7 @@ function stubPlans(...replies: Array<Record<string, unknown> | Error>) {
 }
 
 const morning = { look: "morning", prompt: "soft morning light, a cat", lora_scale: null, used_helper: false };
-const windowLight = { look: "window", prompt: "soft window light, a cat", lora_scale: 0.88, used_helper: true };
+const sideLight = { look: "sidelight", prompt: "soft side light, a cat", lora_scale: 0.88, used_helper: true };
 
 describe("VariationSuggestion", () => {
   afterEach(() => {
@@ -33,7 +33,7 @@ describe("VariationSuggestion", () => {
 
   it("asks for a different idea each time and creates only the accepted one", async () => {
     storeHelperKey(helperKey({ serverId: "ollama", serverName: "Ollama", model: "a|b" }));
-    const bodies = stubPlans(morning, windowLight);
+    const bodies = stubPlans(morning, sideLight);
     const onCreate = vi.fn();
     const user = userEvent.setup();
     render(<VariationSuggestion assetId="a1" disabled={false} onCreate={onCreate} />);
@@ -45,14 +45,14 @@ describe("VariationSuggestion", () => {
     expect(screen.queryByText(/LoRA/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "別の提案" }));
-    expect(await screen.findByText("soft window light, a cat")).toBeTruthy();
+    expect(await screen.findByText("soft side light, a cat")).toBeTruthy();
     expect(screen.getByText(/このパソコンの言語モデルが選びました。 LoRA の強さ 0.88/)).toBeTruthy();
     const helper = { server_id: "ollama", model: "a|b" };
     expect(bodies).toEqual([{ avoid: null, helper }, { avoid: "morning", helper }]);
 
     expect(onCreate).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "この設定で1枚作る" }));
-    expect(onCreate).toHaveBeenCalledExactlyOnceWith(windowLight);
+    expect(onCreate).toHaveBeenCalledExactlyOnceWith(sideLight);
   });
 
   it("reports a failure and can be tried again", async () => {

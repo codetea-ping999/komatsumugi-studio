@@ -46,7 +46,7 @@ def test_an_accepted_plan_changes_only_prompt_strength_and_seed(monkeypatch) -> 
 
     def chat(*args: str) -> str:
         calls.append(args[:2])
-        return '{"look": "window", "strength": 1.1}'
+        return '{"look": "sidelight", "strength": 1.1}'
 
     monkeypatch.setattr(gallery.local_llm, "chat", chat)
     plan = plan_gallery_variation(
@@ -76,8 +76,8 @@ def test_an_accepted_plan_changes_only_prompt_strength_and_seed(monkeypatch) -> 
 def test_no_language_model_is_called_unless_asked(monkeypatch) -> None:
     monkeypatch.setattr(gallery.local_llm, "chat", lambda *_: pytest.fail("called"))
     asset, services = saved(lora_scale=None)
-    plan = plan_gallery_variation(asset.id, VariationPlanRequest(avoid="window"), services)
-    assert plan.look != "window"
+    plan = plan_gallery_variation(asset.id, VariationPlanRequest(avoid="sidelight"), services)
+    assert plan.look != "sidelight"
     assert plan.lora_scale is None and not plan.used_helper
 
 

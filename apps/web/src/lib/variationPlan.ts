@@ -14,7 +14,7 @@ export const lookLabels: Record<string, string> = {
   twilight: "斜めから、夕暮れの青い光",
   morning: "上から見下ろす、朝のやわらかい光",
   backlight: "下から見上げる、金色の逆光",
-  window: "左右非対称の構図、窓辺の光",
+  sidelight: "左右非対称の構図、横からのやわらかい光",
 };
 
 /** The model picked under "構図を整える", or null: none is used without that choice. */
