@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import subprocess
+import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -126,6 +129,14 @@ def _manager(
         free_space=lambda _path: free,
         poll_seconds=0.01,
     )
+
+
+def _wait_for_download(manager: ModelDownloadManager, job_id: str) -> None:
+    for _ in range(500):
+        if manager.get(job_id).status == "downloading":
+            return
+        threading.Event().wait(0.01)
+    raise AssertionError("the download did not start")
 
 
 class DownloadSpecTests(unittest.TestCase):
@@ -313,6 +324,30 @@ class SpawnDownloadTests(unittest.TestCase):
             model_download.spawn_download(ModelDownloadSpec.model_validate(_spec()), Path(tmp))
         self.assertEqual(popen.call_args.kwargs["env"]["HF_HUB_DISABLE_XET"], "1")
 
+    def test_the_child_exits_when_the_api_dies_without_stopping_it(self) -> None:
+        # A server that accepts the connection and never answers keeps the real
+        # child busy, like a transfer in progress.
+        with TemporaryDirectory() as tmp, socket.create_server(("127.0.0.1", 0)) as server:
+            endpoint = f"http://127.0.0.1:{server.getsockname()[1]}"
+            with mock.patch.dict(os.environ, {"HF_ENDPOINT": endpoint, "HF_HUB_OFFLINE": "0"}):
+                child = model_download.spawn_download(
+                    ModelDownloadSpec.model_validate(_spec()), Path(tmp)
+                )
+            assert isinstance(child, model_download._SubprocessDownload)
+            process = child._process
+            try:
+                server.settimeout(60)
+                connection, _address = server.accept()
+                with connection:
+                    self.assertIsNone(process.poll())
+                    # The OS closes the API's end of this pipe when the API dies.
+                    self.assertIsNotNone(process.stdin)
+                    process.stdin.close()
+                    self.assertNotEqual(process.wait(timeout=10), 0)
+            finally:
+                process.kill()
+                process.wait()
+
 
 class RemoveStaleDownloadsTests(unittest.TestCase):
     def test_leftover_download_folders_are_deleted(self) -> None:
@@ -324,8 +359,50 @@ class RemoveStaleDownloadsTests(unittest.TestCase):
             unrelated = destination.parent / ".other.download-abc"
             unrelated.mkdir()
             remove_stale_downloads([destination])
+            self.assertTrue(leftover.exists(), "a recent folder without an owner may be in use")
+            remove_stale_downloads([destination], now=time.time() + 2 * 3600)
             self.assertFalse(leftover.exists())
             self.assertTrue(unrelated.exists())
+
+    def test_a_download_owned_by_another_running_api_is_kept(self) -> None:
+        with TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "models" / "tiny-sdxl"
+            process = _FakeProcess(block=True)
+            spawned: list[Path] = []
+            manager = _manager(process=process, spawned=spawned)
+            job = manager.start(_manifest(destination), accepted_license="Apache-2.0")
+            _wait_for_download(manager, job.id)
+            try:
+                # Run the cleanup in another process, as a second API would.
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        "import sys; from pathlib import Path; "
+                        "from core.model_download import remove_stale_downloads; "
+                        "remove_stale_downloads([Path(sys.argv[1])])",
+                        str(destination),
+                    ],
+                    cwd=Path(__file__).resolve().parents[1],
+                    check=True,
+                    timeout=60,
+                )
+                self.assertTrue(spawned[0].exists())
+            finally:
+                process.finish()
+            self.assertEqual(manager.wait(job.id, timeout=10).status, "done")
+            self.assertFalse(list(destination.glob(".*owner*")))
+
+    def test_a_download_whose_api_is_gone_is_deleted_at_once(self) -> None:
+        with TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "models" / "sdxl"
+            leftover = destination.parent / f".sdxl{DOWNLOAD_MARKER}abc123"
+            leftover.mkdir(parents=True)
+            dead = subprocess.Popen([sys.executable, "-c", "pass"])
+            dead.wait(timeout=30)
+            (leftover / ".import-owner").write_text(f"{dead.pid}\n", encoding="utf-8")
+            remove_stale_downloads([destination])
+            self.assertFalse(leftover.exists())
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"API dependencies missing: {IMPORT_ERROR}")
@@ -388,6 +465,23 @@ class ModelDownloadApiTests(unittest.TestCase):
         self.assertIsNone(listed["active"])
         self.assertEqual(listed["recent"][0]["id"], job_id)
         self.assertTrue(model["is_available"])
+
+    def test_stopping_the_api_stops_the_download_and_deletes_its_folder(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            destination = root / "models" / "tiny-sdxl"
+            process = _FakeProcess(block=True)
+            spawned: list[Path] = []
+            manager = _manager(process=process, spawned=spawned)
+            try:
+                with self._client(root, destination, manager):
+                    job = manager.start(_manifest(destination), accepted_license="Apache-2.0")
+                    _wait_for_download(manager, job.id)
+                self.assertTrue(process.terminated)
+                self.assertEqual(manager.get(job.id).status, "cancelled")
+                self.assertFalse(spawned[0].exists())
+            finally:
+                process.finish()
 
     def test_wrong_licence_is_refused_with_a_code(self) -> None:
         with TemporaryDirectory() as tmp:
