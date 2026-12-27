@@ -11,6 +11,7 @@ rather than only by looking at the generated file.
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -73,6 +74,36 @@ class NodeLicenseTests(unittest.TestCase):
 
     def test_reports_unknown_rather_than_guessing(self) -> None:
         self.assertEqual(collector._node_license({}), collector.UNKNOWN_LICENSE)
+
+
+class BundledLicenseTextTests(unittest.TestCase):
+    def test_committed_notices_carry_the_texts_the_web_build_needs(self) -> None:
+        notices = (REPOSITORY_ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        for expected in (
+            "three.js authors",
+            "Copyright (c) Meta Platforms, Inc. and affiliates.",
+            "Arseny Kapoulkine",
+            "### Draco decoder",
+            "END OF TERMS AND CONDITIONS",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, notices)
+
+    def test_every_direct_dependency_is_listed(self) -> None:
+        notices = (REPOSITORY_ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        listed = {
+            collector._normalize(line.split("|")[1].strip().lstrip("[").split("]")[0])
+            for line in notices.splitlines()
+            if line.startswith("| ")
+        }
+        wanted = {
+            collector._normalize(name)
+            for name in collector.direct_requirements()
+            if name not in collector.DEVELOPMENT_ONLY
+        }
+        manifest = json.loads(collector.WEB_PACKAGE_JSON.read_text(encoding="utf-8"))
+        wanted |= {collector._normalize(name) for name in manifest["dependencies"]}
+        self.assertEqual(wanted - listed, set())
 
 
 if __name__ == "__main__":

@@ -13,45 +13,46 @@ The release artifact ships no Python packages and no `node_modules`: it carries
 installed by the operator at install time; the web packages below are build-time
 dependencies, some of which are compiled into `apps/web/dist`.
 
-## Python (78 packages)
+## Python (82 packages)
 
 | Package | Version | License |
 |---|---|---|
-| [ImageIO](https://github.com/imageio/imageio) | 2.37.4 | BSD-2-Clause |
+| [ImageIO](https://github.com/imageio/imageio) | 2.39.0 | BSD-2-Clause |
 | [Jinja2](https://github.com/pallets/jinja/) | 3.1.6 | BSD License |
-| [MarkupSafe](https://github.com/pallets/markupsafe/) | 3.0.3 | BSD-3-Clause |
-| [PyYAML](https://pyyaml.org/) | 6.0.3 | MIT License |
-| [Pygments](https://pygments.org) | 2.21.0 | BSD-2-Clause |
-| [accelerate](https://github.com/huggingface/accelerate) | 1.15.0 | Apache Software License |
-| [annotated-doc](https://github.com/fastapi/annotated-doc) | 0.0.5 | MIT |
+| [MarkupSafe](https://github.com/pallets/markupsafe/) | 3.0.4 | BSD-3-Clause |
+| [PyYAML](https://pyyaml.org/) | 6.0.5 | MIT License |
+| [Pygments](https://pygments.org) | 2.21.1 | BSD-2-Clause |
+| [accelerate](https://github.com/huggingface/accelerate) | 1.16.0 | Apache Software License |
+| [annotated-doc](https://github.com/fastapi/annotated-doc) | 0.0.7 | MIT |
 | [annotated-types](https://github.com/annotated-types/annotated-types) | 0.8.0 | MIT |
-| anyio | 4.15.1 | MIT |
-| [ast_serialize](https://github.com/mypyc/ast_serialize) | 0.11.2 | MIT |
-| [certifi](https://github.com/certifi/python-certifi) | 2026.7.22 | Mozilla Public License 2.0 (MPL 2.0) |
-| charset-normalizer | 3.5.1 | MIT |
-| [click](https://github.com/pallets/click/) | 8.5.0 | BSD-3-Clause |
-| [coverage](https://github.com/coveragepy/coveragepy) | 7.16.1 | Apache-2.0 |
+| anyio | 4.16.0 | MIT |
+| [ast_serialize](https://github.com/mypyc/ast_serialize) | 0.13.1 | MIT |
+| [certifi](https://github.com/certifi/python-certifi) | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) |
+| charset-normalizer | 3.5.3 | MIT |
+| [click](https://github.com/pallets/click/) | 8.5.1 | BSD-3-Clause |
+| [coverage](https://github.com/coveragepy/coveragepy) | 7.18.1 | Apache-2.0 |
 | [cuda-bindings](https://github.com/NVIDIA/cuda-python) | 12.9.4 | LicenseRef-NVIDIA-SOFTWARE-LICENSE |
-| [cuda-pathfinder](https://github.com/NVIDIA/cuda-python) | 1.8.2 | Apache-2.0 |
+| [cuda-pathfinder](https://github.com/NVIDIA/cuda-python) | 1.10.2 | Apache-2.0 |
 | [diffusers](https://github.com/huggingface/diffusers) | 0.37.1 | Apache Software License |
-| [fastapi](https://github.com/fastapi/fastapi) | 0.141.1 | MIT |
-| [filelock](https://github.com/tox-dev/py-filelock) | 4.0.1 | MIT |
+| [fastapi](https://github.com/fastapi/fastapi) | 0.169.0 | MIT |
+| [filelock](https://github.com/tox-dev/filelock) | 4.7.0 | MIT |
 | [fsspec](https://github.com/fsspec/filesystem_spec) | 2026.9.0 | BSD-3-Clause |
 | [h11](https://github.com/python-hyper/h11) | 0.16.0 | MIT License |
-| [hf-xet](https://github.com/huggingface/xet-core) | 1.6.0 | Apache-2.0 |
+| [hf-xet](https://github.com/huggingface/xet-core) | 1.8.2 | Apache-2.0 |
 | [httpcore](https://www.encode.io/httpcore/) | 1.0.9 | BSD-3-Clause |
-| [httptools](https://github.com/MagicStack/httptools) | 0.8.0 | MIT |
-| [httpx](https://github.com/encode/httpx) | 0.28.1 | BSD License |
+| [httptools](https://github.com/MagicStack/httptools) | 0.9.0 | MIT |
+| [httpx](https://github.com/encode/httpx) | 0.29.0 | BSD-3-Clause |
 | [huggingface_hub](https://github.com/huggingface/huggingface_hub) | 0.36.2 | Apache Software License |
-| [idna](https://github.com/kjd/idna) | 3.20 | BSD-3-Clause |
-| [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | 0.6.0 | BSD License |
-| [importlib_metadata](https://github.com/python/importlib_metadata) | 9.0.1 | Apache-2.0 |
-| [iniconfig](https://github.com/pytest-dev/iniconfig) | 2.3.0 | MIT |
-| [librt](https://github.com/mypyc/librt) | 0.15.0 | MIT |
+| [idna](https://github.com/kjd/idna) | 3.22 | BSD-3-Clause |
+| [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | 0.8.2 | BSD License |
+| [importlib_metadata](https://github.com/python/importlib_metadata) | 10.2.0 | Apache-2.0 |
+| [iniconfig](https://github.com/pytest-dev/iniconfig) | 2.3.1 | MIT |
+| lazy-importer | 0.1.0 | Apache-2.0 |
+| [librt](https://github.com/mypyc/librt) | 0.17.0 | MIT |
 | [mpmath](http://mpmath.org/) | 1.3.0 | BSD License |
-| [mypy_extensions](https://github.com/python/mypy_extensions) | 1.1.0 | MIT |
-| [networkx](https://networkx.org/) | 3.6.1 | BSD-3-Clause |
-| [numpy](https://numpy.org) | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
+| [mypy_extensions](https://github.com/python/mypy_extensions) | 1.2.0 | MIT |
+| [networkx](https://networkx.org/) | 3.7 | BSD-3-Clause |
+| [numpy](https://numpy.org) | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
 | [nvidia-cublas-cu12](https://developer.nvidia.com/cuda-zone) | 12.8.4.1 | Other/Proprietary License |
 | [nvidia-cuda-cupti-cu12](https://developer.nvidia.com/cuda-zone) | 12.8.90 | Other/Proprietary License |
 | [nvidia-cuda-nvrtc-cu12](https://developer.nvidia.com/cuda-zone) | 12.8.93 | Other/Proprietary License |
@@ -67,36 +68,39 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | [nvidia-nvjitlink-cu12](https://developer.nvidia.com/cuda-zone) | 12.8.93 | Other/Proprietary License |
 | [nvidia-nvshmem-cu12](https://developer.nvidia.com/cuda-zone) | 3.4.5 | LicenseRef-NVIDIA-Proprietary |
 | [nvidia-nvtx-cu12](https://developer.nvidia.com/cuda-zone) | 12.8.90 | Other/Proprietary License |
-| [packaging](https://github.com/pypa/packaging) | 26.3 | Apache-2.0 OR BSD-2-Clause |
+| [opentelemetry-api](https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api) | 1.46.2 | Apache-2.0 |
+| [packaging](https://github.com/pypa/packaging) | 26.4 | Apache-2.0 OR BSD-2-Clause |
 | pathspec | 1.1.1 | Mozilla Public License 2.0 (MPL 2.0) |
-| [pillow](https://python-pillow.github.io) | 12.3.0 | MIT-CMU |
-| pluggy | 1.6.0 | MIT License |
+| [peft](https://github.com/huggingface/peft) | 0.22.0 | Apache Software License |
+| [pillow](https://python-pillow.org) | 13.0.0 | MIT-CMU |
+| [pluggy](https://github.com/pytest-dev/pluggy) | 1.7.0 | MIT License |
+| [protobuf](https://developers.google.com/protocol-buffers/) | 7.37.1 | BSD-3-Clause |
 | [psutil](https://github.com/giampaolo/psutil) | 7.2.2 | BSD-3-Clause |
-| [pydantic](https://github.com/pydantic/pydantic) | 2.13.5 | MIT |
-| [pydantic_core](https://github.com/pydantic/pydantic) | 2.46.5 | MIT |
-| [python-dotenv](https://github.com/theskumar/python-dotenv) | 1.2.3 | BSD-3-Clause |
-| [regex](https://github.com/mrabarnett/mrab-regex) | 2026.9.10 | Apache-2.0 AND CNRI-Python |
+| [pydantic](https://github.com/pydantic/pydantic) | 2.14.4 | MIT |
+| [pydantic_core](https://github.com/pydantic/pydantic) | 2.50.5 | MIT |
+| [python-dotenv](https://github.com/theskumar/python-dotenv) | 1.2.5 | BSD-3-Clause |
+| [regex](https://github.com/mrabarnett/mrab-regex) | 2026.12.28 | Apache-2.0 AND CNRI-Python |
 | [requests](https://github.com/psf/requests) | 2.34.2 | Apache Software License |
 | [safetensors](https://github.com/huggingface/safetensors) | 0.8.0 | Apache Software License |
-| [sentencepiece](https://github.com/google/sentencepiece) | 0.2.2 | Apache-2.0 |
-| [starlette](https://github.com/Kludex/starlette) | 1.6.0 | BSD-3-Clause |
+| [sentencepiece](https://github.com/google/sentencepiece) | 0.2.3 | Apache-2.0 |
+| [starlette](https://github.com/Kludex/starlette) | 1.11.2 | BSD-3-Clause |
 | [sympy](https://sympy.org) | 1.14.0 | BSD License |
 | [tokenizers](https://github.com/huggingface/tokenizers) | 0.22.2 | Apache Software License |
 | [torch](https://pytorch.org) | 2.10.0 | BSD-3-Clause |
 | [torchaudio](https://github.com/pytorch/audio) | 2.10.0 | BSD License |
-| [tqdm](https://tqdm.github.io) | 4.70.1 | MPL-2.0 AND MIT |
+| [tqdm](https://tqdm.github.io) | 4.70.2 | MPL-2.0 AND MIT |
 | [transformers](https://github.com/huggingface/transformers) | 4.57.6 | Apache Software License |
 | [triton](https://github.com/triton-lang/triton/) | 3.6.0 | MIT License |
-| [typing-inspection](https://github.com/pydantic/typing-inspection) | 0.4.4 | MIT |
+| [typing-inspection](https://github.com/pydantic/typing-inspection) | 0.4.5 | MIT |
 | [typing_extensions](https://github.com/python/typing_extensions) | 4.16.0 | PSF-2.0 |
-| urllib3 | 2.8.0 | MIT |
-| [uvicorn](https://uvicorn.dev/) | 0.53.0 | BSD-3-Clause |
-| uvloop | 0.22.1 | Apache Software License, MIT License |
+| urllib3 | 2.8.1 | MIT |
+| [uvicorn](https://uvicorn.dev/) | 0.58.0 | BSD-3-Clause |
+| uvloop | 0.24.0 | Apache Software License, MIT License |
 | [watchfiles](https://github.com/samuelcolvin/watchfiles) | 1.3.0 | MIT License |
-| [websockets](https://github.com/python-websockets/websockets) | 17.1 | BSD-3-Clause |
-| [zipp](https://github.com/jaraco/zipp) | 4.1.0 | MIT |
+| [websockets](https://github.com/python-websockets/websockets) | 17.4 | BSD-3-Clause |
+| [zipp](https://github.com/jaraco/zipp) | 4.1.2 | MIT |
 
-## Web (255 packages)
+## Web (272 packages)
 
 | Package | Version | License |
 |---|---|---|
@@ -127,32 +131,38 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | [@babel/types](https://babel.dev/docs/en/next/babel-types) | 7.29.7 | MIT |
 | @bcoe/v8-coverage | 1.0.2 | MIT |
 | [@bramus/specificity](https://github.com/bramus/specificity#readme) | 2.4.2 | MIT |
+| @cacheable/memory | 2.2.0 | MIT |
+| @cacheable/utils | 2.5.0 | MIT |
 | [@csstools/color-helpers](https://github.com/csstools/postcss-plugins/tree/main/packages/color-helpers#readme) | 6.1.0 | MIT-0 |
 | [@csstools/css-calc](https://github.com/csstools/postcss-plugins/tree/main/packages/css-calc#readme) | 3.2.1 | MIT |
 | [@csstools/css-color-parser](https://github.com/csstools/postcss-plugins/tree/main/packages/css-color-parser#readme) | 4.1.9 | MIT |
 | [@csstools/css-parser-algorithms](https://github.com/csstools/postcss-plugins/tree/main/packages/css-parser-algorithms#readme) | 4.0.0 | MIT |
 | [@csstools/css-syntax-patches-for-csstree](https://github.com/csstools/postcss-plugins/tree/main/packages/css-syntax-patches-for-csstree#readme) | 1.1.6 | MIT-0 |
 | [@csstools/css-tokenizer](https://github.com/csstools/postcss-plugins/tree/main/packages/css-tokenizer#readme) | 4.0.0 | MIT |
+| [@dimforge/rapier3d-compat](https://rapier.rs) | 0.12.0 | Apache-2.0 |
 | @esbuild/linux-x64 | 0.28.1 | MIT |
 | [@eslint-community/eslint-utils](https://github.com/eslint-community/eslint-utils#readme) | 4.10.1 | MIT |
 | [@eslint-community/regexpp](https://github.com/eslint-community/regexpp#readme) | 4.12.2 | MIT |
-| [@eslint/config-array](https://github.com/eslint/rewrite/tree/main/packages/config-array#readme) | 0.23.5 | Apache-2.0 |
+| [@eslint/config-array](https://github.com/eslint/rewrite/tree/main/packages/config-array#readme) | 0.23.6 | Apache-2.0 |
 | [@eslint/config-helpers](https://github.com/eslint/rewrite/tree/main/packages/config-helpers#readme) | 0.7.0 | Apache-2.0 |
 | [@eslint/core](https://github.com/eslint/rewrite/tree/main/packages/core#readme) | 1.2.1 | Apache-2.0 |
 | [@eslint/js](https://eslint.org) | 10.0.1 | MIT |
 | [@eslint/object-schema](https://github.com/eslint/rewrite/tree/main/packages/object-schema#readme) | 3.0.5 | Apache-2.0 |
-| [@eslint/plugin-kit](https://github.com/eslint/rewrite/tree/main/packages/plugin-kit#readme) | 0.7.2 | Apache-2.0 |
+| [@eslint/plugin-kit](https://github.com/eslint/rewrite/tree/main/packages/plugin-kit#readme) | 0.7.3 | Apache-2.0 |
 | [@exodus/bytes](https://github.com/ExodusOSS/bytes) | 1.15.1 | MIT |
 | [@humanfs/core](https://github.com/humanwhocodes/humanfs#readme) | 0.19.2 | Apache-2.0 |
 | [@humanfs/node](https://github.com/humanwhocodes/humanfs#readme) | 0.16.8 | Apache-2.0 |
 | [@humanfs/types](https://github.com/humanwhocodes/humanfs#readme) | 0.15.0 | Apache-2.0 |
 | @humanwhocodes/module-importer | 1.0.1 | Apache-2.0 |
 | @humanwhocodes/retry | 0.4.3 | Apache-2.0 |
+| @isaacs/nonrecursive-glob-match | 1.1.9 | BlueOak-1.0.0 |
 | [@jridgewell/gen-mapping](https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping) | 0.3.13 | MIT |
 | [@jridgewell/remapping](https://github.com/jridgewell/sourcemaps/tree/main/packages/remapping) | 2.3.5 | MIT |
 | @jridgewell/resolve-uri | 3.1.2 | MIT |
 | [@jridgewell/sourcemap-codec](https://github.com/jridgewell/sourcemaps/tree/main/packages/sourcemap-codec) | 1.5.5 | MIT |
 | [@jridgewell/trace-mapping](https://github.com/jridgewell/sourcemaps/tree/main/packages/trace-mapping) | 0.3.31 | MIT |
+| [@keyv/bigmap](https://github.com/jaredwray/keyv) | 1.3.1 | MIT |
+| [@keyv/serialize](https://github.com/jaredwray/keyv) | 1.1.1 | MIT |
 | [@rolldown/pluginutils](https://rolldown.rs/) | 1.0.0-rc.3 | MIT |
 | [@rollup/rollup-linux-x64-gnu](https://rollupjs.org/) | 4.59.0 | MIT |
 | [@rollup/rollup-linux-x64-musl](https://rollupjs.org/) | 4.59.0 | MIT |
@@ -161,6 +171,7 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | [@testing-library/jest-dom](https://github.com/testing-library/jest-dom#readme) | 6.9.1 | MIT |
 | [@testing-library/react](https://github.com/testing-library/react-testing-library#readme) | 16.3.2 | MIT |
 | [@testing-library/user-event](https://github.com/testing-library/user-event#readme) | 14.6.1 | MIT |
+| [@tweenjs/tween.js](https://github.com/tweenjs/tween.js) | 23.1.3 | MIT |
 | [@types/aria-query](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/aria-query) | 5.0.4 | MIT |
 | [@types/babel__core](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/babel__core) | 7.20.5 | MIT |
 | [@types/babel__generator](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/babel__generator) | 7.27.0 | MIT |
@@ -174,25 +185,28 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node) | 24.12.0 | MIT |
 | [@types/react](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react) | 19.2.14 | MIT |
 | [@types/react-dom](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react-dom) | 19.2.3 | MIT |
-| [@typescript-eslint/eslint-plugin](https://typescript-eslint.io/packages/eslint-plugin) | 8.67.0 | MIT |
-| [@typescript-eslint/parser](https://typescript-eslint.io/packages/parser) | 8.67.0 | MIT |
-| [@typescript-eslint/project-service](https://typescript-eslint.io) | 8.67.0 | MIT |
-| [@typescript-eslint/scope-manager](https://typescript-eslint.io/packages/scope-manager) | 8.67.0 | MIT |
-| [@typescript-eslint/tsconfig-utils](https://typescript-eslint.io) | 8.67.0 | MIT |
-| [@typescript-eslint/type-utils](https://typescript-eslint.io) | 8.67.0 | MIT |
-| [@typescript-eslint/types](https://typescript-eslint.io) | 8.67.0 | MIT |
-| [@typescript-eslint/typescript-estree](https://typescript-eslint.io/packages/typescript-estree) | 8.67.0 | MIT |
-| [@typescript-eslint/utils](https://typescript-eslint.io/packages/utils) | 8.67.0 | MIT |
-| [@typescript-eslint/visitor-keys](https://typescript-eslint.io) | 8.67.0 | MIT |
+| [@types/stats.js](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/stats.js) | 0.17.4 | MIT |
+| [@types/three](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/three) | 0.187.0 | MIT |
+| [@types/webxr](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/webxr) | 0.5.24 | MIT |
+| [@typescript-eslint/eslint-plugin](https://typescript-eslint.io/packages/eslint-plugin) | 8.74.0 | MIT |
+| [@typescript-eslint/parser](https://typescript-eslint.io/packages/parser) | 8.74.0 | MIT |
+| [@typescript-eslint/project-service](https://typescript-eslint.io) | 8.74.0 | MIT |
+| [@typescript-eslint/scope-manager](https://typescript-eslint.io/packages/scope-manager) | 8.74.0 | MIT |
+| [@typescript-eslint/tsconfig-utils](https://typescript-eslint.io) | 8.74.0 | MIT |
+| [@typescript-eslint/type-utils](https://typescript-eslint.io) | 8.74.0 | MIT |
+| [@typescript-eslint/types](https://typescript-eslint.io) | 8.74.0 | MIT |
+| [@typescript-eslint/typescript-estree](https://typescript-eslint.io/packages/typescript-estree) | 8.74.0 | MIT |
+| [@typescript-eslint/utils](https://typescript-eslint.io/packages/utils) | 8.74.0 | MIT |
+| [@typescript-eslint/visitor-keys](https://typescript-eslint.io) | 8.74.0 | MIT |
 | [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#readme) | 5.1.4 | MIT |
-| [@vitest/coverage-v8](https://vitest.dev/guide/coverage) | 4.1.10 | MIT |
-| [@vitest/expect](https://vitest.dev/api/expect) | 4.1.10 | MIT |
-| [@vitest/mocker](https://github.com/vitest-dev/vitest/tree/main/packages/mocker) | 4.1.10 | MIT |
-| [@vitest/pretty-format](https://github.com/vitest-dev/vitest/tree/main/packages/pretty-format) | 4.1.10 | MIT |
-| [@vitest/runner](https://vitest.dev/api/advanced/runner) | 4.1.10 | MIT |
-| [@vitest/snapshot](https://vitest.dev/guide/snapshot) | 4.1.10 | MIT |
-| [@vitest/spy](https://vitest.dev/api/mock) | 4.1.10 | MIT |
-| [@vitest/utils](https://github.com/vitest-dev/vitest/tree/main/packages/utils) | 4.1.10 | MIT |
+| [@vitest/coverage-v8](https://vitest.dev/guide/coverage) | 4.1.12 | MIT |
+| [@vitest/expect](https://vitest.dev/api/expect) | 4.1.12 | MIT |
+| [@vitest/mocker](https://github.com/vitest-dev/vitest/tree/main/packages/mocker) | 4.1.12 | MIT |
+| [@vitest/pretty-format](https://github.com/vitest-dev/vitest/tree/main/packages/pretty-format) | 4.1.12 | MIT |
+| [@vitest/runner](https://vitest.dev/api/advanced/runner) | 4.1.12 | MIT |
+| [@vitest/snapshot](https://vitest.dev/guide/snapshot) | 4.1.12 | MIT |
+| [@vitest/spy](https://vitest.dev/api/mock) | 4.1.12 | MIT |
+| [@vitest/utils](https://github.com/vitest-dev/vitest/tree/main/packages/utils) | 4.1.12 | MIT |
 | [acorn](https://github.com/acornjs/acorn) | 8.18.0 | MIT |
 | [acorn-jsx](https://github.com/acornjs/acorn-jsx) | 5.3.2 | MIT |
 | [ajv](https://github.com/ajv-validator/ajv) | 6.15.0 | MIT |
@@ -204,12 +218,13 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | balanced-match | 4.0.4 | MIT |
 | baseline-browser-mapping | 2.11.20 | Apache-2.0 |
 | bidi-js | 1.0.3 | MIT |
-| brace-expansion | 5.0.9 | MIT |
+| brace-expansion | 5.0.13 | MIT |
 | browserslist | 4.28.8 | MIT |
+| cacheable | 2.5.0 | MIT |
 | caniuse-lite | 1.0.30001810 | CC-BY-4.0 |
-| [chai](http://chaijs.com) | 6.2.2 | MIT |
+| [chai](http://chaijs.com) | 6.3.0 | MIT |
 | [convert-source-map](https://github.com/thlorenz/convert-source-map) | 2.0.0 | MIT |
-| [cross-spawn](https://github.com/moxystudio/node-cross-spawn) | 7.0.6 | MIT |
+| [cross-spawn](https://github.com/moxystudio/node-cross-spawn) | 7.1.2 | MIT |
 | css-tree | 3.2.1 | MIT |
 | [css.escape](https://mths.be/cssescape) | 1.5.1 | MIT |
 | csstype | 3.2.3 | MIT |
@@ -221,12 +236,12 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | dom-accessibility-api | 0.5.16 | MIT |
 | dom-accessibility-api | 0.6.3 | MIT |
 | electron-to-chromium | 1.5.420 | ISC |
-| entities | 8.0.0 | BSD-2-Clause |
-| [es-module-lexer](https://github.com/guybedford/es-module-lexer#readme) | 2.3.0 | MIT |
+| entities | 9.0.0 | BSD-2-Clause |
+| [es-module-lexer](https://github.com/guybedford/es-module-lexer#readme) | 2.3.2 | MIT |
 | esbuild | 0.28.1 | MIT |
 | escalade | 3.2.0 | MIT |
 | escape-string-regexp | 4.0.0 | MIT |
-| [eslint](https://eslint.org) | 10.8.1 | MIT |
+| [eslint](https://eslint.org) | 10.15.0 | MIT |
 | [eslint-plugin-react-hooks](https://react.dev/) | 7.1.1 | MIT |
 | eslint-plugin-react-refresh | 0.5.4 | MIT |
 | [eslint-scope](https://github.com/eslint/js/blob/main/packages/eslint-scope/README.md) | 9.1.2 | BSD-2-Clause |
@@ -243,20 +258,24 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | [fast-json-stable-stringify](https://github.com/epoberezkin/fast-json-stable-stringify) | 2.1.0 | MIT |
 | fast-levenshtein | 2.0.6 | MIT |
 | [fdir](https://github.com/thecodrr/fdir#readme) | 6.5.0 | MIT |
-| file-entry-cache | 8.0.0 | MIT |
+| [fflate](https://101arrowz.github.io/fflate) | 0.8.4 | MIT |
+| file-entry-cache | 11.1.5 | MIT |
 | find-up | 5.0.0 | MIT |
-| flat-cache | 4.0.1 | MIT |
+| flat-cache | 6.1.23 | MIT |
 | [flatted](https://github.com/WebReflection/flatted#readme) | 3.4.4 | ISC |
 | [gensync](https://github.com/loganfsmyth/gensync) | 1.0.0-beta.2 | MIT |
 | glob-parent | 6.0.2 | ISC |
 | globals | 17.11.0 | MIT |
 | has-flag | 4.0.0 | MIT |
+| hashery | 1.5.1 | MIT |
 | hermes-estree | 0.25.1 | MIT |
 | hermes-parser | 0.25.1 | MIT |
+| [hookified](https://github.com/jaredwray/hookified#readme) | 1.15.1 | MIT |
+| [hookified](https://github.com/jaredwray/hookified#readme) | 2.2.0 | MIT |
 | html-encoding-sniffer | 6.0.0 | MIT |
 | [html-escaper](https://github.com/WebReflection/html-escaper) | 2.0.2 | MIT |
 | ignore | 5.3.2 | MIT |
-| ignore | 7.0.6 | MIT |
+| ignore | 7.0.16 | MIT |
 | [imurmurhash](https://github.com/jensyt/imurmurhash-js) | 0.1.4 | MIT |
 | indent-string | 4.0.0 | MIT |
 | [is-extglob](https://github.com/jonschlinkert/is-extglob) | 2.1.1 | MIT |
@@ -270,11 +289,10 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | js-tokens | 4.0.0 | MIT |
 | jsdom | 29.1.1 | MIT |
 | [jsesc](https://mths.be/jsesc) | 3.1.0 | MIT |
-| [json-buffer](https://github.com/dominictarr/json-buffer) | 3.0.1 | MIT |
 | [json-schema-traverse](https://github.com/epoberezkin/json-schema-traverse#readme) | 0.4.1 | MIT |
 | [json-stable-stringify-without-jsonify](https://github.com/samn/json-stable-stringify) | 1.0.1 | MIT |
 | [json5](http://json5.org/) | 2.2.3 | MIT |
-| [keyv](https://github.com/jaredwray/keyv) | 4.5.4 | MIT |
+| [keyv](https://github.com/jaredwray/keyv) | 5.6.0 | MIT |
 | [levn](https://github.com/gkz/levn) | 0.4.1 | MIT |
 | locate-path | 6.0.0 | MIT |
 | lru-cache | 11.5.1 | BlueOak-1.0.0 |
@@ -284,17 +302,18 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | magicast | 0.5.4 | MIT |
 | make-dir | 4.0.0 | MIT |
 | [mdn-data](https://developer.mozilla.org) | 2.27.1 | CC0-1.0 |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer) | 1.1.1 | MIT |
 | min-indent | 1.0.1 | MIT |
-| minimatch | 10.2.6 | BlueOak-1.0.0 |
+| minimatch | 11.0.21 | BlueOak-1.0.0 |
 | ms | 2.1.3 | MIT |
 | nanoid | 3.3.18 | MIT |
 | natural-compare | 1.4.0 | MIT |
 | node-releases | 2.0.54 | MIT |
-| [obug](https://github.com/sxzz/obug#readme) | 2.1.3 | MIT |
+| [obug](https://github.com/sxzz/obug#readme) | 2.2.1 | MIT |
 | [optionator](https://github.com/gkz/optionator) | 0.9.4 | MIT |
 | p-limit | 3.1.0 | MIT |
 | p-locate | 5.0.0 | MIT |
-| [parse5](https://parse5.js.org) | 8.0.1 | MIT |
+| [parse5](https://parse5.js.org) | 8.1.1 | MIT |
 | path-exists | 4.0.0 | MIT |
 | path-key | 3.1.1 | MIT |
 | pathe | 2.0.3 | MIT |
@@ -304,6 +323,7 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | [prelude-ls](http://preludels.com) | 1.2.1 | MIT |
 | pretty-format | 27.5.1 | MIT |
 | [punycode](https://mths.be/punycode) | 2.3.1 | MIT |
+| [qified](https://github.com/jaredwray/qified#readme) | 0.10.1 | MIT |
 | [react](https://react.dev/) | 19.2.4 | MIT |
 | [react-dom](https://react.dev/) | 19.2.4 | MIT |
 | [react-is](https://reactjs.org/) | 17.0.2 | MIT |
@@ -313,21 +333,22 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | [rollup](https://rollupjs.org/) | 4.59.0 | MIT |
 | saxes | 6.0.0 | ISC |
 | [scheduler](https://react.dev/) | 0.27.0 | MIT |
-| semver | 6.3.1 | ISC |
-| semver | 7.8.5 | ISC |
+| semver | 6.3.2 | ISC |
+| semver | 7.8.6 | ISC |
 | shebang-command | 2.0.0 | MIT |
 | shebang-regex | 3.0.0 | MIT |
 | [siginfo](https://github.com/emilbayes/siginfo#readme) | 2.0.0 | ISC |
-| [source-map-js](https://github.com/7rulnik/source-map-js) | 1.2.1 | BSD-3-Clause |
+| [source-map-js](https://github.com/7rulnik/source-map-js) | 1.2.2 | BSD-3-Clause |
 | stackback | 0.0.2 | MIT |
-| std-env | 4.1.0 | MIT |
+| std-env | 4.3.0 | MIT |
 | strip-indent | 3.0.0 | MIT |
 | supports-color | 7.2.0 | MIT |
 | [symbol-tree](https://github.com/jsdom/js-symbol-tree#symbol-tree) | 3.2.4 | MIT |
+| [three](https://threejs.org/) | 0.187.0 | MIT |
 | tinybench | 2.9.0 | MIT |
-| [tinyexec](https://github.com/tinylibs/tinyexec#readme) | 1.2.4 | MIT |
+| [tinyexec](https://github.com/tinylibs/tinyexec#readme) | 1.4.0 | MIT |
 | [tinyglobby](https://superchupu.dev/tinyglobby) | 0.2.15 | MIT |
-| [tinyrainbow](https://github.com/tinylibs/tinyrainbow#readme) | 3.1.0 | MIT |
+| [tinyrainbow](https://github.com/tinylibs/tinyrainbow#readme) | 3.2.0 | MIT |
 | [tldts](https://github.com/remusao/tldts#readme) | 7.4.6 | MIT |
 | [tldts-core](https://github.com/remusao/tldts#readme) | 7.4.6 | MIT |
 | [tough-cookie](https://github.com/salesforce/tough-cookie) | 6.0.1 | BSD-3-Clause |
@@ -335,13 +356,13 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | ts-api-utils | 2.5.0 | MIT |
 | [type-check](https://github.com/gkz/type-check) | 0.4.0 | MIT |
 | [typescript](https://www.typescriptlang.org/) | 5.9.3 | Apache-2.0 |
-| [typescript-eslint](https://typescript-eslint.io/packages/typescript-eslint) | 8.67.0 | MIT |
-| [undici](https://undici.nodejs.org) | 7.29.0 | MIT |
+| [typescript-eslint](https://typescript-eslint.io/packages/typescript-eslint) | 8.74.0 | MIT |
+| [undici](https://undici.nodejs.org) | 7.30.2 | MIT |
 | [undici-types](https://undici.nodejs.org) | 7.16.0 | MIT |
 | update-browserslist-db | 1.3.2 | MIT |
 | [uri-js](https://github.com/garycourt/uri-js) | 4.4.1 | BSD-2-Clause |
-| [vite](https://vite.dev) | 7.3.6 | MIT |
-| [vitest](https://vitest.dev) | 4.1.10 | MIT |
+| [vite](https://vite.dev) | 7.3.8 | MIT |
+| [vitest](https://vitest.dev) | 4.1.12 | MIT |
 | w3c-xmlserializer | 5.0.0 | MIT |
 | webidl-conversions | 8.0.1 | BSD-2-Clause |
 | whatwg-mimetype | 5.0.0 | MIT |
@@ -353,5 +374,321 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | xmlchars | 2.2.0 | MIT |
 | yallist | 3.1.1 | ISC |
 | yocto-queue | 0.1.0 | MIT |
-| [zod](https://zod.dev) | 4.4.3 | MIT |
+| [zod](https://zod.dev) | 4.6.7 | MIT |
 | zod-validation-error | 4.0.2 | MIT |
+
+## License texts for code compiled into `apps/web/dist`
+
+The prebuilt web UI redistributes these components, so their full
+license texts are included here.
+
+### react
+
+```text
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### react-dom
+
+```text
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### scheduler
+
+```text
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### three
+
+```text
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### Draco decoder (https://github.com/google/draco, bundled through three)
+
+```text
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+```
+
+### meshoptimizer decoder (https://github.com/zeux/meshoptimizer, bundled through three)
+
+```text
+MIT License
+
+Copyright (C) 2016-2026, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
