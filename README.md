@@ -116,7 +116,7 @@ opt-in の開発者向け機能です。安定性の約束はありません。
 | Creative Bible | API から利用できますが、完結した UI は提供しません |
 | Agent handshake / broker | 開発者向けの scaffold です |
 
-Desktop Shell は v1.0 の成果物にも約束にも含みません（v1.1 へ延期）。
+Desktop Shell は v1.0 の成果物にも約束にも含みません。v1.1 からは配布 tar.gz とは別に提供します（tar.gz には含みません）。
 
 ### バージョン
 
@@ -288,12 +288,14 @@ pip install -r requirements.txt --no-cache-dir
 ### ポート既に使用中エラー
 
 ```bash
-# 異なるポートで起動
-API_PORT=8001 ./scripts/run_api_dev.sh
+# 異なるポートで起動（.env の API_PORT が優先されるので、.env の値を変える）
+#   .env: API_PORT=8001
+./scripts/run_api_dev.sh
 
 # または使用中のプロセスを確認（macOS/Linux）
 lsof -i :8000
-kill -9 <PID>
+# 自分が起動した Studio だと確かめてから、通常の終了で止める
+kill <PID>
 ```
 
 ### Node.js パッケージエラー

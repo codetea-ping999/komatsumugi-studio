@@ -1163,7 +1163,7 @@ export function PromptForm({
             <input
               type="text"
               name="loraPath"
-              placeholder="./models/loras/mai.safetensors"
+              placeholder="./models/loras/my-character.safetensors"
               value={formValues.loraPath}
               onChange={(event) => setFieldValue("loraPath", event.target.value)}
               disabled={disabled}
