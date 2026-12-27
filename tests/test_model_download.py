@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -323,6 +324,60 @@ class SpawnDownloadTests(unittest.TestCase):
         ):
             model_download.spawn_download(ModelDownloadSpec.model_validate(_spec()), Path(tmp))
         self.assertEqual(popen.call_args.kwargs["env"]["HF_HUB_DISABLE_XET"], "1")
+
+    def test_a_finished_download_exits_cleanly_while_the_api_runs(self) -> None:
+        # The API keeps its end of stdin open, so the child must be able to exit
+        # while its parent watch is still waiting on that pipe.
+        body = b"{}"
+
+        class Hub(BaseHTTPRequestHandler):
+            def _reply(self, payload: bytes, content_type: str) -> None:
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(payload)))
+                self.send_header("ETag", '"abc123"')
+                self.send_header("X-Repo-Commit", _REVISION)
+                self.end_headers()
+                if self.command == "GET":
+                    self.wfile.write(payload)
+
+            def do_GET(self) -> None:
+                if self.path.startswith("/api/models/"):
+                    info = {
+                        "id": "example/tiny",
+                        "sha": _REVISION,
+                        "siblings": [{"rfilename": "model_index.json"}],
+                    }
+                    self._reply(json.dumps(info).encode(), "application/json")
+                else:
+                    self._reply(body, "application/octet-stream")
+
+            do_HEAD = do_GET
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        with TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Hub) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            endpoint = f"http://127.0.0.1:{server.server_address[1]}"
+            try:
+                with mock.patch.dict(os.environ, {"HF_ENDPOINT": endpoint, "HF_HUB_OFFLINE": "0"}):
+                    child = model_download.spawn_download(
+                        ModelDownloadSpec.model_validate(_spec()), Path(tmp)
+                    )
+                assert isinstance(child, model_download._SubprocessDownload)
+                process = child._process
+                try:
+                    returncode = process.wait(timeout=60)
+                    self.assertEqual(returncode, 0, child.error_output())
+                    self.assertEqual((Path(tmp) / "model_index.json").read_bytes(), body)
+                finally:
+                    process.kill()
+                    process.wait()
+                    if process.stdin is not None:
+                        process.stdin.close()
+            finally:
+                server.shutdown()
 
     def test_the_child_exits_when_the_api_dies_without_stopping_it(self) -> None:
         # A server that accepts the connection and never answers keeps the real

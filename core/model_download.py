@@ -557,7 +557,11 @@ def _exit_when_parent_dies() -> None:
     """End this child process once the API holding the other end of stdin is gone."""
 
     def watch() -> None:
-        sys.stdin.buffer.read()
+        # Read the descriptor directly. A thread blocked in sys.stdin holds its
+        # buffer lock, and Python aborts at exit when it cannot take that lock,
+        # so a finished download would be reported as failed.
+        while os.read(0, 1024):
+            pass
         os._exit(1)
 
     threading.Thread(target=watch, daemon=True, name="parent-watch").start()
