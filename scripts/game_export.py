@@ -189,7 +189,8 @@ def place_pack(pack: Path, parent: Path, folder_name: str | None) -> dict[str, A
             partial = target.with_name(target.name + ".part")
             partial.write_bytes(data)
             partial.replace(target)
-            written += 1
+            # Its date changes every time, which is not news to anyone.
+            written += relative != "manifest.json"
     leftover = sorted(name for name in known if name not in new and (folder / name).is_file())
     return {"folder": folder, "written": written, "same": same, "kept": kept, "leftover": leftover}
 

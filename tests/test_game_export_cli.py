@@ -60,6 +60,7 @@ class GameExportCommandTests(StudioCase):
             code, output = self.export()
             self.assertEqual(code, 0, output)
             self.assertIn("model_wooden_box_001_BaseColor.png", output)
+        self.assertIn("書き込み 0", output)
         self.assertEqual(texture.read_bytes(), b"painted over")
         self.assertEqual(first.read_bytes(), original)
         self.assertEqual(sidecar.read_text(), "engine settings")
