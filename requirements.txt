@@ -7,6 +7,9 @@ torchaudio~=2.11.1
 diffusers~=0.43.0
 transformers>=5.27.1,<6
 sentencepiece>=0.2.0
+# transformers 5 needs protobuf to read the T5 spiece.model of CogVideoX, and
+# releases before 7.36 cannot load the definition bundled with sentencepiece.
+protobuf>=7.36.2
 accelerate>=1.16.0
 peft>=0.22.0,<1
 safetensors>=0.7.0

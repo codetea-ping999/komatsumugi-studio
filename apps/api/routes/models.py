@@ -66,6 +66,10 @@ class ModelSummary(BaseModel):
         ),
     )
     supports_negative_prompt: bool = True
+    lora_base_model: str | None = Field(
+        default=None,
+        description="Image models only: the base_model of the LoRAs that fit this model.",
+    )
     download: ModelDownloadInfo | None = Field(
         default=None,
         description=(
@@ -111,6 +115,11 @@ def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
             resolve_image_pipeline_family(manifest.pipeline_class).supports_negative_prompt
             if manifest.media_type == "image"
             else True
+        ),
+        lora_base_model=(
+            resolve_image_pipeline_family(manifest.pipeline_class).lora_base_model
+            if manifest.media_type == "image"
+            else None
         ),
         download=_download_info(manifest),
     )

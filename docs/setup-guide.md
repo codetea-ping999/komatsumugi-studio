@@ -66,6 +66,16 @@ pip install --upgrade pip setuptools wheel
 pip install -r requirements.txt
 ```
 
+Windows で NVIDIA GPU を使う場合は、`requirements.txt` だけでは CPU 版の `torch` が入ります。
+`pip install -r requirements.txt` の前に、CUDA 版を入れてください。
+
+```powershell
+pip install "torch~=2.16.0" "torchaudio~=2.11.1" --index-url https://download.pytorch.org/whl/cu134
+```
+
+入った版は `python -c "import torch; print(torch.__version__, torch.cuda.is_available())"` で
+確かめられます。`+cu134` と `True` が表示されれば、GPU を使えます。
+
 ### 2. Web 環境
 
 ```bash

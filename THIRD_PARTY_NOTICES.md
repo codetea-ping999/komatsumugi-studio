@@ -13,7 +13,7 @@ The release artifact ships no Python packages and no `node_modules`: it carries
 installed by the operator at install time; the web packages below are build-time
 dependencies, some of which are compiled into `apps/web/dist`.
 
-## Python (92 packages)
+## Python (93 packages)
 
 | Package | Version | License |
 |---|---|---|
@@ -80,6 +80,7 @@ dependencies, some of which are compiled into `apps/web/dist`.
 | [peft](https://github.com/huggingface/peft) | 0.22.0 | Apache Software License |
 | [pillow](https://python-pillow.org) | 13.0.0 | MIT-CMU |
 | [pluggy](https://github.com/pytest-dev/pluggy) | 1.7.0 | MIT License |
+| [protobuf](https://developers.google.com/protocol-buffers/) | 7.37.1 | BSD-3-Clause |
 | [psutil](https://github.com/giampaolo/psutil) | 7.2.2 | BSD-3-Clause |
 | [pydantic](https://github.com/pydantic/pydantic) | 2.14.4 | MIT |
 | [pydantic_core](https://github.com/pydantic/pydantic) | 2.50.5 | MIT |
