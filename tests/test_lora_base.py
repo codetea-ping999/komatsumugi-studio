@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -62,7 +63,10 @@ class _Service:
 
     def __init__(self, pipeline_class: str | None = None) -> None:
         self.manifest = SimpleNamespace(
-            default_params={}, public_model_id="noobai", pipeline_class=pipeline_class
+            default_params={},
+            public_model_id="noobai",
+            pipeline_class=pipeline_class,
+            runtime="diffusers",
         )
 
     def get_manifest(self, *_args, **_kwargs):
@@ -87,6 +91,17 @@ def test_generation_stops_with_a_short_reason(tmp_path) -> None:
     xl = _write_lora(tmp_path / "xl.safetensors", {_KOHYA: [16, 2048]})
     with pytest.raises(ValueError, match="is made for SDXL.*needs FLUX"):
         _generate(tmp_path, xl, "FluxPipeline")
+
+
+def test_an_unfit_lora_is_named_before_missing_peft(tmp_path, monkeypatch) -> None:
+    # Installing PEFT would not make this LoRA fit, so say that first.
+    monkeypatch.setitem(sys.modules, "peft", None)
+    old = _write_lora(tmp_path / "old.safetensors", {_KOHYA: [16, 768]})
+    with pytest.raises(ValueError, match="is made for SD 1.5"):
+        _generate(tmp_path, old)
+    xl = _write_lora(tmp_path / "xl.safetensors", {_KOHYA: [16, 2048]})
+    with pytest.raises(RuntimeError, match="needs the PEFT package"):
+        _generate(tmp_path, xl)
 
 
 @pytest.mark.parametrize("shape", [[16, 2048], [16, 999]])
