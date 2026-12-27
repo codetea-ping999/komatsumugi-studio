@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
+import { FavoriteButton, type FavoriteChange } from "./FavoriteButton";
 import { ImageTakeComparison } from "./ImageTakeComparison";
 import { Model3DFactsPanel, type Model3DRework } from "./Model3DFacts";
 import {
@@ -50,6 +51,7 @@ type AssetDetailPanelProps = {
   onExport: () => void;
   onReworkModel?: (work: Model3DRework) => void;
   onBindProject: () => void;
+  onFavoriteChange: FavoriteChange;
   onSubmitFeedback: (values: FeedbackFormValues) => Promise<boolean>;
 };
 
@@ -79,6 +81,7 @@ export function AssetDetailPanel({
   onExport,
   onReworkModel,
   onBindProject,
+  onFavoriteChange,
   onSubmitFeedback,
 }: AssetDetailPanelProps) {
   const t = useT();
@@ -162,6 +165,7 @@ export function AssetDetailPanel({
         {detail.media_type === "image" && detail.parent_asset_id && (
           <ImageTakeComparison detail={detail} sourceId={detail.parent_asset_id} />
         )}
+        <FavoriteButton item={detail} onChange={onFavoriteChange} />
         <div className="asset-actions">
           <button
             type="button"

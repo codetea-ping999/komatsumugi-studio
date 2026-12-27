@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from apps.api.dependencies import get_services
 from apps.api.routes.gallery_tags import (
@@ -81,6 +81,7 @@ class GalleryItemResponse(BaseModel):
     batch_id: str | None = None
     batch_label: str | None = None
     tags: list[str] = Field(default_factory=list)
+    favorite: bool = False
 
 
 class GalleryAssetDetailResponse(GalleryItemResponse):
@@ -163,6 +164,12 @@ class BindAssetProjectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     project_id: str | None = None
+
+
+class SetFavoriteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    favorite: StrictBool
 
 
 class AutoTagRulesPayload(BaseModel):
@@ -334,6 +341,7 @@ def _serialize_gallery_item(
         batch_id=batch_id,
         batch_label=batch_label,
         tags=asset.tags,
+        favorite=asset.favorite,
     )
 
 
@@ -625,6 +633,7 @@ class GalleryPage(BaseModel):
     total: int
     tag_counts: dict[str, int]
     untagged_count: int
+    favorite_count: int
     related_counts: dict[str, int]
     cover_path: str | None
 
@@ -648,6 +657,7 @@ def browse_gallery(
     batch_id: str | None = None,
     tag: list[str] = Query(default=[]),
     untagged: bool = False,
+    favorite: bool = False,
     target: SearchTarget = "all",
     days: int = Query(0, ge=0, le=3650),
     order: Literal[
@@ -671,10 +681,13 @@ def browse_gallery(
     items = _sort_gallery_items(items, order)
     counts = Counter(name for item in items for name in dict.fromkeys(item.tags))
     untagged_count = sum(not item.tags for item in items)
+    favorite_count = sum(item.favorite for item in items)
     required = set(tag)
     matches = [
         item for item in items
-        if (not untagged or not item.tags) and required.issubset(item.tags)
+        if (not untagged or not item.tags)
+        and (not favorite or item.favorite)
+        and required.issubset(item.tags)
     ]
     related = Counter(
         name for item in matches for name in dict.fromkeys(item.tags) if name not in required
@@ -689,6 +702,7 @@ def browse_gallery(
         total=len(matches),
         tag_counts=dict(counts.most_common()),
         untagged_count=untagged_count,
+        favorite_count=favorite_count,
     )
 
 
@@ -923,6 +937,18 @@ def update_gallery_tags(
     updated = saved[0] if saved else asset
     # Keep the gallery's generation order stable while organizing older works.
     return _serialize_gallery_item(updated, services)
+
+
+@router.put("/{asset_id}/favorite", response_model=GalleryItemResponse)
+def set_gallery_favorite(
+    asset_id: str,
+    req: SetFavoriteRequest,
+    services: ApplicationServices = Depends(get_services),
+) -> GalleryItemResponse:
+    asset = services.asset_repository.set_favorite(asset_id, req.favorite)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Gallery asset not found")
+    return _serialize_gallery_item(asset, services)
 
 
 @router.get("/job/{job_id}", response_model=GalleryAssetDetailResponse)

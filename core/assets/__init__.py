@@ -47,6 +47,7 @@ class Asset:
     lineage: list[str] = field(default_factory=list)
     export_paths: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    favorite: bool = False
     metadata: dict[str, Any] = field(default_factory=dict)
     created_at: datetime = field(default_factory=_now)
     updated_at: datetime = field(default_factory=_now)
@@ -73,6 +74,7 @@ class Asset:
             "lineage": list(self.lineage),
             "export_paths": list(self.export_paths),
             "tags": list(self.tags),
+            "favorite": self.favorite,
             "metadata": dict(self.metadata),
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
@@ -167,6 +169,7 @@ class AssetRepository:
                 lineage=lineage,
                 export_paths=export_paths,
                 tags=tags,
+                favorite=existing.favorite if existing is not None else False,
                 metadata=metadata,
                 created_at=existing.created_at if existing is not None else job.created_at,
                 updated_at=existing.updated_at if existing is not None else _now(),
@@ -254,6 +257,19 @@ class AssetRepository:
         if limit is not None:
             return assets[:limit]
         return assets
+
+    def set_favorite(self, asset_id: str, favorite: bool) -> Asset | None:
+        """Mark or unmark a favorite without moving the work in the gallery."""
+
+        with self._write_lock:
+            asset = self.get(asset_id)
+            if asset is None:
+                return None
+            if asset.favorite != favorite:
+                # updated_at stays as it is: liking a work must not reorder lists.
+                asset.favorite = favorite
+                self._save_asset(asset)
+            return asset
 
     def bind_project(self, asset_id: str, project_id: str | None) -> Asset | None:
         asset = self.get(asset_id)
@@ -418,6 +434,7 @@ class AssetRepository:
             lineage=list(data.get("lineage", [])),
             export_paths=list(data.get("export_paths", [])),
             tags=list(data.get("tags", [])),
+            favorite=data.get("favorite") is True,
             metadata=dict(data.get("metadata", {})),
             created_at=ensure_utc(datetime.fromisoformat(data["created_at"])),
             updated_at=ensure_utc(datetime.fromisoformat(data["updated_at"])),
@@ -498,6 +515,7 @@ class AssetRepository:
             "lineage": list(asset.lineage),
             "export_paths": list(asset.export_paths),
             "tags": list(asset.tags),
+            "favorite": asset.favorite,
             "metadata": dict(asset.metadata),
             "created_at": asset.created_at,
         }
