@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+import os
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
@@ -17,6 +19,7 @@ from core.model_readiness import (
     supports_local_install,
 )
 from core.models import ModelManifest
+from core.models.audio_runtimes import list_voicevox_voices
 from core.models.image_pipelines import resolve_image_pipeline_family
 from core.schemas.generation import MediaType
 
@@ -95,6 +98,25 @@ class ModelsResponse(BaseModel):
     models: list[ModelSummary] = Field(default_factory=list)
 
 
+class ModelVoice(BaseModel):
+    """One voice a speech engine offers."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, description="Value to send as ``params.voice``.")
+    name: str
+    style: str = ""
+
+
+class ModelVoicesResponse(BaseModel):
+    """Voices reported by the running engine, and the one used when none is chosen."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    voices: list[ModelVoice] = Field(default_factory=list)
+    default_voice: str
+
+
 def _serialize_manifest(manifest: ModelManifest) -> ModelSummary:
     readiness = evaluate_manifest_availability(manifest)
     setup = missing_runtime_setup(manifest.runtime)
@@ -165,4 +187,49 @@ def list_models(
 
     return ModelsResponse(
         models=[_serialize_manifest(manifest) for manifest in manifests]
+    )
+
+
+@router.get(
+    "/{model_id}/voices",
+    response_model=ModelVoicesResponse,
+    summary="List the voices of a running VOICEVOX engine",
+)
+def list_model_voices(
+    model_id: str,
+    services: ApplicationServices = Depends(get_services),
+) -> ModelVoicesResponse:
+    """Ask the engine which voices are installed; the runtime is not loaded.
+
+    Only VOICEVOX decides its voices at run time. Other speech models declare
+    theirs in ``default_params.voices``, which ``GET /models`` already returns.
+    """
+
+    try:
+        manifest = services.model_service.get_manifest(model_id, "audio")
+    except Exception as exc:  # resolver raises its own not-found errors
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    if manifest.runtime != "voicevox_http":
+        raise HTTPException(
+            status_code=422,
+            detail=f"Model {model_id!r} does not list its voices from an engine.",
+        )
+    base_url = os.getenv("VOICEVOX_BASE_URL", "").strip() or manifest.remote_ref or ""
+    try:
+        voices = list_voicevox_voices(base_url)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="VOICEVOX endpoint configuration is invalid or disallowed.",
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+    return ModelVoicesResponse(
+        voices=[
+            ModelVoice(id=str(voice_id), name=name, style=style)
+            for voice_id, name, style in voices
+        ],
+        default_voice=str(manifest.default_params.get("speaker_id", 1)),
     )

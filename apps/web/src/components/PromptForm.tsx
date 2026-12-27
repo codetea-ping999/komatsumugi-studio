@@ -1,6 +1,7 @@
 import {
   audioTaskOf,
   audioTasks,
+  listsVoicesFromEngine,
   modelVoices,
   preferredAudioModel,
   preferredModel as pickPreferredModel,
@@ -9,6 +10,8 @@ import {
   voiceMismatchNote,
   type AudioTask,
 } from "../lib/audioTasks";
+import { useEngineVoices } from "../hooks/useEngineVoices";
+import { groupByCharacter, resolveEngineVoice } from "../lib/engineVoices";
 import { isPlaceholderModel, placeholderNote } from "../lib/placeholderModels";
 import { needsEnglishPrompt } from "../lib/promptLanguage";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -290,7 +293,16 @@ export function PromptForm({
   const isSpeech = audioTask === "text-to-speech";
   const isSoundEffect = audioTask === "text-to-sound-effect";
   const voices = isSpeech ? modelVoices(selectedModel) : [];
-  const voice = isSpeech ? resolveVoice(selectedModel, formValues.voice) : "";
+  const hasEngineVoices = isSpeech && listsVoicesFromEngine(selectedModel);
+  const engineVoices = useEngineVoices(
+    hasEngineVoices && selectedModel?.isAvailable ? selectedModel.id : "",
+  );
+  const engineVoiceList = engineVoices.list?.voices ?? [];
+  const voice = hasEngineVoices
+    ? resolveEngineVoice(engineVoices.list, engineVoices.failed, formValues.voice)
+    : isSpeech
+      ? resolveVoice(selectedModel, formValues.voice)
+      : "";
   const voiceNote = isSpeech ? voiceMismatchNote(voice, formValues.prompt) : null;
   const promptErrorId = `${formId ?? "prompt-form"}-prompt-error`;
   const imageFormatValue = resolveImageFormatPreset(
@@ -799,7 +811,7 @@ export function PromptForm({
         <div>
           <h3>{t("声の設定")}</h3>
           <p>
-            {voices.length > 0
+            {voices.length > 0 || engineVoiceList.length > 0
               ? t("声と、読む速さを選びます")
               : t("読む速さを選びます。声は読み上げソフトの標準の声です")}
           </p>
@@ -821,6 +833,31 @@ export function PromptForm({
                 </option>
               ))}
             </select>
+          </label>
+        ) : null}
+        {engineVoiceList.length > 0 ? (
+          <label className="field-group">
+            <span>{t("声の種類")}</span>
+            <select
+              name="voice"
+              value={voice}
+              onChange={(event) => setFieldValue("voice", event.target.value)}
+              aria-describedby="engine-voice-help"
+              disabled={disabled}
+            >
+              {groupByCharacter(engineVoiceList).map(([name, styles]) => (
+                <optgroup key={name} label={name}>
+                  {styles.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.style ? `${option.name}（${option.style}）` : option.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <small id="engine-voice-help" className="field-help">
+              {t("利用条件はキャラクターごとに違います。公開する前に VOICEVOX の規約を確認してください。")}
+            </small>
           </label>
         ) : null}
         <label className="field-group">
@@ -845,6 +882,14 @@ export function PromptForm({
           </small>
         </label>
       </div>
+      {engineVoices.failed ? (
+        <div className="model-availability-note" role="status">
+          <p>{t("声の一覧を読み込めませんでした。このまま生成すると、標準の声になります。")}</p>
+          <button type="button" className="secondary-button" onClick={engineVoices.retry}>
+            {t("声の一覧を読み込み直す")}
+          </button>
+        </div>
+      ) : null}
       {voiceNote ? (
         <p className="model-availability-note" role="status">
           {t(voiceNote)}

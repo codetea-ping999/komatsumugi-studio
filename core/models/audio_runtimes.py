@@ -61,6 +61,8 @@ _KOKORO_DEFAULT_VOICES = {
 # back from the wav the engine returns, this is only what we advertise up front.
 _VOICEVOX_SAMPLE_RATE = 24_000
 _VOICEVOX_TIMEOUT_SECONDS = 60.0
+# A screen waits for the voice list, so it must not wait as long as synthesis.
+_VOICEVOX_LIST_TIMEOUT_SECONDS = 5.0
 _MIN_SPEECH_SPEED = 0.5
 _MAX_SPEECH_SPEED = 2.0
 _MIN_SPEECH_PITCH = -0.15
@@ -484,6 +486,19 @@ def _fetch_voicevox_speakers(
 
     labels: list[str] = []
     lookup: dict[str, int] = {}
+    for style_id, name, style_name in _voicevox_styles(speakers):
+        label = f"{style_id} {name} ({style_name})" if style_name else f"{style_id} {name}"
+        labels.append(label)
+        for key in (label, name, f"{name} ({style_name})", str(style_id)):
+            if key:
+                lookup.setdefault(key.lower(), style_id)
+    return labels, lookup, None
+
+
+def _voicevox_styles(speakers: Any) -> list[tuple[int, str, str]]:
+    """Flatten the engine's speaker table into ``(style id, character, style)``."""
+
+    styles: list[tuple[int, str, str]] = []
     for speaker in speakers if isinstance(speakers, list) else []:
         if not isinstance(speaker, dict):
             continue
@@ -491,14 +506,36 @@ def _fetch_voicevox_speakers(
         for style in speaker.get("styles", []) or []:
             if not isinstance(style, dict) or "id" not in style:
                 continue
-            style_id = int(style["id"])
-            style_name = str(style.get("name", "")).strip()
-            label = f"{style_id} {name} ({style_name})" if style_name else f"{style_id} {name}"
-            labels.append(label)
-            for key in (label, name, f"{name} ({style_name})", str(style_id)):
-                if key:
-                    lookup.setdefault(key.lower(), style_id)
-    return labels, lookup, None
+            styles.append((int(style["id"]), name, str(style.get("name", "")).strip()))
+    return styles
+
+
+def list_voicevox_voices(
+    base_url: str,
+    *,
+    timeout_seconds: float = _VOICEVOX_LIST_TIMEOUT_SECONDS,
+) -> list[tuple[int, str, str]]:
+    """Ask a running engine for its voices without loading the runtime.
+
+    Raises ``RuntimeError`` when the engine does not answer with a speaker table,
+    and ``ValueError`` when the endpoint itself is not allowed.
+    """
+
+    import httpx
+
+    resolved_base_url = resolve_audio_endpoint(base_url)
+    origin = audio_endpoint_origin(resolved_base_url)
+    try:
+        response = httpx.get(
+            f"{resolved_base_url}/speakers", timeout=timeout_seconds, trust_env=False
+        )
+        response.raise_for_status()
+        voices = _voicevox_styles(response.json())
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError) as exc:
+        raise RuntimeError(f"Could not read the voices from VOICEVOX at {origin}.") from exc
+    if not voices:
+        raise RuntimeError(f"VOICEVOX at {origin} reported no voices.")
+    return voices
 
 
 def _resolve_voicevox_speaker(
@@ -748,6 +785,7 @@ __all__ = [
     "build_cloud_http_speech_runtime",
     "build_kokoro_runtime",
     "build_voicevox_runtime",
+    "list_voicevox_voices",
     "cloud_endpoint_origin",
     "decode_wav_bytes",
     "resolve_audio_endpoint",

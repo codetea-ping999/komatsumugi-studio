@@ -54,6 +54,11 @@ export function resolveVoice(model: ModelOption | undefined, chosen: string): st
   return typeof fallback === "string" && voices.includes(fallback) ? fallback : (voices[0] ?? "");
 }
 
+/** VOICEVOX decides its voices when it starts, so they are asked for, not declared. */
+export function listsVoicesFromEngine(model: ModelOption | undefined): boolean {
+  return typeof model?.defaultParams.speaker_id === "number";
+}
+
 const voiceLanguages: Record<string, string> = {
   j: "日本語",
   a: "英語（アメリカ）",
