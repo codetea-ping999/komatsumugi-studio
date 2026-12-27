@@ -107,6 +107,9 @@ opt-in の開発者向け機能です。安定性の約束はありません。
 |---|---|
 | FLUX.1-dev Image | 画面から取得できますが、先に Hugging Face での利用条件への同意とサインインが必要。非商用ライセンスです。negative prompt は使われません。Apple M1 Max での実測は未実施です |
 | MusicGen（音楽生成） | Small と Melody は画面から取得できます（非商用ライセンス）。Medium と Long-form は画面から取得できず、手動の配置が必要です |
+| ACE-Step 1.5 Turbo（歌入りの音楽生成） | 別途インストールした ACE-Step と専用の Python 環境が必要 |
+| ACE Music V1 Flash（歌入りの音楽生成、[ACE Music](https://acemusic.ai)） | 別途インストールした Flash と専用の Python 環境が必要 |
+| Stable Audio 3 Medium（歌のない音楽と効果音の生成、Powered by Stability AI） | Hugging Face での規約同意、実 weight、専用の Python 環境、NVIDIA GPU が必要 |
 | CogVideoX / learned video | CogVideoX-2B は「準備」画面から取得できます。**learned runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。信頼できるバンドルのみ `MODELS_ROOT` に置いてください** |
 | 実 TTS（kokoro / VOICEVOX / cloud） | VOICEVOX は別アプリで、インストールして起動しておく必要があります。kokoro と cloud は画面から有効にできず、manifest の編集が必要です |
 | 実 LLM（GGUF / OpenAI 互換 endpoint） | 既定の Story Engine は template runtime です。実 LLM は画面から有効にできず、manifest の編集とモデルの配置が必要です |

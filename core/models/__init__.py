@@ -10,6 +10,8 @@ from .cache import ModelRuntimeCache, resolve_media_cache_limits
 from .cleanup import release_runtime
 from .cloud_guard import CloudProviderDisabledError, ensure_cloud_provider_enabled
 from .loader import (
+    AceMusicFlashLoader,
+    AceStepExternalLoader,
     AudioCraftMusicgenLoader,
     BaseModelLoader,
     BaseSpeechLoader,
@@ -18,6 +20,7 @@ from .loader import (
     KokoroTtsLoader,
     LearnedVideoLoader,
     LoaderRegistry,
+    StableAudio3Loader,
     TransformersMusicgenLoader,
     VoicevoxHttpLoader,
     create_default_loader_registry,
@@ -34,6 +37,8 @@ from .service import (
 )
 
 __all__ = [
+    "AceMusicFlashLoader",
+    "AceStepExternalLoader",
     "AudioCraftMusicgenLoader",
     "BaseModelLoader",
     "BaseSpeechLoader",
@@ -55,6 +60,7 @@ __all__ = [
     "RuntimeHandle",
     "RuntimeState",
     "RuntimeWaitTimeoutError",
+    "StableAudio3Loader",
     "TransformersMusicgenLoader",
     "VoicevoxHttpLoader",
     "create_default_loader_registry",

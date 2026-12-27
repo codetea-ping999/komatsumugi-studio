@@ -1,0 +1,26 @@
+{
+  "id": "ace-music-v1-flash-local",
+  "public_id": "ace-music-v1-flash",
+  "display_name": "ACE Music V1 Flash Local",
+  "media_type": "audio",
+  "task_type": "text-to-music",
+  "provider": "local",
+  "runtime": "ace-music-flash",
+  "local_path": "./vendors/ace-music-flash",
+  "loader": "ace_music_flash_loader",
+  "dtype": "bfloat16",
+  "default_params": {
+    "duration_seconds": 60
+  },
+  "aliases": [
+    "ace-music-v1-flash-local"
+  ],
+  "tags": [
+    "audio",
+    "music",
+    "ace-music",
+    "song"
+  ],
+  "is_default": false,
+  "enabled": true
+}

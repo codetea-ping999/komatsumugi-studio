@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import math
+import re
 from pathlib import Path
 from typing import Any, Callable
 from uuid import uuid4
@@ -23,11 +24,15 @@ from core.quality import (
 from core.schemas import GenerationRequest, GenerationResult
 from generators.base import BaseGenerator
 
+from .ace_music_flash import MAX_TEXT_CHARACTERS as _FLASH_MAX_TEXT_CHARACTERS
+from .ace_music_flash import run_ace_music_flash
+from .acestep import run_acestep_bridge
 from .providers import (
     AudioProviderCapability,
     ensure_capabilities_declared,
     manifest_declared_capabilities,
 )
+from .stable_audio import run_stable_audio_3
 
 _MAX_INT16 = 32_767
 _AUDIO_PARAM_RANGES = {
@@ -36,9 +41,16 @@ _AUDIO_PARAM_RANGES = {
     "top_k": (0.0, 1000.0),
     "top_p": (0.0, 1.0),
     "bpm": (40.0, 240.0),
+    "inference_steps": (1.0, 200.0),
 }
 _SHORT_DURATION_RANGE = (2.0, 30.0)
+_SONG_DURATION_RANGE = (2.0, 180.0)
+_FULL_LENGTH_DURATION_RANGE = (2.0, 380.0)
 _LONG_DURATION_RANGE = (31.0, 120.0)
+_MAX_LYRICS_CHARACTERS = 3_000
+# A music fade-in would swallow the hit that makes a door slam a door slam.
+_SOUND_EFFECT_FADES = {"fade_in_seconds": 0.0, "fade_out_seconds": 0.05}
+_KANA = re.compile("[\u3041-\u30ff]")
 _LONG_STRIDE_RANGE = (5.0, 29.0)
 _DEFAULT_LONG_STRIDE_SECONDS = 18.0
 _CANCELLATION_POLL_SECONDS = 0.1
@@ -113,9 +125,14 @@ class AudioGenerator(BaseGenerator):
         is_long_form = "long-form" in manifest.tags
         if manifest.provider == "cloud":
             self._validate_cloud_capabilities(manifest, request, is_long_form=is_long_form)
-        duration_minimum, duration_maximum = (
-            _LONG_DURATION_RANGE if is_long_form else _SHORT_DURATION_RANGE
-        )
+        if is_long_form:
+            duration_minimum, duration_maximum = _LONG_DURATION_RANGE
+        elif "song" in manifest.tags:
+            duration_minimum, duration_maximum = _SONG_DURATION_RANGE
+        elif "full-length" in manifest.tags:
+            duration_minimum, duration_maximum = _FULL_LENGTH_DURATION_RANGE
+        else:
+            duration_minimum, duration_maximum = _SHORT_DURATION_RANGE
         duration_value = request.params.get(
             "duration_seconds",
             manifest.default_params.get("duration_seconds"),
@@ -148,6 +165,26 @@ class AudioGenerator(BaseGenerator):
             if value is None:
                 continue
             self._validate_numeric_range(name, value, minimum, maximum)
+
+        lyrics = request.params.get("lyrics")
+        if lyrics:
+            if not isinstance(lyrics, str):
+                raise ValueError("Audio parameter 'lyrics' must be text.")
+            if "song" not in manifest.tags:
+                raise ValueError(f"Model {manifest.public_model_id!r} does not support lyrics.")
+            if len(lyrics) > _MAX_LYRICS_CHARACTERS:
+                raise ValueError(
+                    f"Audio parameter 'lyrics' must be at most {_MAX_LYRICS_CHARACTERS} characters."
+                )
+
+        sound_effect = request.params.get("sound_effect")
+        if sound_effect is not None:
+            if not isinstance(sound_effect, bool):
+                raise ValueError("Audio parameter 'sound_effect' must be a boolean.")
+            if sound_effect and "sound-effects" not in manifest.tags:
+                raise ValueError(
+                    f"Model {manifest.public_model_id!r} does not support sound effects."
+                )
 
         if "postprocess" in request.params:
             _coerce_postprocess_flag(request.params["postprocess"])
@@ -254,6 +291,14 @@ class AudioGenerator(BaseGenerator):
                 requested_model_id=requested_model_id,
                 torch=torch,
                 progress_callback=progress_callback,
+                cancel_requested=cancel_requested,
+            )
+        if manifest.runtime in ("acestep-external", "ace-music-flash", "stable-audio-3"):
+            return self._generate_external_song(
+                request,
+                manifest=manifest,
+                requested_model_id=requested_model_id,
+                torch=torch,
                 cancel_requested=cancel_requested,
             )
         return self._generate_short_form(
@@ -542,6 +587,171 @@ class AudioGenerator(BaseGenerator):
                     **effective_params,
                 },
                 "duration_seconds_generated": output_duration,
+            },
+            error_message=None,
+        )
+
+    def _generate_external_song(
+        self,
+        request: GenerationRequest,
+        *,
+        manifest: Any,
+        requested_model_id: str | None,
+        torch: Any,
+        cancel_requested: CancelRequested | None,
+    ) -> GenerationResult:
+        """Generate in the model's own interpreter (see ``external_process.py``)."""
+
+        is_flash = manifest.runtime == "ace-music-flash"
+        is_stable_audio = manifest.runtime == "stable-audio-3"
+        effective_params = {**manifest.default_params, **request.params}
+        lineage_metadata = _extract_lineage_metadata(effective_params)
+        if lineage_metadata.get("reuse_action") == "melody":
+            raise ValueError(
+                f"Model {manifest.public_model_id!r} does not support melody conditioning."
+            )
+
+        def text_param(name: str) -> str | None:
+            return str(effective_params.get(name) or "").strip() or None
+
+        # Only what the model understands is read and recorded. MusicGen's
+        # sampling knobs (temperature, top_k, top_p) have no equivalent here.
+        sound_effect = is_stable_audio and effective_params.get("sound_effect") is True
+        if sound_effect:
+            for name in ("bpm", "mood", "genre", "instruments", "structure"):
+                effective_params.pop(name, None)
+        bpm_value = effective_params.get("bpm")
+        structure = text_param("structure")
+        params: dict[str, Any] = {
+            "duration_seconds": max(1, int(effective_params["duration_seconds"])),
+            "lyrics": text_param("lyrics"),
+            "bpm": int(bpm_value) if bpm_value is not None else None,
+            "mood": (text_param("mood") or "").lower() or None,
+            "genre": (text_param("genre") or "").lower() or None,
+            "instruments": text_param("instruments"),
+            "structure": structure.lower() if structure else None,
+            "postprocess": _coerce_postprocess_flag(effective_params.get("postprocess", True)),
+        }
+        if sound_effect:
+            params["sound_effect"] = True
+        if not is_flash:
+            params["inference_steps"] = int(effective_params.get("inference_steps", 8))
+            if not is_stable_audio:
+                params["guidance_scale"] = float(effective_params.get("guidance_scale", 7.0))
+        conditioning_prompt = self._build_conditioning_prompt(
+            request.prompt,
+            mood=params["mood"],
+            genre=params["genre"],
+            instruments=params["instruments"],
+            structure=params["structure"],
+            # ACE-Step takes the tempo as its own argument; the others read the text.
+            bpm=params["bpm"] if is_flash or is_stable_audio else None,
+        )
+        if sound_effect:
+            # The label its training data uses for sound effects.
+            conditioning_prompt = f"TrackType: SFX, {conditioning_prompt}"
+        lyrics = params["lyrics"]
+        payload: dict[str, Any] = {
+            "seed": request.seed,
+            "lyrics": lyrics,
+            "duration_seconds": params["duration_seconds"],
+        }
+        if is_flash:
+            if lyrics is None and "instrumental" not in conditioning_prompt.lower():
+                conditioning_prompt = f"{conditioning_prompt}, instrumental"
+            if len(conditioning_prompt) + len(lyrics or "") > _FLASH_MAX_TEXT_CHARACTERS:
+                raise ValueError(
+                    "The prompt and lyrics together must be at most "
+                    f"{_FLASH_MAX_TEXT_CHARACTERS} characters."
+                )
+        elif is_stable_audio:
+            payload["inference_steps"] = params["inference_steps"]
+        else:
+            payload.update(
+                guidance_scale=params["guidance_scale"],
+                inference_steps=params["inference_steps"],
+                bpm=params["bpm"],
+                vocal_language="ja" if lyrics and _KANA.search(lyrics) else "unknown",
+            )
+        payload["prompt"] = conditioning_prompt
+
+        # As in the other paths, a cancellation or a failed cancellation probe
+        # is raised only after the lease has exited: stopping the child process
+        # leaves nothing behind in the cached runtime description.
+        cancelled = False
+        probe_error: Exception | None = None
+
+        def should_stop() -> bool:
+            nonlocal cancelled, probe_error
+            cancelled, probe_error = _safe_cancel_requested(cancel_requested)
+            return cancelled or probe_error is not None
+
+        clip = None
+        with self._acquire_runtime(requested_model_id, cancel_requested) as handle:
+            runtime_obj = handle.runtime
+            if not should_stop():
+                run_song = run_acestep_bridge
+                if is_flash:
+                    run_song = run_ace_music_flash
+                elif is_stable_audio:
+                    run_song = run_stable_audio_3
+                clip = run_song(runtime_obj, payload, should_stop=should_stop)
+        if probe_error is not None:
+            raise probe_error
+        if cancelled or clip is None:
+            raise GenerationCancelled()
+
+        samples, sampling_rate, info = clip
+        audio_tensor = torch.from_numpy(samples)
+        processed_tensor, postprocess_applied = self._postprocess_music(
+            audio_tensor,
+            sampling_rate,
+            enabled=params["postprocess"],
+            torch=torch,
+            fades=_SOUND_EFFECT_FADES if sound_effect else None,
+        )
+        output_id = f"aud_{uuid4().hex}"
+        output_path = self.output_dir / f"{output_id}.wav"
+        self._write_wave_file(
+            output_path, processed_tensor, sampling_rate=sampling_rate, torch=torch
+        )
+        quality_report = evaluate_audio_output(output_path)
+        semantic_report = evaluate_audio_semantics(output_path, conditioning_prompt)
+        enrich_quality_report(quality_report, semantic_report)
+
+        return GenerationResult(
+            job_id=output_id,
+            status="succeeded",
+            outputs=[str(output_path)],
+            previews=[],
+            metadata={
+                "stub": False,
+                "generator": self.__class__.__name__,
+                "media_type": request.media_type,
+                "task_type": self.task_type,
+                "prompt": request.prompt,
+                "conditioning_prompt": conditioning_prompt,
+                "requested_model_id": requested_model_id,
+                "model_id": manifest.public_model_id,
+                "manifest_id": manifest.id,
+                "model_display_name": manifest.display_name,
+                "model_runtime": manifest.runtime,
+                "model_provider": manifest.provider,
+                "loader": manifest.loader,
+                "runtime_adapter": runtime_obj["runtime_adapter"],
+                "device": runtime_obj["device"],
+                "seed": info.get("seed", request.seed),
+                "output_format": "wav",
+                "sampling_rate": sampling_rate,
+                "channels": int(audio_tensor.shape[0]),
+                "default_params": dict(manifest.default_params),
+                "quality_report": quality_report,
+                "audio_postprocess": postprocess_applied,
+                **lineage_metadata,
+                "params": params,
+                "duration_seconds_generated": float(
+                    processed_tensor.shape[-1] / sampling_rate
+                ),
             },
             error_message=None,
         )
@@ -960,6 +1170,7 @@ class AudioGenerator(BaseGenerator):
         *,
         enabled: bool,
         torch: Any,
+        fades: dict[str, float] | None = None,
     ) -> tuple[Any, dict[str, Any]]:
         """Apply the shared music post-processing chain to a generated clip.
 
@@ -976,6 +1187,7 @@ class AudioGenerator(BaseGenerator):
             processed_array, report = process_music_channels(
                 audio_tensor.to(torch.float32).contiguous().numpy(),
                 sampling_rate,
+                **(fades or {}),
             )
             return torch.from_numpy(processed_array), report
         report = skipped_processing_report(

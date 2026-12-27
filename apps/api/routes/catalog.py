@@ -8,6 +8,8 @@ from pathlib import Path
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.models.lora_base import lora_base_model
+
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _LORA_EXTENSIONS = {".safetensors", ".pt", ".bin", ".ckpt"}
@@ -22,6 +24,10 @@ class LoraCatalogItem(BaseModel):
     display_name: str = Field(min_length=1)
     path: str = Field(min_length=1)
     relative_path: str = Field(min_length=1)
+    base_model: str | None = Field(
+        default=None,
+        description="Base model the LoRA was trained for, or null when the file does not say.",
+    )
 
 
 class LoraCatalogResponse(BaseModel):
@@ -57,6 +63,7 @@ def list_loras() -> LoraCatalogResponse:
                 display_name=path.stem.replace("_", " ").replace("-", " ").title(),
                 path=str(path),
                 relative_path=relative_path,
+                base_model=lora_base_model(path),
             )
         )
     return LoraCatalogResponse(root=str(root), items=items)
