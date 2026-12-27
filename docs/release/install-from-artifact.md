@@ -11,6 +11,11 @@
 
 ## 前提
 
+- 対応するのは macOS（Apple Silicon）です。Windows は WSL2 で動かすプレビューです。
+- 対象外: Linux 機での利用、Intel Mac、グラフィックボードのない Windows PC（ノート PC を含む）、NPU を使った生成、
+  Windows への直接の標準導入、メモリ 8GB の Mac での画像・音楽モデル
+- WSL2 で NVIDIA の GPU を使う場合、CUDA は PyTorch と一緒に入る 12.8 です。ドライバは Windows 側だけに入れ、
+  572.61 以上を目安にします（WSL2 の中には入れません）
 - Python 3.10〜3.14（推奨は 3.12）。Python 3.15 以降には `torch~=2.10.0` の配布物がなく、
   手順 3 の `pip install` が失敗します
 - Node.js は不要

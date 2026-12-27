@@ -33,9 +33,14 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 
 ## すぐに起動
 
-対応 OS は Linux と macOS です（Ubuntu は CI 検証済み、macOS Apple Silicon は手動検証）。
-Windows は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
-Windows で試す場合は WSL2 上の Linux を使ってください。
+v1.1.0 で対応する OS は macOS（Apple Silicon）です。Windows の WSL2 はプレビュー（動作を確かめて提供、約束はしない）で、
+Linux のパソコンは v1.1.0 では対象外です。CI は Ubuntu でテストを動かしていますが、これは Linux での動作の約束ではありません。
+Windows への直接の導入は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
+Windows で試す場合は WSL2 を使ってください。
+Mac は Apple Silicon だけが対象で、Intel Mac は対象外です（PyTorch 2.10 に Intel Mac 用の配布物がありません）。
+グラフィックボードのない Windows PC（ノート PC を含む）と、NPU を使った生成も対象外です。
+WSL2 で NVIDIA の GPU を使う場合、CUDA は PyTorch と一緒に入る 12.8 で、CUDA Toolkit を別に入れる必要はありません。
+NVIDIA のドライバは Windows 側だけに入れ、572.61 以上を目安にしてください（WSL2 の中には入れません）。
 
 推奨（canonical）バージョンは [`.python-version`](.python-version)（Python 3.12）と
 [`.nvmrc`](.nvmrc)（Node.js 24 LTS）が唯一の定義元です。Python 3.10 / 3.11 と
