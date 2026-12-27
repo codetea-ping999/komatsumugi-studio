@@ -204,6 +204,9 @@ function stubStudioApi(
       if (url.pathname === `/gallery/${asset.asset_id}`) {
         return json(asset);
       }
+      if (url.pathname === `/gallery/${asset.asset_id}/variation-plan`) {
+        return json({ look: "morning", prompt: "morning, a cat", lora_scale: 0.9, used_helper: false });
+      }
       if (url.pathname === `/gallery/${asset.asset_id}/reuse` && method === "POST") {
         return json({
           asset_id: asset.asset_id,
@@ -327,6 +330,26 @@ describe("Gallery Reuse and rerun", () => {
       action: "rerun",
       project_id: asset.project_id,
     }));
+  });
+
+  it("makes one image from an accepted suggestion", async () => {
+    const asset = { ...makeVideoAsset(), media_type: "image" as const, output_path: "outputs/images/a.png" };
+    const requests = stubStudioApi(asset, undefined, undefined, true);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click((await screen.findAllByRole("link", { name: /ライブラリ/ }))[0]);
+    await user.click(await screen.findByText("構図と光を変えた案"));
+    await screen.findByText("morning, a cat");
+    await user.click(screen.getByRole("button", { name: "この設定で1枚作る" }));
+    await waitFor(() => expect(findReuseRequest(requests, asset)?.body).toEqual({
+      action: "rerun",
+      project_id: asset.project_id,
+      prompt: "morning, a cat",
+      params: { variation_count: 1, lora_scale: 0.9 },
+    }));
+    expect(await screen.findByText("提案した構図と光で1枚作ります。")).toBeTruthy();
+    await waitFor(() => expect(window.location.hash).toBe("#/create"));
   });
 
   it("records the review before making an alternate take from the original request", async () => {

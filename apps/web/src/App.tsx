@@ -1,3 +1,4 @@
+import type { VariationPlan } from "./lib/variationPlan";
 import { hasOnlyPlaceholderModels, isPlaceholderModel, placeholderNote } from "./lib/placeholderModels";
 import {
   startTransition,
@@ -157,6 +158,8 @@ type AssetReuseOptions = {
   sameSeed?: boolean;
   issueTags?: QuickReviewIssueTag[];
   sourceAsset?: GalleryAssetDetailResponse;
+  /** An accepted suggestion: the saved request with its prompt and LoRA strength replaced. */
+  plan?: VariationPlan;
   /**
    * Where the new request's generation fields come from:
    * - "source-request": nowhere; the reuse route fills every field from the
@@ -1336,7 +1339,15 @@ function App() {
       ? sourceAsset.project_id
       : selectedProjectId || sourceAsset.project_id || null;
     let requestBody: Record<string, unknown>;
-    if (basis === "source-request") {
+    if (options.plan) {
+      const { prompt, lora_scale: loraScale } = options.plan;
+      requestBody = {
+        action,
+        project_id: projectId,
+        prompt,
+        params: { variation_count: 1, ...(loraScale === null ? {} : { lora_scale: loraScale }) },
+      };
+    } else if (basis === "source-request") {
       requestBody = { action, project_id: projectId, ...(sameSeed ? { seed_mode: "same" } : {}) };
     } else {
       const snapshotValues = mergeDraftWithDefaults(
@@ -1382,14 +1393,18 @@ function App() {
       setIsSubmitting(true);
       setActiveJobId(payload.job_id);
       setStatusMessage(
-        action === "rerun"
+        options.plan
+          ? t("別案の生成を受け付けました。")
+          : action === "rerun"
           ? sameSeed ? t("同じ設定での再試行を受け付けました。") : t("別テイクの生成を受け付けました。")
           : action === "melody"
             ? t("メロディ参照での生成を受け付けました。")
             : t("別案の生成を受け付けました。"),
       );
       setAssetMessage(
-        action === "rerun"
+        options.plan
+          ? t("提案した構図と光で1枚作ります。")
+          : action === "rerun"
           ? sameSeed ? t("保存されたシードと設定で再試行します。") : t("新しいシードで別テイクを作ります。")
           : action === "melody"
             ? t("選んだ成果物をメロディの参照に使います。")
@@ -1779,6 +1794,9 @@ function App() {
                   onNewTake={() => {
                     void handleAssetReuse({ action: "rerun", basis: "source-request" });
                   }}
+                  onCreateVariation={(plan) => {
+                    void handleAssetReuse({ action: "rerun", plan });
+                  }}
                   onEditedTake={
                     composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
                     selectedAssetDetail.asset_id
@@ -1886,6 +1904,12 @@ function App() {
                   }}
                   onNewTake={() => {
                     void handleAssetReuse({ action: "rerun", basis: "source-request" });
+                  }}
+                  onCreateVariation={(plan) => {
+                    // The composer shows the progress and the cancel button.
+                    void handleAssetReuse({ action: "rerun", plan }).then((accepted) => {
+                      if (accepted) setView("create");
+                    });
                   }}
                   onEditedTake={
                     composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===

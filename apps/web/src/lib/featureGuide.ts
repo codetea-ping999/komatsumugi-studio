@@ -57,6 +57,13 @@ export const availableFeatures: readonly AvailableFeature[] = [
     action: "画像をつくる",
   },
   {
+    id: "variation-suggestion",
+    name: "構図と光を変えた案",
+    description: "完成した画像をもとに、構図と光を変えた次の案を出し、そのまま 1 枚作れます。",
+    view: "library",
+    action: "ライブラリを開く",
+  },
+  {
     id: "3d",
     name: "3D の基本の立体",
     description: "箱や球などの立体を作り、画面上で回して見られます。AI は使いません。",

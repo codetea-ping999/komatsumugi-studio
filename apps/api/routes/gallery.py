@@ -39,6 +39,7 @@ from bootstrap import ApplicationServices
 from core.assets import Asset
 from core.audio_conditioning import inspect_wav_reference
 from core.jobs import JobRecord
+from core.prompting import VariationPlan, local_llm, plan_variation
 from core.quality import calibrate_quality_report
 from core.reference_capabilities import MissingReferenceAssetError, UnsupportedReferenceError
 from core.schemas import GenerationRequest
@@ -124,6 +125,22 @@ class ReuseAssetRequest(BaseModel):
     output_format: str | None = None
     project_id: str | None = None
     params: dict[str, Any] = Field(default_factory=dict)
+
+
+class VariationHelper(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    server_id: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+
+
+class VariationPlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    avoid: str | None = Field(default=None, description="The look just shown, to get another.")
+    helper: VariationHelper | None = Field(
+        default=None, description="Omit to pick a look without a language model."
+    )
 
 
 class ReuseAssetResponse(BaseModel):
@@ -990,6 +1007,39 @@ def get_gallery_asset(
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
     return _serialize_gallery_detail(asset, services)
+
+
+@router.post("/{asset_id}/variation-plan", response_model=VariationPlan)
+def plan_gallery_variation(
+    asset_id: str,
+    req: VariationPlanRequest,
+    services: ApplicationServices = Depends(get_services),
+) -> VariationPlan:
+    """Suggest settings for one more image; nothing is generated or saved."""
+
+    asset = services.asset_repository.get(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
+    if asset.media_type != "image":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Only images can be varied this way.",
+        )
+    source = _request_from_asset(asset, _readable_source_job(asset, services))
+    raw_scale = source.params.get("lora_scale")
+    helper = req.helper
+    return plan_variation(
+        source.prompt,
+        lora_scale=(
+            (1.0 if raw_scale is None else float(raw_scale))
+            if source.params.get("lora_path")
+            else None
+        ),
+        avoid=req.avoid,
+        ask=None
+        if helper is None
+        else lambda system, prompt: local_llm.chat(helper.server_id, helper.model, system, prompt),
+    )
 
 
 @router.post(

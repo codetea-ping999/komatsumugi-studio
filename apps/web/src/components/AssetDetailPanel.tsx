@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
 import { ImageTakeComparison } from "./ImageTakeComparison";
 import { Model3DFactsPanel } from "./Model3DFacts";
+import { VariationSuggestion } from "./VariationSuggestion";
+import type { VariationPlan } from "../lib/variationPlan";
 import {
   followsInstructions,
   getQuickReviewIssueOptions,
@@ -43,6 +45,7 @@ type AssetDetailPanelProps = {
   onReuse: () => void;
   onNewTake: () => void;
   onEditedTake?: () => void;
+  onCreateVariation: (plan: VariationPlan) => void;
   canConditionMelody: boolean;
   melodyConditioningMessage: string;
   onConditionMelody: () => void;
@@ -71,6 +74,7 @@ export function AssetDetailPanel({
   onReuse,
   onNewTake,
   onEditedTake,
+  onCreateVariation,
   canConditionMelody,
   melodyConditioningMessage,
   onConditionMelody,
@@ -297,6 +301,13 @@ export function AssetDetailPanel({
             </a>
           ) : null}
         </div>
+        {detail.media_type === "image" ? (
+          <VariationSuggestion
+            assetId={detail.asset_id}
+            disabled={isAssetBusy}
+            onCreate={onCreateVariation}
+          />
+        ) : null}
         {detail.media_type === "audio" ? (
           <div className="melody-conditioning-action">
             <button
