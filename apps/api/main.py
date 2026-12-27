@@ -16,6 +16,7 @@ from core.jobs.startup_recovery import run_startup_recovery
 from core.model_download import remove_stale_downloads
 from core.model_install import local_install_destination, remove_stale_staging
 from apps.api.host_check import HostCheckMiddleware
+from apps.api.output_files import OutputFiles
 from apps.api.routes.agent import router as agent_router
 from apps.api.routes.batches import router as batches_router
 from apps.api.routes.bible import router as bible_router
@@ -338,7 +339,7 @@ def create_app(
 
     output_root = output_dir.parent
     output_root.mkdir(parents=True, exist_ok=True)
-    app.mount("/outputs", StaticFiles(directory=output_root), name="outputs")
+    app.mount("/outputs", OutputFiles(output_dir), name="outputs")
 
     app.include_router(health_router)
     app.include_router(agent_router)

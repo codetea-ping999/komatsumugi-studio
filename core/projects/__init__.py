@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 import json
 from pathlib import Path
+from threading import RLock
 from typing import Any
 import uuid
 
@@ -48,6 +49,9 @@ class ProjectRepository:
     def __init__(self, project_dir: str | Path = "data/projects") -> None:
         self.project_dir = Path(project_dir)
         self.project_dir.mkdir(parents=True, exist_ok=True)
+        # Held across each read-modify-write, so that two requests changing the
+        # same project cannot overwrite each other's change.
+        self._lock = RLock()
 
     def create(
         self,
@@ -84,34 +88,35 @@ class ProjectRepository:
         metadata: dict[str, Any] | None = None,
         pinned_asset_ids: list[str] | None = None,
     ) -> Project | None:
-        project = self.get(project_id)
-        if project is None:
-            return None
+        with self._lock:
+            project = self.get(project_id)
+            if project is None:
+                return None
 
-        changed = False
-        if name is not None and name != project.name:
-            project.name = name
-            changed = True
-        if description is not None and description != project.description:
-            project.description = description
-            changed = True
-        if status is not None and status != project.status:
-            project.status = status
-            changed = True
-        if tags is not None and list(tags) != project.tags:
-            project.tags = list(tags)
-            changed = True
-        if metadata is not None and dict(metadata) != project.metadata:
-            project.metadata = dict(metadata)
-            changed = True
-        if pinned_asset_ids is not None and list(pinned_asset_ids) != project.pinned_asset_ids:
-            project.pinned_asset_ids = list(pinned_asset_ids)
-            changed = True
+            changed = False
+            if name is not None and name != project.name:
+                project.name = name
+                changed = True
+            if description is not None and description != project.description:
+                project.description = description
+                changed = True
+            if status is not None and status != project.status:
+                project.status = status
+                changed = True
+            if tags is not None and list(tags) != project.tags:
+                project.tags = list(tags)
+                changed = True
+            if metadata is not None and dict(metadata) != project.metadata:
+                project.metadata = dict(metadata)
+                changed = True
+            if pinned_asset_ids is not None and list(pinned_asset_ids) != project.pinned_asset_ids:
+                project.pinned_asset_ids = list(pinned_asset_ids)
+                changed = True
 
-        if changed:
-            project.updated_at = utc_now()
-            self._save_project(project)
-        return project
+            if changed:
+                project.updated_at = utc_now()
+                self._save_project(project)
+            return project
 
     def get(self, project_id: str) -> Project | None:
         project_file = self.project_dir / f"{project_id}.json"
@@ -154,37 +159,40 @@ class ProjectRepository:
         return projects
 
     def add_job(self, project_id: str, job_id: str) -> Project | None:
-        project = self.get(project_id)
-        if project is None:
-            return None
+        with self._lock:
+            project = self.get(project_id)
+            if project is None:
+                return None
 
-        if job_id not in project.job_ids:
-            project.job_ids.append(job_id)
+            if job_id not in project.job_ids:
+                project.job_ids.append(job_id)
+                project.updated_at = utc_now()
+                self._save_project(project)
+
+            return project
+
+    def remove_job(self, project_id: str, job_id: str) -> Project | None:
+        with self._lock:
+            project = self.get(project_id)
+            if project is None:
+                return None
+
+            if job_id not in project.job_ids:
+                return None
+
+            project.job_ids.remove(job_id)
             project.updated_at = utc_now()
             self._save_project(project)
 
-        return project
-
-    def remove_job(self, project_id: str, job_id: str) -> Project | None:
-        project = self.get(project_id)
-        if project is None:
-            return None
-
-        if job_id not in project.job_ids:
-            return None
-
-        project.job_ids.remove(job_id)
-        project.updated_at = utc_now()
-        self._save_project(project)
-
-        return project
+            return project
 
     def delete(self, project_id: str) -> bool:
-        project_file = self.project_dir / f"{project_id}.json"
-        if project_file.exists():
-            project_file.unlink()
-            return True
-        return False
+        with self._lock:
+            project_file = self.project_dir / f"{project_id}.json"
+            if project_file.exists():
+                project_file.unlink()
+                return True
+            return False
 
     def _load_project(self, project_file: Path) -> Project:
         data = json.loads(project_file.read_text(encoding="utf-8"))

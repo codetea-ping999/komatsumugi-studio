@@ -81,7 +81,8 @@ http://127.0.0.1:8000
 - 生成単位は `Job`。
 - `/generate/*` は UI 用の media-specific endpoint。
 - 成功 job は `Asset` として `gallery` から参照される。
-- 出力ファイル本体は `/outputs/*` で静的配信される。
+- 出力ファイル本体は `/outputs/*` で静的配信される。対象は画像の出力先と、同じ階層の `images`・`audio`・`videos`・
+  `models3d`・`text`・`exports` の中だけで、それ以外は 404 になる。
 - datetime は FastAPI / Pydantic の ISO 8601 JSON 形式。
 
 ## Error Responses
