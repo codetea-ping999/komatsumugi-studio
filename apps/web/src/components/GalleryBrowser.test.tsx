@@ -10,7 +10,7 @@ const page = { items: [item], total: 25, tag_counts: { "character:アオ": 12, "
 function setup(disabled = false) {
   const saved = vi.fn();
   render(<GalleryBrowser media="image" mediaLabel="画像" projectName="作品集" projectId="p"
-    recent={[]} selectedAssetId={null} onSelect={vi.fn()} disabled={disabled} onSaved={saved} />);
+    recent={[]} selectedAssetId={null} onSelect={vi.fn()} disabled={disabled} onSaved={saved} onFavoriteChange={vi.fn()} />);
   return saved;
 }
 afterEach(() => { cleanup(); vi.resetAllMocks(); });

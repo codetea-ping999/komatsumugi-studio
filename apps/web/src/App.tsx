@@ -1145,6 +1145,15 @@ function App() {
     }
   }
 
+  function handleFavoriteChange(assetId: string, favorite: boolean): void {
+    setGalleryItems((items) =>
+      items.map((item) => (item.asset_id === assetId ? { ...item, favorite } : item)),
+    );
+    setSelectedAssetDetail((detail) =>
+      detail?.asset_id === assetId ? { ...detail, favorite } : detail,
+    );
+  }
+
   async function handleFeedbackSubmit(values: FeedbackFormValues): Promise<boolean> {
     if (!selectedAssetDetail) {
       return false;
@@ -1753,6 +1762,7 @@ function App() {
               onSelectAsset={(assetId) => {
                 void loadAssetDetail(assetId);
               }}
+              onFavoriteChange={handleFavoriteChange}
             />
 
             <section className="section-card" id="selected-asset">
@@ -1797,6 +1807,7 @@ function App() {
                   onBindProject={() => {
                     void handleAssetProjectBinding();
                   }}
+                  onFavoriteChange={handleFavoriteChange}
                   onSubmitFeedback={handleFeedbackSubmit}
                 />
               ) : (
@@ -1848,6 +1859,7 @@ function App() {
               media={mediaType}
               projectId={selectedProjectId}
               recent={galleryItems}
+              onFavoriteChange={handleFavoriteChange}
               onSaved={item => setSelectedAssetDetail(detail =>
                 detail?.asset_id === item.asset_id ? { ...detail, tags: item.tags ?? [] } : detail
               )}
@@ -1905,6 +1917,7 @@ function App() {
                   onBindProject={() => {
                     void handleAssetProjectBinding();
                   }}
+                  onFavoriteChange={handleFavoriteChange}
                   onSubmitFeedback={handleFeedbackSubmit}
                 />
               ) : (
