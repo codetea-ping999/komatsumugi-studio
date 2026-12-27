@@ -24,7 +24,7 @@ import { AssemblyTimelinePanel } from "./components/AssemblyTimelinePanel";
 import { CastOverlay, type CastCue } from "./components/CastOverlay";
 import { RankBadge } from "./components/RankBadge";
 import { AssetDetailPanel, type FeedbackFormValues } from "./components/AssetDetailPanel";
-import type { Model3DFinishSettings } from "./components/Model3DFinish";
+import type { Model3DRework } from "./components/Model3DFacts";
 import { GalleryBrowser } from "./components/GalleryBrowser";
 import { LatestJobPanel } from "./components/LatestJobPanel";
 import { MatrixPanel } from "./components/MatrixPanel";
@@ -1410,7 +1410,7 @@ function App() {
     }
   }
 
-  async function handleModelFinish(settings: Model3DFinishSettings): Promise<void> {
+  async function handleModelRework(work: Model3DRework): Promise<void> {
     if (!selectedAssetDetail) {
       return;
     }
@@ -1423,19 +1423,22 @@ function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          task_type: "finish-3d",
+          ...work,
           asset_id: selectedAssetDetail.asset_id,
-          params: settings,
         }),
       });
       setMediaType("3d");
       setIsSubmitting(true);
       setActiveJobId(payload.job_id);
-      setStatusMessage(t("大きさと向きを整える処理を受け付けました。"));
+      setStatusMessage(
+        work.task_type === "finish-3d"
+          ? t("大きさと向きを整える処理を受け付けました。")
+          : t("モデルを軽くする処理を受け付けました。"),
+      );
       setAssetMessage(t("できあがると、新しい作品として作品一覧に並びます。"));
       await loadJob(payload.job_id);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : t("大きさと向きを整えられませんでした。"));
+      setErrorMessage(error instanceof Error ? error.message : t("モデルを処理できませんでした。"));
     } finally {
       setIsAssetBusy(false);
     }
@@ -1826,8 +1829,8 @@ function App() {
                     void handleAssetReuse({ action: "melody" });
                   }}
                   onLoadIntoComposer={loadSelectedAssetIntoComposer}
-                  onFinishModel={(settings) => {
-                    void handleModelFinish(settings);
+                  onReworkModel={(work) => {
+                    void handleModelRework(work);
                   }}
                   onExport={() => {
                     void handleAssetExport();
@@ -1937,8 +1940,8 @@ function App() {
                     void handleAssetReuse({ action: "melody" });
                   }}
                   onLoadIntoComposer={loadSelectedAssetIntoComposer}
-                  onFinishModel={(settings) => {
-                    void handleModelFinish(settings);
+                  onReworkModel={(work) => {
+                    void handleModelRework(work);
                   }}
                   onExport={() => {
                     void handleAssetExport();

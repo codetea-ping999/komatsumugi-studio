@@ -1,6 +1,7 @@
 """3D tasks that start from something already in the library.
 
-``finish-3d`` is computed here. The other tasks (image to 3D, texturing,
+``finish-3d`` is computed here and ``optimize-3d`` by the Blender installed on
+this computer. The other tasks (image to 3D, texturing,
 rigging, motion) are handed to a separate local program through
 :mod:`core.models.local_tools`; until its manifest is enabled they are refused.
 """
@@ -15,7 +16,8 @@ from uuid import uuid4
 
 from core.assets import Asset, AssetRepository
 from core.jobs.context import GenerationCancelled
-from core.model3d import GlbError, fit_glb, read_meshes
+from core.model3d import GlbError, fit_glb, inspect_glb, read_container, read_meshes
+from core.model3d.blender import BlenderError, find_blender, require_blender, run_blender_script
 from core.model3d.scene import UP_AXES
 from core.models import ModelManifest, ModelService
 from core.models.local_tools import LOCAL_TOOL_TASKS, LocalToolClient
@@ -30,6 +32,14 @@ if TYPE_CHECKING:
     from core.jobs.context import GenerationContext
 
 FINISH_TASK_TYPE = "finish-3d"
+OPTIMIZE_TASK_TYPE = "optimize-3d"
+#: Below this a shape falls apart instead of getting lighter.
+MIN_TARGET_TRIANGLES = 100
+MAX_TARGET_TRIANGLES = 1_000_000
+#: Versions for further away, as a share of the reduced model.
+_DISTANCE_LEVELS = (("lod1", 0.5), ("lod2", 0.25))
+_BLENDER_TIMEOUT_SECONDS = 900.0
+_OPTIMIZE_SCRIPT = Path(__file__).parent / "blender_scripts" / "optimize.py"
 MIN_HEIGHT_M = 0.01
 MAX_HEIGHT_M = 100.0
 _PREVIEW_SIZE = 512
@@ -113,6 +123,7 @@ class FromAssetGenerator(BaseGenerator):
         model: dict[str, Any],
         params: dict[str, Any],
         provenance: dict[str, Any],
+        companions: list[dict[str, Any]] | None = None,
     ) -> GenerationResult:
         preview_path = self.output_dir / f"{output_id}_preview.png"
         try:
@@ -156,6 +167,7 @@ class FromAssetGenerator(BaseGenerator):
                     **provenance,
                 },
                 "quality_report": quality_report,
+                **({"companions": companions} if companions else {}),
             },
             error_message=None,
         )
@@ -204,6 +216,129 @@ class Model3DFinishGenerator(FromAssetGenerator):
             params={**request.params, **settings},
             provenance={"source": "finish", "pipeline": ["fit", "preview_render"]},
         )
+
+
+class Model3DOptimizeGenerator(FromAssetGenerator):
+    """Make a model lighter for a game, with the extra shapes engines ask for."""
+
+    task_type = OPTIMIZE_TASK_TYPE
+    input_media_type = "3d"
+
+    def validate_request(self, request: GenerationRequest) -> None:
+        super().validate_request(request)
+        target = request.params.get("target_triangles")
+        if (
+            isinstance(target, bool)
+            or not isinstance(target, int)
+            or not MIN_TARGET_TRIANGLES <= target <= MAX_TARGET_TRIANGLES
+        ):
+            raise ValueError(
+                f"target_triangles must be a whole number between {MIN_TARGET_TRIANGLES} "
+                f"and {MAX_TARGET_TRIANGLES}."
+            )
+        for key in ("distance_levels", "collision"):
+            if not isinstance(request.params.get(key, False), bool):
+                raise ValueError(f"{key} must be true or false.")
+
+    def resolve_input(self, request: GenerationRequest) -> tuple[Asset, Path]:
+        source, path = super().resolve_input(request)
+        try:
+            document, _ = read_container(path)
+        except OSError as exc:
+            raise ValueError("The file of the item to work on cannot be read.") from exc
+        moves = document.get("skins") or document.get("animations")
+        meshes = document.get("meshes")
+        morphs = isinstance(meshes, list) and any(
+            isinstance(primitive, dict) and primitive.get("targets")
+            for mesh in meshes
+            if isinstance(mesh, dict)
+            for primitive in mesh.get("primitives") or []
+        )
+        if moves or morphs:
+            raise ValueError("A model with a skeleton or movement cannot be made lighter.")
+        try:
+            require_blender()
+        except BlenderError as exc:
+            raise ValueError(str(exc)) from exc
+        return source, path
+
+    def generate(
+        self,
+        request: GenerationRequest,
+        context: "GenerationContext | None" = None,
+    ) -> GenerationResult:
+        source, source_path = self.resolve_input(request)
+        target = int(request.params["target_triangles"])
+        before = inspect_glb(source_path).triangle_count
+        reduces = target < before
+        base = min(target, before)
+        levels = [
+            (role, int(base * share))
+            for role, share in _DISTANCE_LEVELS
+            if request.params.get("distance_levels") and base * share >= MIN_TARGET_TRIANGLES
+        ]
+        collision = bool(request.params.get("collision"))
+        if not (reduces or levels or collision):
+            raise ValueError(f"This model already has only {before} triangles.")
+
+        output_id = uuid4().hex
+        folder = self.output_dir.resolve()
+        glb_path = self.output_dir / f"{output_id}.glb"
+        files = {role: folder / f"{output_id}_{role}.glb" for role, _ in levels}
+        if collision:
+            files["collision"] = folder / f"{output_id}_collision.glb"
+        job: dict[str, Any] = {
+            "source": str(source_path.resolve()),
+            "collision": str(files["collision"]) if collision else None,
+            "levels": [
+                {"role": role, "path": str(files[role]), "triangles": triangles}
+                for role, triangles in levels
+            ],
+        }
+        if reduces:
+            job["levels"].insert(
+                0, {"role": "main", "path": str(glb_path.resolve()), "triangles": target}
+            )
+        else:
+            # Nothing to take away, so the file stays exactly as it was.
+            shutil.copyfile(source_path, glb_path)
+        try:
+            run_blender_script(
+                _OPTIMIZE_SCRIPT,
+                job,
+                timeout_seconds=_BLENDER_TIMEOUT_SECONDS,
+                checkpoint=context.raise_if_cancelled if context is not None else None,
+            )
+            companions = [
+                {
+                    "role": role,
+                    "file": path.name,
+                    "triangle_count": inspect_glb(path).triangle_count,
+                }
+                for role, path in files.items()
+                # A flat sheet has no collision shape.
+                if path.is_file()
+            ]
+            return self._finish_result(
+                request,
+                context,
+                output_id=output_id,
+                glb_path=glb_path,
+                source=source,
+                model={"model_id": source.used_model_id},
+                params=dict(request.params),
+                provenance={
+                    "source": "blender",
+                    "blender_version": find_blender().version,
+                    "input_triangle_count": before,
+                    "pipeline": ["reduce" if reduces else "copy", *files, "preview_render"],
+                },
+                companions=companions,
+            )
+        except BaseException:
+            for path in (glb_path, *files.values()):
+                path.unlink(missing_ok=True)
+            raise
 
 
 class Model3DToolGenerator(FromAssetGenerator):

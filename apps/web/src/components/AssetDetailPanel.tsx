@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
 import { ImageTakeComparison } from "./ImageTakeComparison";
-import { Model3DFactsPanel } from "./Model3DFacts";
-import type { Model3DFinishSettings } from "./Model3DFinish";
+import { Model3DFactsPanel, type Model3DRework } from "./Model3DFacts";
 import {
   followsInstructions,
   getQuickReviewIssueOptions,
@@ -49,7 +48,7 @@ type AssetDetailPanelProps = {
   onConditionMelody: () => void;
   onLoadIntoComposer: () => void;
   onExport: () => void;
-  onFinishModel?: (settings: Model3DFinishSettings) => void;
+  onReworkModel?: (work: Model3DRework) => void;
   onBindProject: () => void;
   onSubmitFeedback: (values: FeedbackFormValues) => Promise<boolean>;
 };
@@ -78,7 +77,7 @@ export function AssetDetailPanel({
   onConditionMelody,
   onLoadIntoComposer,
   onExport,
-  onFinishModel,
+  onReworkModel,
   onBindProject,
   onSubmitFeedback,
 }: AssetDetailPanelProps) {
@@ -400,7 +399,7 @@ export function AssetDetailPanel({
             metadata={detail.metadata}
             outputPath={detail.output_path}
             isBusy={isAssetBusy}
-            onFinish={onFinishModel}
+            onRework={onReworkModel}
           />
         ) : null}
 

@@ -13,6 +13,7 @@ from apps.api.routes.jobs import CreateJobResponse
 from bootstrap import ApplicationServices
 from core.assets import Asset
 from core.jobs import JobRecord
+from core.model3d.blender import BlenderProblem, find_blender
 from core.model_readiness import evaluate_manifest_availability
 from core.projects import ProjectRepository
 from core.reference_capabilities import (
@@ -95,15 +96,27 @@ class Generate3DRequest(BaseGenerateRequest):
     negative_prompt: str | None = None
 
 
+class BlenderToolStatus(BaseModel):
+    available: bool
+    version: str | None
+    problem: BlenderProblem | None
+
+
+class Model3DToolsResponse(BaseModel):
+    blender: BlenderToolStatus
+
+
 class Generate3DFromAssetRequest(BaseModel):
     """Work on a library item: finish a 3D model, or hand it to a local 3D tool."""
 
     model_config = ConfigDict(extra="forbid")
 
-    task_type: Literal["finish-3d", "image-to-3d", "texture-3d", "rig-3d", "animate-3d"]
+    task_type: Literal[
+        "finish-3d", "optimize-3d", "image-to-3d", "texture-3d", "rig-3d", "animate-3d"
+    ]
     asset_id: str = Field(min_length=1)
     prompt: str = Field(default="", description="Defaults to the source item's prompt.")
-    model_id: str = Field(default="", description="Ignored by finish-3d.")
+    model_id: str = Field(default="", description="Ignored by finish-3d and optimize-3d.")
     seed: int | None = None
     params: dict[str, object] = Field(default_factory=dict)
 
@@ -376,6 +389,20 @@ def generate_3d(
     return _enqueue_generation(services, "3d", request)
 
 
+@router.get("/3d-tools", response_model=Model3DToolsResponse)
+def model3d_tools() -> Model3DToolsResponse:
+    """Whether the programs the Studio starts itself are on this computer."""
+
+    status_now = find_blender()
+    return Model3DToolsResponse(
+        blender=BlenderToolStatus(
+            available=status_now.available,
+            version=status_now.version,
+            problem=status_now.problem,
+        )
+    )
+
+
 @router.post(
     "/3d-from-asset",
     response_model=CreateJobResponse,
@@ -388,7 +415,8 @@ def generate_3d_from_asset(
     source = services.asset_repository.get(request.asset_id)
     if source is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
-    finishing = request.task_type == "finish-3d"
+    # These rework the same shape, so no model of their own is involved.
+    finishing = request.task_type in {"finish-3d", "optimize-3d"}
     generation_request = GenerationRequest(
         media_type="3d",
         task_type=request.task_type,

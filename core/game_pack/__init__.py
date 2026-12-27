@@ -22,7 +22,7 @@ from typing import Any, Literal
 from PIL import Image
 
 from core.assets import Asset
-from core.model3d import GlbError, extract_textures
+from core.model3d import GlbError, extract_textures, read_container, write_container_bytes
 from core.models import ModelManifest
 from core.storage.json_files import utc_now
 
@@ -68,6 +68,7 @@ _FOLDERS = {
     "text": "Documents",
 }
 _TEXTURE_FOLDER = "Textures"
+_COMPANION_ROLES = ("lod1", "lod2", "collision")
 #: Unreal's usual name prefixes; its import dialogs and searches rely on them.
 _UNREAL_PREFIX = {"image": "T_", "audio": "S_", "video": "MV_", "3d": "SM_", "text": ""}
 _KIND_WORDS = {"image": "image", "audio": "sound", "video": "movie", "3d": "model", "text": "text"}
@@ -261,6 +262,51 @@ def _add_textures(writer: _PackWriter, path: Path, stem: str, engine: str) -> li
     return added
 
 
+def _collision_for_godot(path: Path) -> bytes:
+    """Rename the hull so Godot turns it into a collision body by itself."""
+
+    document, binary = read_container(path)
+    for node in document.get("nodes", []):
+        if "mesh" in node:
+            node["name"] = "Collision-convcolonly"
+    return write_container_bytes(document, binary)
+
+
+def _add_companions(
+    writer: _PackWriter, asset: Asset, source: Path, stem: str, engine: str
+) -> list[dict[str, Any]]:
+    """Add the distance versions and collision shape made with a model."""
+
+    companions = asset.metadata.get("companions")
+    added: list[dict[str, Any]] = []
+    for item in companions if isinstance(companions, list) else []:
+        role = item.get("role") if isinstance(item, dict) else None
+        if role not in _COMPANION_ROLES:
+            continue
+        if engine == "godot" and role != "collision":
+            continue  # Godot makes its own distance versions on import.
+        path = source.with_name(Path(str(item.get("file"))).name)
+        if not path.is_file():
+            continue
+        name = f"{_FOLDERS['3d']}/{stem}_{role}{path.suffix.lower()}"
+        try:
+            if engine == "godot":
+                digest = writer.add(name, data=_collision_for_godot(path))
+            else:
+                digest = writer.add(name, source=path)
+        except GlbError:
+            continue
+        added.append(
+            {
+                "file": name,
+                "sha256": digest,
+                "role": role,
+                "triangle_count": item.get("triangle_count"),
+            }
+        )
+    return added
+
+
 def build_game_pack(
     assets: Sequence[Asset],
     *,
@@ -349,6 +395,9 @@ def build_game_pack(
                     entry["textures"] = _add_textures(
                         writer, source, f"{texture_prefix}{stem}", engine
                     )
+                    entry["companions"] = _add_companions(
+                        writer, asset, source, f"{prefix}{stem}", engine
+                    )
                 entries.append(entry)
             if not entries:
                 raise ValueError("Nothing to pack.")
@@ -385,6 +434,7 @@ def build_game_pack(
 def _readme(name: str, engine: str, root: str, entries: list[dict[str, Any]]) -> str:
     kinds = {entry["media_type"] for entry in entries}
     has_textures = any(entry.get("textures") for entry in entries)
+    roles = {item["role"] for entry in entries for item in entry.get("companions", [])}
     steps: list[str]
     if engine == "unity":
         steps = [f"展開した `{root}` フォルダを、Unity プロジェクトの `Assets` に入れます。"]
@@ -418,6 +468,24 @@ def _readme(name: str, engine: str, root: str, entries: list[dict[str, Any]]) ->
             f"展開した `{root}` フォルダを、Godot 4 のプロジェクトのフォルダに入れます。"
             "エディタに戻ると自動で取り込まれます。"
         ]
+    if roles & {"lod1", "lod2"}:
+        steps.append(
+            "`_lod1` と `_lod2` は、遠くで使う軽い形です。"
+            + (
+                "`LOD Group` に、元の形、`_lod1`、`_lod2` の順で入れます。"
+                if engine == "unity"
+                else "元の Static Mesh の LOD 1 と LOD 2 に読み込みます。"
+            )
+        )
+    if "collision" in roles:
+        steps.append(
+            "`_collision` は当たり判定用の形です。"
+            + {
+                "unity": "`Mesh Collider` の Mesh に指定し、`Convex` を入れます。",
+                "unreal": "元の Static Mesh の `Complex Collision Mesh` に指定します。",
+                "godot": "シーンに置くと、見えない当たり判定（StaticBody3D）になります。",
+            }[engine]
+        )
     if has_textures:
         steps.append(
             "`Textures` は GLB に入っているものの写しで、ほかの物にも貼れます。"

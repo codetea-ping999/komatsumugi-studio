@@ -217,22 +217,29 @@ def write_glb(mesh: TriangleMesh, path: str | Path, *, generator: str) -> Path:
     return write_container(document, bytes(binary), path)
 
 
-def write_container(document: dict[str, Any], binary: bytes, path: str | Path) -> Path:
-    """Write a glTF document and its binary chunk as one GLB file."""
+def write_container_bytes(document: dict[str, Any], binary: bytes) -> bytes:
+    """A glTF document and its binary chunk as the bytes of one GLB file."""
 
     json_chunk = _pad(json.dumps(document, separators=(",", ":")).encode("utf-8"), b" ")
     bin_chunk = _pad(binary, b"\x00")
     total_length = 12 + 8 + len(json_chunk) + (8 + len(bin_chunk) if bin_chunk else 0)
 
+    parts = [
+        struct.pack("<III", _GLB_MAGIC, _GLB_VERSION, total_length),
+        struct.pack("<II", len(json_chunk), _CHUNK_JSON),
+        json_chunk,
+    ]
+    if bin_chunk:
+        parts += [struct.pack("<II", len(bin_chunk), _CHUNK_BIN), bin_chunk]
+    return b"".join(parts)
+
+
+def write_container(document: dict[str, Any], binary: bytes, path: str | Path) -> Path:
+    """Write a glTF document and its binary chunk as one GLB file."""
+
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("wb") as handle:
-        handle.write(struct.pack("<III", _GLB_MAGIC, _GLB_VERSION, total_length))
-        handle.write(struct.pack("<II", len(json_chunk), _CHUNK_JSON))
-        handle.write(json_chunk)
-        if bin_chunk:
-            handle.write(struct.pack("<II", len(bin_chunk), _CHUNK_BIN))
-            handle.write(bin_chunk)
+    output.write_bytes(write_container_bytes(document, binary))
     return output
 
 

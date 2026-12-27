@@ -33,7 +33,9 @@ from generators.model3d import (
     FINISH_TASK_TYPE,
     Model3DFinishGenerator,
     Model3DGenerator,
+    Model3DOptimizeGenerator,
     Model3DToolGenerator,
+    OPTIMIZE_TASK_TYPE,
 )
 from generators.registry import GeneratorRegistry
 from generators.text import TextGenerator
@@ -402,6 +404,11 @@ def create_default_generator_registry(
         "3d",
         Model3DFinishGenerator(asset_repository, model3d_generator.output_dir),
         task_type=FINISH_TASK_TYPE,
+    )
+    registry.register(
+        "3d",
+        Model3DOptimizeGenerator(asset_repository, model3d_generator.output_dir),
+        task_type=OPTIMIZE_TASK_TYPE,
     )
     for tool_task in LOCAL_TOOL_TASKS:
         registry.register(

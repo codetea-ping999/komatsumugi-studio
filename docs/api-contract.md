@@ -41,6 +41,7 @@ http://127.0.0.1:8000
 | Generate | `POST` | `/generate/assembly` | timeline の動画組み立て開始 |
 | Generate | `POST` | `/generate/3d` | 3D アセット（GLB）生成開始 |
 | Generate | `POST` | `/generate/3d-from-asset` | 既存の作品から 3D を作る・整える |
+| Generate | `GET` | `/generate/3d-tools` | 3D の仕上げに使う Blender の有無を確かめる |
 | Game packs | `POST` | `/game-packs` | 作品をゲームエンジン向けの ZIP にまとめる |
 | Generate | `POST` | `/generate/text` | ストーリー / 執筆タスク開始 |
 | Bible | `GET` | `/bible` | 作品設定一覧（kind / project / query で絞り込み） |
@@ -954,9 +955,23 @@ CogVideoX-2B learned runtimeは`model_id=learned-video`、`output_format=mp4`を
 - `finish-3d`: 高さ（m、0.01〜100、必須）を決め、`up_axis`（元の上方向。`y` / `z` / `-z`）を起こし、
   Y 軸まわりに `yaw_degrees` 回して、足元を床の中央に置いた GLB を新しい作品として作ります。元の作品は
   変えません。骨の入った GLB は job が失敗します。
+- `optimize-3d`: このパソコンの Blender（4.2 以降）で面を減らした GLB を新しい作品として作ります。
+  `target_triangles`（100〜1,000,000 の整数、必須）、`distance_levels`（目標の半分と 4 分の 1 も作る。
+  100 面を下回る段階は作らない）、`collision`（全体を包む凸形状、120 面まで）を渡します。元が目標以下なら
+  形はそのままです。追加の形は `result.metadata.companions`（`role` は `lod1` / `lod2` / `collision`、`file`、
+  `triangle_count`）に入り、本体と同じ場所に保存され、ゲーム用の ZIP にも入ります。骨・動き・モーフの入った
+  GLB と、Blender が使えない場合は 422。
 - `image-to-3d` / `texture-3d` / `rig-3d` / `animate-3d`: `docs/local-tool-bridge.md` の外部プログラムに
   渡します。manifest が無効、またはプログラムが起動していなければ 422。
 - `prompt` を省くと元の作品の指示文を引き継ぎます。作品が無ければ 404、種類や値が合わなければ 422。
+
+### GET /generate/3d-tools
+
+```json
+{ "blender": { "available": false, "version": null, "problem": "not_found" } }
+```
+
+`problem` は `not_found` / `too_old` / `not_working`。Blender の場所は返しません。
 
 ### POST /generate/assembly
 

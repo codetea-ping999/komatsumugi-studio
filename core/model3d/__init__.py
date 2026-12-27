@@ -7,6 +7,7 @@ from .glb import (
     inspect_glb,
     read_container,
     write_container,
+    write_container_bytes,
     write_glb,
 )
 from .scene import UnsupportedModelError, extract_textures, fit_glb, read_meshes, world_bounds
@@ -23,5 +24,6 @@ __all__ = [
     "read_meshes",
     "world_bounds",
     "write_container",
+    "write_container_bytes",
     "write_glb",
 ]

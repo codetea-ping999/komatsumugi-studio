@@ -117,7 +117,7 @@ def _known_files(manifest: dict[str, Any]) -> dict[str, str]:
 
     known: dict[str, str] = {}
     for entry in manifest.get("files", []):
-        for item in (entry, *entry.get("textures", [])):
+        for item in (entry, *entry.get("textures", []), *entry.get("companions", [])):
             known[str(item.get("file"))] = str(item.get("sha256"))
     return known
 
