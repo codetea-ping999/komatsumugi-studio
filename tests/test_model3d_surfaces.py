@@ -135,7 +135,8 @@ class FinishTests(StudioCase):
         # The original is untouched and named as the input.
         self.assertEqual(Path(source.path).read_bytes(), before)
         self.assertEqual(result.metadata["provenance"]["input_asset_id"], source_id)
-        self.assertEqual(result.model_id, source.model_id)
+        self.assertEqual(result.model_id, source.used_model_id)
+        self.assertEqual(result.model_id, "procedural-mesh")
 
         rerun = self.client.post(f"/gallery/{result.id}/reuse", json={"action": "rerun"})
         self.assertEqual(rerun.status_code, 201, rerun.text)

@@ -393,7 +393,7 @@ def generate_3d_from_asset(
         media_type="3d",
         task_type=request.task_type,
         prompt=request.prompt.strip() or source.prompt,
-        model_id=source.model_id if finishing else request.model_id,
+        model_id=source.used_model_id if finishing else request.model_id,
         # Finishing has no randomness; a fixed seed keeps "run it again" available.
         seed=0 if finishing else request.seed,
         output_format="glb",

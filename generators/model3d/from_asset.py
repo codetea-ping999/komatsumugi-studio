@@ -151,7 +151,7 @@ class FromAssetGenerator(BaseGenerator):
                 "model3d": model3d_metadata,
                 "provenance": {
                     "input_asset_id": source.id,
-                    "input_model_id": source.model_id,
+                    "input_model_id": source.used_model_id,
                     "seed": request.seed,
                     **provenance,
                 },
@@ -200,7 +200,7 @@ class Model3DFinishGenerator(FromAssetGenerator):
             source=source,
             # The shape is still the source model's work, so its name (and
             # licence, in a game pack) carries over.
-            model={"model_id": source.model_id},
+            model={"model_id": source.used_model_id},
             params={**request.params, **settings},
             provenance={"source": "finish", "pipeline": ["fit", "preview_render"]},
         )

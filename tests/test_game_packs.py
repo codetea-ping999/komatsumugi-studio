@@ -157,6 +157,22 @@ class GamePackTests(StudioCase):
         )
         self.assertIs(manifest["files"][4]["commercial_use"], True)
 
+    def test_a_finished_model_keeps_the_terms_of_the_one_it_came_from(self) -> None:
+        # make_model names no model, as the simple form does.
+        response = self.client.post(
+            "/generate/3d-from-asset",
+            json={
+                "task_type": "finish-3d",
+                "asset_id": self.make_model(),
+                "params": {"height_m": 1.8},
+            },
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        response = self.pack(self.run_next())
+        self.assertEqual(response.json()["unknown_terms"], [])
+        _, manifest = self.open(response)
+        self.assertIs(manifest["files"][0]["commercial_use"], True)
+
     def test_a_whole_project_and_the_request_rules(self) -> None:
         project = self.client.post("/projects", json={"name": "冒険"}).json()["id"]
         first = self.add("a.png", "image", project_id=project)

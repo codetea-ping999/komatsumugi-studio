@@ -145,7 +145,7 @@ def _licences(
     complete = True
     while current is not None and current.id not in seen:
         seen.add(current.id)
-        model_id = str(current.metadata.get("model_id") or current.model_id or "")
+        model_id = current.used_model_id
         params = current.metadata.get("params")
         params = params if isinstance(params, dict) else {}
         if model_id:

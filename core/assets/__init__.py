@@ -51,6 +51,12 @@ class Asset:
     created_at: datetime = field(default_factory=_now)
     updated_at: datetime = field(default_factory=_now)
 
+    @property
+    def used_model_id(self) -> str:
+        """The model that made this; ``model_id`` is empty when none was asked for."""
+
+        return str(self.metadata.get("model_id") or self.model_id or "")
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
