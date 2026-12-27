@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import logging
 from uuid import uuid4
 
 from typing import TYPE_CHECKING, cast
@@ -42,6 +43,8 @@ from .statuses import (
     JOB_STATUS_RUNNING,
     JOB_STATUS_SUCCEEDED,
 )
+
+logger = logging.getLogger(__name__)
 
 _STATUS_TO_EVENT = {
     JOB_STATUS_QUEUED: "job_queued",
@@ -99,6 +102,7 @@ class JobService:
         # lanes existed -- required so every existing caller that constructs
         # a `JobQueue()` with no lanes keeps working unchanged.
         self.lane_config = lane_config
+        self._reported_unreadable_jobs: set[str] = set()
 
     def create_job(
         self,
@@ -590,7 +594,18 @@ class JobService:
         return self.job_repository.get(job_id)
 
     def list_jobs(self) -> list[JobRecord]:
-        return self.job_repository.list()
+        """Return every readable job, newest first.
+
+        One undecodable row must not hide all the others. The UI polls this,
+        so each broken row is logged once per process instead of every time.
+        """
+
+        records, failures = self.job_repository.list_tolerant()
+        for job_id, exc in failures:
+            if job_id not in self._reported_unreadable_jobs:
+                self._reported_unreadable_jobs.add(job_id)
+                logger.warning("Leaving unreadable job %s out of lists: %s", job_id, exc)
+        return records
 
     def update_status(
         self,
