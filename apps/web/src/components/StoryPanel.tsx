@@ -739,6 +739,12 @@ export function StoryPanel({
       const { status, errorMessage } = await awaitJob(jobId);
       // The panel that is mounted next resumes from the stored stage.
       if (!isMounted.current) return;
+      if (status === "cancelled") {
+        // A stop the user asked for is not an error.
+        storePendingStage(null);
+        setNotice(t("{stage}の生成を中断しました。入力は保持されています。", { stage: t(stageResultLabels[task] ?? task) }));
+        return;
+      }
       if (status !== "succeeded") {
         storePendingStage(null);
         setError(
