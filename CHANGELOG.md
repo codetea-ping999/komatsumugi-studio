@@ -303,7 +303,7 @@ v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.
 
 v1.0.0 は「約束する範囲を明示した最初のリリース」です。機能を Stable / Preview /
 Experimental に分類し、Stable のみをサポート対象として扱います。分類の一覧は
-[README](README.md#v10-で約束する範囲) を参照してください。
+[README](docs/reference.md#v10-で約束する範囲) を参照してください。
 
 ### Stable として提供する機能
 
