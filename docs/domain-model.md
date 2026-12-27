@@ -380,7 +380,7 @@ BatchSpec（宣言）
 | `AxisValue.patch` | request への deep merge。`prompt_suffix` は追記される |
 | `Stage` | 1 パス。`probe` → `refine` の 2 段階が既定 |
 | `keep_top_n` | この stage の上位何件を次 stage に送るか |
-| `seed_policy` | `shared` / `per_item` / `sweep`（`per_item` は base + index） |
+| `seed_policy` | `shared` / `per_item` / `sweep`（`per_item` は base + index）。`shared` で seed を省くと、作成時に 1 つ決めて spec に保存する |
 
 状態の扱い:
 

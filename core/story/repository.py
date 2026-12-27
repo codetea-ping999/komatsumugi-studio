@@ -192,7 +192,10 @@ class StoryRepository:
                 patch.pop(reserved, None)
             if not patch:
                 return story
-            return story.model_copy(update=patch)
+            # model_copy() skips validation, so a null for a required field would
+            # be saved and then make the story unreadable. pydantic's
+            # ValidationError is a ValueError, like the check above.
+            return StoryDocument.model_validate({**story.model_dump(), **patch})
 
         return self.mutate(story_id, _apply)
 

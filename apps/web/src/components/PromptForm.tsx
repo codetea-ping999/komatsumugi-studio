@@ -27,6 +27,7 @@ import type {
   PromptFormSubmitValues,
   VideoPreset,
 } from "./promptFormTypes";
+import { CharacterComposer } from "./CharacterComposer";
 import { PromptOrganizer } from "./PromptOrganizer";
 import { useT } from "../i18n";
 import {
@@ -1660,6 +1661,15 @@ export function PromptForm({
 
       <div className="form-grid">
         {renderSimpleImageBrief()}
+        {mediaType === "image" && controlMode === "quick" ? (
+          <CharacterComposer
+            draft={formValues}
+            loraOptions={loraOptions}
+            loraFits={loraFits}
+            disabled={disabled}
+            onApply={(patch) => setFormValues((current) => ({ ...current, ...patch }))}
+          />
+        ) : null}
         {renderPromptSection()}
         {renderPromptOrganizer()}
         {isSpeech

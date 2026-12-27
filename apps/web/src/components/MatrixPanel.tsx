@@ -14,7 +14,7 @@ import {
   type BatchItem,
   type BatchTemplate,
 } from "../lib/batchApi";
-import { createOutputUrl } from "../studioClient";
+import { createOutputUrl, StudioHttpError } from "../studioClient";
 import { jobStatusLabel } from "../lib/jobStatus";
 import { useStoredText } from "../hooks/useStoredText";
 import { useLocale, useT } from "../i18n";
@@ -315,6 +315,7 @@ export function MatrixPanel({
 
   // Answers that arrive after the project or the shown comparison changed must
   // not put the old one back on screen, where Cancel would act on it.
+  const [failedReads, setFailedReads] = useState(0);
   const sourcesRequest = useRef(0);
   const projectIdRef = useRef(projectId);
   useEffect(() => {
@@ -377,6 +378,10 @@ export function MatrixPanel({
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+      const isRetryable = !(cause instanceof StudioHttpError)
+        || cause.status === 408 || cause.status === 429 || cause.status >= 500;
+      // A failed read leaves `batch` unchanged, so it must ask for the next poll itself.
+      if (isRetryable) setFailedReads((count) => count + 1);
     }
   }, [updateShownBatch]);
 
@@ -388,7 +393,7 @@ export function MatrixPanel({
       void refresh(batch.id);
     }, pollIntervalMs);
     return () => window.clearTimeout(timer);
-  }, [batch, pollIntervalMs, refresh]);
+  }, [batch, failedReads, pollIntervalMs, refresh]);
 
   const selectedTemplate = useMemo(
     () => templates.find((entry) => entry.name === templateName) ?? null,
