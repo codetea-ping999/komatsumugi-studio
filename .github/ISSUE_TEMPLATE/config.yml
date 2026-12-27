@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 脆弱性の報告 / Report a vulnerability
+    url: https://github.com/codetea-ping999/komatsumugi-studio/security/advisories/new
+    about: 公開の issue には書かず、こちらから知らせてください / Please report privately
