@@ -1243,7 +1243,8 @@ class AgentBrokerTests(unittest.TestCase):
         # storage under XDG_DATA_HOME is still inherited.
         isolated_config = Path(data["xdg_config_home"])
         self.assertNotEqual(isolated_config, real_config)
-        isolated_config.relative_to(self.state_dir)
+        # Resolve both sides: on macOS the temp dir is /var -> /private/var.
+        isolated_config.resolve().relative_to(self.state_dir.resolve())
         self.assertEqual(data["global_config_entries"], [])
         self.assertEqual(data["xdg_data_home"], str(real_data))
         self.assertEqual(data["argv"][data["argv"].index("--format") + 1], "json")
