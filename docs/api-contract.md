@@ -165,8 +165,8 @@ runtime（GIF、モデル重み不要）を通常の job lifecycle で実行し�
 `visual` role にそのまま紐付けます。`model_id` を省略すると `storyboard-video` を明示的に
 選ぶため、後から学習済み video モデルを置いても Stable の既定は変わりません。seed 省略時は
 `story_id` / `scene_id` / prompt から決定的に導出し、サーバ再起動をまたいで同じクリップに
-なります。SDXL などの image 経路（`media_type` 省略 / `image`）は Preview のままで、Stable の
-依存にはなりません。`media_type` を `visual` 以外の role に付けると 400 です。
+なります。image 経路（`media_type` 省略 / `image`）はサポート対象ではなく（v1.1.0 では SSD-1B が
+プレビュー、SDXL などは試験的）、Stable の依存にはなりません。`media_type` を `visual` 以外の role に付けると 400 です。
 
 Assembly（`POST /stories/{id}/assemble`）が必須とするのは全 scene の `visual` だけです。
 narration / music が未生成の scene は無音で書き出されます。

@@ -119,8 +119,9 @@ v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.
   解消しました（#458、#488）。
 - リリース成果物（tar.gz）に、開発用の Claude Code 設定フォルダ `.claude/` を含めないように
   しました（#458）。
-- 対応 OS（Linux / macOS）を README の「すぐに起動」に明記しました。`./setup.sh` は Windows
-  （Git Bash / MSYS2 / Cygwin）では開始前に未対応である旨を表示して終了します。
+- 対応 OS を README の「すぐに起動」に明記しました。v1.1.0 で対応するのは macOS（Apple Silicon）で、
+  Windows は WSL2 でのプレビュー、Linux のパソコンは対象外です。`./setup.sh` は Windows
+  （Git Bash / MSYS2 / Cygwin）では開始前に未対応である旨と WSL2 の案内を表示して終了します。
   Python テストのうち `/bin/bash`・fcntl・symlink などの POSIX 機能に依存するものは Windows では skip されます。
 - 書き出しなどの完了通知とエラーを、画面のどこにいても見える位置に表示するようにしました。
 - 生成に失敗したとき、最新のジョブに理由と次にすることを表示するようにしました。元のエラーも開いて
@@ -155,6 +156,11 @@ v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.
   セットアップ、リリース成果物の手順も同じです）。これまでは `requirements.txt` の範囲指定だけだったため、
   インストールした日や Python の版によって入る版が変わっていました。Python 3.10 / 3.11 では、その版で
   使えない一部のパッケージだけは固定せず、`requirements.txt` の範囲で入ります。
+- README の「約束する範囲」を v1.1.0 に合わせ、「サポート」「プレビュー」「試験的」「対象外」の 4 つに分けました。
+  プレビューは SSD-1B の画像、MusicGen Small の音楽、WSL2 での利用です。SDXL、Animagine XL、FLUX.1-dev、LoRA、
+  MusicGen Melody / Medium / Long-form、CogVideoX、VOICEVOX などの音声、ローカル LLM、デスクトップ版は試験的です。
+  v1.0.0 で Preview だった SDXL、Variation Matrix / Batch、Feedback は試験的に、Experimental だった MusicGen Small は
+  プレビューに移しました。
 
 ### Removed
 
@@ -314,8 +320,9 @@ v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.
   Ctrl+C では止まらず、止め方の案内も表示されません。停止するときは実際のポートの待ち受け PID を調べ、
   コマンドと作業ディレクトリが今回の起動に属することを確認した対象にだけ通常の終了（SIGTERM）を行ってください。
   ポート番号だけで判断せず、別の Studio や他のサービスを停止対象に含めないこと、対象で生成中のジョブがないことを先に確認してください。
-- 配布 tar.gz の標準導入は Linux / macOS 向けです。ネイティブ Windows の実機確認は参考検証であり、
-  正式な対応・クリーンインストールの保証ではありません。Windows で標準導入を試す場合は WSL2 上の Linux を使用してください。
+- 配布 tar.gz の標準導入は macOS（Apple Silicon）向けです。Windows は WSL2 でのプレビューで、
+  Windows への直接の導入は対象外です。ネイティブ Windows の実機確認は参考検証であり、
+  正式な対応・クリーンインストールの保証ではありません。
   Desktop Shell、NSIS インストーラー、モデルの重みは tar.gz に含まれません。
 - 画面からのモデルの取得と生成は、macOS（Apple Silicon）で SSD-1B と MusicGen Small を本物の重みで確認しました。
   Windows での動作と、本物の重みでの SDXL、FLUX.1-dev、MusicGen Melody、CogVideoX-2B、LoRA は、まだ確認していません
@@ -346,7 +353,7 @@ v1.1.0 はまだ公開していません。この節は `VERSION` の `1.1.0-rc.
 
 v1.0.0 は「約束する範囲を明示した最初のリリース」です。機能を Stable / Preview /
 Experimental に分類し、Stable のみをサポート対象として扱います。分類の一覧は
-[README](README.md#v10-で約束する範囲) を参照してください。
+[v1.0.0 の README](https://github.com/codetea-ping999/komatsumugi-studio/blob/v1.0.0/README.md#v10-で約束する範囲) を参照してください。
 
 ### Stable として提供する機能
 

@@ -4,10 +4,10 @@
 アプリ内の表示名は引き続き「Creative AI Studio」です。
 
 ローカルで動作する Creative AI Studio。Story / Image / Video / Music を同じ Studio UI と
-ジョブ基盤で扱います。機能ごとに v1.0 で約束する範囲が異なるため、まず
-[v1.0 で約束する範囲](#v10-で約束する範囲) を確認してください。
+ジョブ基盤で扱います。機能ごとに v1.1.0 で約束する範囲が異なるため、まず
+[v1.1.0 で約束する範囲](#v110-で約束する範囲) を確認してください。
 
-v1.0 の主要ジャーニーはモデル weight を必要としません。
+サポートする主要ジャーニーはモデル weight を必要としません。
 
 ```text
 Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -> Assembly MP4
@@ -72,18 +72,19 @@ Python 3.15 以降（`torch~=2.10.0` の配布物がない）、Node.js 20.19 �
 すでに API または Vite を別の port / API URL で起動している場合は、先にそのプロセスを
 停止してから実行してください。起動スクリプトは設定不一致を検出して再起動方法を案内します。
 
-## v1.0 で約束する範囲
+## v1.1.0 で約束する範囲
 
-v1.0 は機能を 3 段階に分けて提供します。**コードが存在することは Stable を意味しません。**
+v1.1.0 は機能を「サポート」「プレビュー」「試験的」「対象外」の 4 つに分けます。
+**コードが存在することはサポートを意味しません。**
 
-### Stable
+### サポート（Stable）
 
-サポート対象。ここでの回帰はリリースブロッカーとして扱います。
+macOS（Apple Silicon）での標準導入と、次の機能をサポートします。ここでの回帰はリリースブロッカーとして扱います。
 
 | 機能 | 内容 |
 |---|---|
 | Runtime Safety | モデル runtime の所有権・load/unload の基盤。起動時に意図しないモデル / CUDA ロードを行いません |
-| Job Lifecycle（単一レーン） | ジョブの作成・状態遷移・実行。v1.0 は単一の job runner スレッドで動作します |
+| Job Lifecycle（単一レーン） | ジョブの作成・状態遷移・実行。単一の job runner スレッドで動作します |
 | キャンセル / 起動時リカバリ | キュー済みジョブの協調的キャンセルと、再起動後の状態収束 |
 | 永続化（v1 フローが必要とする範囲） | ジョブ DB と JSON データの読み書き。対応する引き継ぎ範囲は下記のとおりです |
 | Template Text / Story | 決定的な template runtime による logline / beat sheet / scene list / 本文生成。weight 不要 |
@@ -91,37 +92,55 @@ v1.0 は機能を 3 段階に分けて提供します。**コードが存在す�
 | 決定的 Assembly | timeline から MP4 を書き出す工程 |
 | Gallery / Reuse | 生成結果の一覧、詳細確認、再投入、export、project への紐付け |
 
-heuristic quality score（`heuristic_local_v1`）は Stable 出力に付随しますが、その契約は
+heuristic quality score（`heuristic_local_v1`）はサポート対象の出力に付随しますが、その契約は
 **技術品質の proxy 採点のみ**です。意味的な正しさや芸術性の判定は含みません。
 
-### Preview
+### プレビュー（Preview）
 
-動作しますが、UX / API の安定性を v1.0 では約束しません。
+動作を確かめて提供しますが、動作は約束しません。
 
 | 機能 | 補足 |
 |---|---|
-| SDXL / SSD-1B Image | モデルは画面の「ダウンロード…」から取得できます（LoRA は任意で、自分で `models/loras/` に置きます）。Apple Silicon では MPS 実行時に安定性優先で `float32` を使います |
+| SSD-1B Image | 画面の「ダウンロード…」から取得できます（約 4.2 GiB、商用利用可）。Apple Silicon では MPS 実行時に安定性優先で `float32` を使います |
+| MusicGen Small（音楽生成） | 画面の「ダウンロード…」から取得できます。重みは非商用ライセンス（CC BY-NC 4.0）で、作った曲は商用に使えません |
+| Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です |
+
+### 試験的（Experimental）
+
+opt-in の機能です。動作の約束はありません。
+
+| 機能 | 補足 |
+|---|---|
+| SDXL Image | 画面の「ダウンロード…」から取得できます |
+| Anime SDXL（Animagine XL 4.0） | 画面の「ダウンロード…」から取得できます。本物の重みでの確認はまだです |
+| LoRA | 自分で `models/loras/` に置きます。必要な `peft` は `requirements.txt` に入っています |
+| FLUX.1-dev Image | 画面から取得できますが、先に Hugging Face での利用条件への同意とサインインが必要。非商用ライセンスです。negative prompt は使われません。Apple M1 Max での実測は未実施です |
+| MusicGen Melody / Medium / Long-form | Melody は画面から取得できます（非商用ライセンス）。Medium と Long-form は画面から取得できず、手動の配置が必要です |
+| CogVideoX / learned video | CogVideoX-2B は「準備」画面から取得できます。**learned runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。信頼できるバンドルのみ `MODELS_ROOT` に置いてください** |
+| 実 TTS（VOICEVOX / kokoro / cloud） | VOICEVOX は別アプリで、インストールして起動しておく必要があります。kokoro と cloud は画面から有効にできず、manifest の編集が必要です |
+| 実 LLM（GGUF / OpenAI 互換 endpoint）、「構図を整える」のローカル LLM | 既定の Story Engine は template runtime です。実 LLM は画面から有効にできず、manifest の編集とモデルの配置が必要です |
+| 3D（基本形） | 重みは不要です。AI による 3D 生成ではありません |
 | Variation Matrix / Batch | 軸展開による多重生成。既知の問題は下記 [既知の問題](#既知の問題) を参照 |
 | Feedback / Calibration / metrics | 人手評価の記録と集計。較正用サンプルはまだ十分に蓄積されていません |
-
-### Experimental
-
-opt-in の開発者向け機能です。安定性の約束はありません。
-
-| 機能 | 補足 |
-|---|---|
-| FLUX.1-dev Image | 画面から取得できますが、先に Hugging Face での利用条件への同意とサインインが必要。非商用ライセンスです。negative prompt は使われません。Apple M1 Max での実測は未実施です |
-| MusicGen（音楽生成） | Small と Melody は画面から取得できます（非商用ライセンス）。Medium と Long-form は画面から取得できず、手動の配置が必要です |
-| CogVideoX / learned video | CogVideoX-2B は「準備」画面から取得できます。**learned runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。信頼できるバンドルのみ `MODELS_ROOT` に置いてください** |
-| 実 TTS（kokoro / VOICEVOX / cloud） | VOICEVOX は別アプリで、インストールして起動しておく必要があります。kokoro と cloud は画面から有効にできず、manifest の編集が必要です |
-| 実 LLM（GGUF / OpenAI 互換 endpoint） | 既定の Story Engine は template runtime です。実 LLM は画面から有効にできず、manifest の編集とモデルの配置が必要です |
 | Semantic Judge | `QUALITY_ENABLE_SEMANTIC_JUDGE=true` のときだけ動作します（既定 false） |
-| WorkerPool / `JOB_LANES` | v1.0 では production に配線されていません。設定しても shipped runtime には影響しません |
+| WorkerPool / `JOB_LANES` | production に配線されていません。設定しても shipped runtime には影響しません |
 | cloud / remote provider | `ALLOW_REMOTE_TEXT_ENDPOINTS` / `ALLOW_REMOTE_AUDIO_ENDPOINTS` / `ALLOW_CLOUD_PROVIDERS` はすべて既定 false です |
 | Creative Bible | API から利用できますが、完結した UI は提供しません |
 | Agent handshake / broker | 開発者向けの scaffold です |
+| デスクトップ版（Desktop Shell、Windows インストーラー） | 配布 tar.gz とは別に提供します（tar.gz には含みません）。インストーラーは署名していません |
 
-Desktop Shell は v1.0 の成果物にも約束にも含みません。v1.1 からは配布 tar.gz とは別に提供します（tar.gz には含みません）。
+### 対象外
+
+次の使い方は v1.1.0 の対象外です。
+
+- Linux のパソコンでの利用（Windows 上の WSL2 はプレビュー）
+- Intel Mac（PyTorch 2.10 に Intel Mac 用の配布物がありません）
+- グラフィックボードのない Windows PC（ノート PC を含む）
+- NPU を使った生成（v1.1.0 には NPU を使う機能がありません）
+- Windows への直接の標準導入
+- インターネットなど外部に公開しての利用（API は未認証です）
+- 自分で改造した版
+- メモリ 8GB の Mac での画像・音楽モデル
 
 ### バージョン
 
@@ -146,15 +165,16 @@ curl -s http://127.0.0.1:8000/version
 - **リカバリ**は「再起動後に状態とデータが収束すること」を指します。中断された実行中ジョブを
   再開することではありません。
 - **永続データの引き継ぎ**は、main の `55c4127` が生成した永続データ形式からの更新を回帰テスト
-  しています。v1.0 は汎用的なマイグレーション基盤を導入しません。それより古い履歴上のスキーマは
+  しています。v1.0 と v1.1.0 は汎用的なマイグレーション基盤を導入しません。それより古い履歴上のスキーマは
   暗黙には保証しません。
 
 ### 検証済みプラットフォーム
 
-- Ubuntu: CI 検証済み
 - macOS Apple Silicon: 手動検証
+- Windows（WSL2）: プレビュー（動作を確かめて提供）
+- Ubuntu: CI でテストを動かしています。Linux のパソコンでの利用はサポートしません
 
-これらは検証状況の表明であり、最終的なエンドユーザー向けサポート宣言ではありません。
+これらは検証状況の表明です。サポートする範囲は上の [v1.1.0 で約束する範囲](#v110-で約束する範囲) です。
 
 ### 既知の問題
 
@@ -162,7 +182,7 @@ curl -s http://127.0.0.1:8000/version
 |---|---|
 | [#422](https://github.com/codetea-ping999/komatsumugi-studio/issues/422) | runtime-surface AST guard の alias / dataflow 迂回の余地 |
 | [#405](https://github.com/codetea-ping999/komatsumugi-studio/issues/405) | `JOB_LANES` / WorkerPool は production 未配線 |
-| [#7](https://github.com/codetea-ping999/komatsumugi-studio/issues/7) / [#10](https://github.com/codetea-ping999/komatsumugi-studio/issues/10) | SDXL の実 weight を使った通し検証とドッグフードが未完了（SDXL は Preview） |
+| [#7](https://github.com/codetea-ping999/komatsumugi-studio/issues/7) / [#10](https://github.com/codetea-ping999/komatsumugi-studio/issues/10) | SDXL の実 weight を使った通し検証とドッグフードが未完了（SDXL は試験的） |
 
 リリース範囲の管理点は
 [Issue #425](https://github.com/codetea-ping999/komatsumugi-studio/issues/425) です。
@@ -430,17 +450,18 @@ cd ../..
 
 #### ステップ 6: ローカルモデルを配置
 
-**Stable の主要ジャーニーに weight の配置は不要です。** Template Story（`./models/text/template-writer`）と
+**サポートする主要ジャーニーに weight の配置は不要です。** Template Story（`./models/text/template-writer`）と
 Procedural Visual（`./models/video/procedural`）はリポジトリに含まれる weight 不要の runtime です。
 
-実モデル本体は Git に含まれていないため、Preview / Experimental の機能を使う場合だけ用意します。
+実モデル本体は Git に含まれていないため、プレビューと試験的な機能を使う場合だけ用意します。
 Studio を起動してから、「つくる」または「準備」画面の「ダウンロード…」で取得するのがいちばん簡単です。
-SSD-1B（約 4.2 GiB）、SDXL、FLUX.1-dev、MusicGen Small / Melody、CogVideoX-2B に対応しています。
+SSD-1B（約 4.2 GiB）、SDXL、Anime SDXL、FLUX.1-dev、MusicGen Small / Melody、CogVideoX-2B に対応しています。
 自分で置く場合の配置先は次のとおりです。
 
-- image（Preview / SDXL）: `./models/image/sdxl`
-- audio（Experimental / MusicGen）: `./models/audio/musicgen-small`
-- video（Experimental / CogVideoX・learned）: `./models/video/cogvideox-2b`、`./models/video/learned-runtime`
+- image（プレビュー / SSD-1B）: `./models/image/ssd-1b`
+- image（試験的 / SDXL）: `./models/image/sdxl`
+- audio（プレビュー / MusicGen Small）: `./models/audio/musicgen-small`
+- video（試験的 / CogVideoX・learned）: `./models/video/cogvideox-2b`、`./models/video/learned-runtime`
 
 詳細は [docs/model-download-guide.md](docs/model-download-guide.md) を参照してください。
 
