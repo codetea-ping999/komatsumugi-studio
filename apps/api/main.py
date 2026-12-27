@@ -270,6 +270,10 @@ def create_app(
                 retry_stop_event.set()
             if stop_event is not None:
                 stop_event.set()
+            # Created by the first download request; see get_download_manager().
+            downloads = getattr(app.state, "model_downloads", None)
+            if downloads is not None:
+                downloads.shutdown()
             if retry_thread is not None and retry_thread.ident is not None:
                 retry_thread.join(timeout=2.0)
             if worker is not None and worker.ident is not None:

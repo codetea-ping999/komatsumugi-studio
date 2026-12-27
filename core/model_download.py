@@ -36,7 +36,9 @@ from core.model_install import (
     ModelInstallError,
     install_destination,
     install_from_local_folder,
+    is_abandoned,
     occupied_entries,
+    write_owner,
 )
 from core.model_readiness import supports_local_install
 from core.models.manifest import DOWNLOAD_BLOCKED_PATTERNS, ModelDownloadSpec, ModelManifest
@@ -47,6 +49,7 @@ DOWNLOAD_MARKER = ".download-"
 SPACE_MARGIN_BYTES = 1024**3
 _POLL_SECONDS = 0.5
 _TERMINATE_GRACE_SECONDS = 5.0
+_SHUTDOWN_TIMEOUT_SECONDS = 10.0
 _KEEP_FINISHED_JOBS = 20
 
 STATUS_PREPARING = "preparing"
@@ -228,7 +231,9 @@ def spawn_download(spec: ModelDownloadSpec, target: Path) -> DownloadProcess:
             [sys.executable, "-m", "core.model_download", payload],
             cwd=repo_root,
             env=env,
-            stdin=subprocess.DEVNULL,
+            # Never written to: the child exits when this pipe closes, which the
+            # OS does even if this process is killed.
+            stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=log,
         )
@@ -282,15 +287,22 @@ def _failure_from_output(spec: ModelDownloadSpec, output: str) -> ModelDownloadE
     return ModelDownloadError(f"Downloading {spec.repo_id} failed ({tail}).")
 
 
-def remove_stale_downloads(destinations: Iterable[Path]) -> None:
-    """Delete download folders left behind by an API that was killed mid-download."""
+def remove_stale_downloads(
+    destinations: Iterable[Path],
+    *,
+    now: float | None = None,
+) -> None:
+    """Delete download folders left behind by an API that was killed mid-download.
+
+    A folder another running API is still downloading into is kept.
+    """
 
     for destination in destinations:
         parent = destination.parent
         if not parent.is_dir():
             continue
         for entry in parent.glob(f".{destination.name}{DOWNLOAD_MARKER}*"):
-            if entry.is_dir() and not entry.is_symlink():
+            if is_abandoned(entry, now=now):
                 shutil.rmtree(entry, ignore_errors=True)
 
 
@@ -406,13 +418,25 @@ class ModelDownloadManager:
         return self.get(job_id)
 
     def wait(self, job_id: str, timeout: float | None = None) -> DownloadJob:
-        """Block until the job finishes (tests and shutdown)."""
+        """Block until the job finishes (tests)."""
 
         with self._lock:
             thread = self._threads.get(job_id)
         if thread is not None:
             thread.join(timeout)
         return self.get(job_id)
+
+    def shutdown(self, timeout: float = _SHUTDOWN_TIMEOUT_SECONDS) -> None:
+        """Stop a running download and delete its folder before the API exits.
+
+        Placing the files cannot be interrupted, so after ``timeout`` the rest is
+        left to the cleanup at the next start.
+        """
+
+        job = self.active()
+        if job is not None:
+            self.cancel(job.id)
+            self.wait(job.id, timeout)
 
     # -- worker ----------------------------------------------------------------
 
@@ -462,6 +486,7 @@ class ModelDownloadManager:
                 self._finish(job_id, STATUS_CANCELLED, "The download was cancelled.")
                 return
             target.mkdir(parents=True, exist_ok=False)
+            write_owner(target)
             self._update(job_id, status=STATUS_DOWNLOADING, message="Downloading.")
             process = self._spawner(spec, target)
             while process.poll() is None:
@@ -528,6 +553,16 @@ def _gib(value: int) -> str:
     return f"{value / 1024**3:.1f}"
 
 
+def _exit_when_parent_dies() -> None:
+    """End this child process once the API holding the other end of stdin is gone."""
+
+    def watch() -> None:
+        sys.stdin.buffer.read()
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True, name="parent-watch").start()
+
+
 def _worker(argv: Sequence[str]) -> int:
     """Child-process entry point: fetch the pinned files into ``local_dir``."""
 
@@ -563,4 +598,5 @@ __all__ = [
 
 
 if __name__ == "__main__":
+    _exit_when_parent_dies()
     raise SystemExit(_worker(sys.argv[1:]))
