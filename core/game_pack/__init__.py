@@ -239,12 +239,12 @@ def _add_textures(writer: _PackWriter, path: Path, stem: str, engine: str) -> li
         return []
     added: list[dict[str, str]] = []
     slots: dict[str, int] = {}
-    packed: dict[str, str] = {}
+    packed: dict[str, dict[str, str]] = {}
     for texture in textures:
         digest = hashlib.sha256(texture.data).hexdigest()
         if digest in packed and texture.slot != "Normal":
             # glTF packs occlusion, roughness and metalness into one image.
-            added.append({"file": packed[digest], "slot": texture.slot})
+            added.append({**packed[digest], "slot": texture.slot})
             continue
         number = slots.get(texture.slot, 0) + 1
         slots[texture.slot] = number
@@ -256,9 +256,8 @@ def _add_textures(writer: _PackWriter, path: Path, stem: str, engine: str) -> li
                 continue
         order = f"_{number}" if number > 1 else ""
         name = f"{_TEXTURE_FOLDER}/{stem}_{texture.slot}{order}{suffix}"
-        writer.add(name, data=data)
-        packed[digest] = name
-        added.append({"file": name, "slot": texture.slot})
+        packed[digest] = {"file": name, "sha256": writer.add(name, data=data)}
+        added.append({**packed[digest], "slot": texture.slot})
     return added
 
 

@@ -1019,6 +1019,9 @@ asset は `project_id` に属している必要があります。属さない as
 }
 ```
 
+コマンドからゲームのプロジェクトへ直接入れるには `scripts/game_export.py` を使います
+（[game-export-cli.md](./game-export-cli.md)）。
+
 ## Prompts
 
 画像の指示文を、生成する前に整えるための API です。ジョブは作らず、何も保存しません。
