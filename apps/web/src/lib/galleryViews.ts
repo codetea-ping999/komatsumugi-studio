@@ -10,6 +10,7 @@ export type GalleryViewState = {
   options: SearchOptions;
   tags: string[];
   untagged: boolean;
+  favorite: boolean;
   batch: string | null;
   projectId: string;
   group: GroupMode;
@@ -34,6 +35,7 @@ export function defaultViewState(): GalleryViewState {
     options: { ...defaultOptions },
     tags: [],
     untagged: false,
+    favorite: false,
     batch: null,
     projectId: "",
     group: defaultGroupMode,
@@ -79,6 +81,7 @@ function normalizeState(value: unknown): GalleryViewState {
       ? raw.tags.filter((tag): tag is string => typeof tag === "string")
       : [],
     untagged: raw.untagged === true,
+    favorite: raw.favorite === true,
     batch: typeof raw.batch === "string" ? raw.batch : null,
     projectId: typeof raw.projectId === "string" ? raw.projectId : "",
     group: GROUP_MODES.includes(raw.group as GroupMode)
@@ -135,6 +138,7 @@ export function describeViewState(
   if (state.search.trim()) parts.push(t("検索: {q}", { q: state.search.trim() }));
   if (state.tags.length) parts.push(state.tags.join(" · "));
   if (state.untagged) parts.push(t("未分類のみ"));
+  if (state.favorite) parts.push(t("お気に入りのみ"));
   if (state.options.days) parts.push(t("過去{count}日間", { count: state.options.days }));
   if (state.options.order !== "newest") {
     const order = state.options.order;
@@ -157,6 +161,7 @@ export function sameViewState(a: GalleryViewState, b: GalleryViewState): boolean
     a.options.order === b.options.order &&
     a.options.target === b.options.target &&
     a.untagged === b.untagged &&
+    a.favorite === b.favorite &&
     a.batch === b.batch &&
     a.projectId === b.projectId &&
     a.group === b.group &&

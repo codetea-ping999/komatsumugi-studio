@@ -170,6 +170,7 @@ job が成功しても、それだけでは gallery や reuse には使いにく
 | `lineage` | asset 系譜 |
 | `export_paths` | export 済みパス |
 | `tags` | 任意 tag |
+| `favorite` | お気に入り（ハート）。`Feedback` の点数や補正には使わない |
 | `metadata` | quality report など追加情報 |
 
 ### Job と Asset の違い

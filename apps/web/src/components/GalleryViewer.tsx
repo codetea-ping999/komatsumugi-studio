@@ -3,6 +3,7 @@ import { useReturnFocus } from "../hooks/useReturnFocus";
 import { useT } from "../i18n";
 import type { GalleryItemResponse } from "../studio";
 import { createOutputUrl } from "../studioClient";
+import { FavoriteButton, type FavoriteChange } from "./FavoriteButton";
 import { OutputThumbnail } from "./MediaPreview";
 
 type Props = {
@@ -12,9 +13,10 @@ type Props = {
   inspect: (id: string) => void;
   renderTag: (tag: string) => ReactNode;
   disabled: boolean;
+  onFavoriteChange: FavoriteChange;
 };
 
-export function GalleryViewer({ items, initial, close, inspect, renderTag, disabled }: Props) {
+export function GalleryViewer({ items, initial, close, inspect, renderTag, disabled, onFavoriteChange }: Props) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, move] = useState(initial);
@@ -49,6 +51,7 @@ export function GalleryViewer({ items, initial, close, inspect, renderTag, disab
       <aside>
         <h2 id="viewer-title">{title}</h2>
         {item.project_name && <span>{item.project_name}</span>}
+        <FavoriteButton key={item.asset_id} item={item} onChange={onFavoriteChange} />
         <details>
           <summary>{t("生成情報")}</summary>
           <dl>

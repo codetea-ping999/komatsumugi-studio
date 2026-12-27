@@ -69,6 +69,7 @@ function renderPanel(detail: GalleryAssetDetailResponse) {
       onExport={vi.fn()}
       onBindProject={vi.fn()}
       onSubmitFeedback={vi.fn(async () => true)}
+      onFavoriteChange={vi.fn()}
     />,
   );
 }
