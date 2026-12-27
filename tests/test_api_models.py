@@ -255,6 +255,79 @@ class ModelsApiTests(unittest.TestCase):
             self.assertIn("http://127.0.0.1:50021", model["availability_message"])
             self.assertNotIn("private/path", model["availability_message"])
 
+    def test_voices_come_from_the_running_voicevox_engine(self) -> None:
+        with TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            manifest_root = root / "manifests"
+            for name, runtime in (("voicevox", "voicevox_http"), ("other", "kokoro")):
+                _write_manifest(
+                    manifest_root / "audio" / f"{name}.json",
+                    {
+                        "id": f"{name}-local",
+                        "public_id": name,
+                        "display_name": name,
+                        "media_type": "audio",
+                        "task_type": "text-to-speech",
+                        "provider": "local",
+                        "runtime": runtime,
+                        "remote_ref": "http://127.0.0.1:50021/private/path",
+                        "loader": f"{runtime}_loader",
+                        "default_params": {"speaker_id": 3},
+                        "enabled": True,
+                    },
+                )
+            services = create_application_services(
+                manifest_root=manifest_root,
+                db_path=root / "jobs.db",
+                output_dir=root / "outputs" / "images",
+            )
+            client = TestClient(create_app(services, start_job_runner=False))
+            request = httpx.Request("GET", "http://127.0.0.1:50021/speakers")
+            speakers = [
+                {
+                    "name": "ずんだもん",
+                    "styles": [{"name": "ノーマル", "id": 3}, {"name": "ささやき", "id": 22}],
+                }
+            ]
+
+            def ask(model_id: str, **engine: object) -> httpx.Response:
+                with (
+                    patch.dict(os.environ, {"VOICEVOX_BASE_URL": ""}),
+                    patch("httpx.get", **engine),
+                ):
+                    return client.get(f"/models/{model_id}/voices")
+
+            running = ask(
+                "voicevox", return_value=httpx.Response(200, json=speakers, request=request)
+            )
+            failures = [
+                ask("voicevox", side_effect=httpx.ConnectError("refused")),
+                ask("voicevox", return_value=httpx.Response(200, text="<html>", request=request)),
+                ask("voicevox", return_value=httpx.Response(200, json=[], request=request)),
+            ]
+            other = ask("other", side_effect=AssertionError("must not be asked"))
+            missing = ask("nope", side_effect=AssertionError("must not be asked"))
+            with patch.dict(os.environ, {"VOICEVOX_BASE_URL": "http://voice.example.com"}):
+                remote = client.get("/models/voicevox/voices")
+
+        self.assertEqual(running.status_code, 200)
+        self.assertEqual(
+            running.json(),
+            {
+                "voices": [
+                    {"id": "3", "name": "ずんだもん", "style": "ノーマル"},
+                    {"id": "22", "name": "ずんだもん", "style": "ささやき"},
+                ],
+                "default_voice": "3",
+            },
+        )
+        for failure in failures:
+            self.assertEqual(failure.status_code, 503)
+            self.assertNotIn("private/path", failure.text)
+        self.assertEqual(other.status_code, 422)
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(remote.status_code, 422)
+
     def test_learned_scaffold_model_is_not_reported_available(self) -> None:
         with TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

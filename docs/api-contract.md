@@ -469,6 +469,22 @@ Linux は `zenity` または `kdialog`）を開き、選ばれたフォルダを
   - `Origin` ヘッダーがある場合、CORS で許可している Studio UI のオリジンか、API 自身のオリジン。
     ほかのサイトを開いているブラウザからダイアログを開かれたり、コピーさせられたりしないためです
 
+### GET /models/{model_id}/voices
+
+起動中の VOICEVOX に入っている声を返します。runtime は load しません。
+
+```json
+{
+  "voices": [{ "id": "3", "name": "ずんだもん", "style": "ノーマル" }],
+  "default_voice": "3"
+}
+```
+
+- `id` を `POST /generate/speech` の `params.voice` に渡します。省略すると `default_voice` になります
+- 対象は runtime が `voicevox_http` の audio モデルだけです。ほかのモデルは `422` で、声は
+  `GET /models` の `default_params.voices` にあります。モデルが見つからないときは `404` です
+- engine が 5 秒以内に声の一覧を返さないときは `503`、接続先の設定が許可されないときは `422` です
+
 ### POST /models/{model_id}/install
 
 選んだフォルダを manifest の配置先（`GET /models` の `install_path`）へコピーします。

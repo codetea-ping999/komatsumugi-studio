@@ -1068,6 +1068,11 @@ export const en: Record<string, string> = {
   "声と、読む速さを選びます": "Choose the voice and how fast it reads",
   "読む速さを選びます。声は読み上げソフトの標準の声です": "Choose how fast it reads. The speech software uses its standard voice",
   "声の種類": "Voice type",
+  "利用条件はキャラクターごとに違います。公開する前に VOICEVOX の規約を確認してください。":
+    "Each character has its own terms of use. Check the VOICEVOX terms before you publish.",
+  "声の一覧を読み込めませんでした。このまま生成すると、標準の声になります。":
+    "Could not load the voices. Generating now uses the standard voice.",
+  "声の一覧を読み込み直す": "Load the voices again",
   "読む速さ": "Reading speed",
   "1 がふつうです。0.5（ゆっくり）から 2（速い）まで選べます。": "1 is normal. Choose from 0.5 (slow) to 2 (fast).",
   "モデルの準備": "Set up a model",

@@ -4,7 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PromptForm, type ModelOption } from "./components/PromptForm";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import { createDraftFromRequestSnapshot, isVideoAsset } from "./studio";
+import { fetchEngineVoices } from "./lib/engineVoices";
 import { createOutputUrl, formatApiErrorDetail } from "./studioClient";
+
+vi.mock("./lib/engineVoices", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/engineVoices")>()),
+  fetchEngineVoices: vi.fn(),
+}));
 
 const storyboardModel: ModelOption = {
   id: "storyboard-video",
@@ -230,6 +236,66 @@ describe("PromptForm", () => {
         voice: "jm_kumo",
         speechSpeed: 2,
         prompt: "こんにちは",
+      });
+    });
+
+    describe("with VOICEVOX", () => {
+      const voicevox: ModelOption = {
+        ...kokoro,
+        id: "voicevox",
+        displayName: "VOICEVOX",
+        defaultParams: { speaker_id: 3, speed: 1 },
+      };
+      const voices = [
+        { id: "2", name: "四国めたん", style: "ノーマル" },
+        { id: "3", name: "ずんだもん", style: "ノーマル" },
+        { id: "22", name: "ずんだもん", style: "ささやき" },
+      ];
+      const renderForm = (voice?: string) => {
+        const handleSubmit = vi.fn();
+        render(
+          <PromptForm
+            mediaType="audio"
+            modelOptions={[voicevox, kokoro]}
+            initialValues={{ mediaType: "audio", modelId: "voicevox", prompt: "こんにちは", voice }}
+            onSubmit={handleSubmit}
+          />,
+        );
+        return handleSubmit;
+      };
+
+      it("submits a voice picked from the running engine", async () => {
+        vi.mocked(fetchEngineVoices).mockResolvedValue({ voices, defaultVoice: "3" });
+        const user = userEvent.setup();
+        const handleSubmit = renderForm("jf_alpha");
+        const select = (await screen.findByLabelText(/声の種類/)) as HTMLSelectElement;
+        expect(select.value).toBe("3");
+        expect(screen.getByRole("group", { name: "四国めたん" })).toBeTruthy();
+        await user.selectOptions(select, "ずんだもん（ささやき）");
+        await user.click(screen.getByRole("button", { name: "生成する" }));
+        expect(handleSubmit.mock.calls[0][0]).toMatchObject({ modelId: "voicevox", voice: "22" });
+      });
+
+      it("keeps the voice of a restored request", async () => {
+        vi.mocked(fetchEngineVoices).mockResolvedValue({ voices, defaultVoice: "3" });
+        renderForm("2");
+        const select = (await screen.findByLabelText(/声の種類/)) as HTMLSelectElement;
+        expect(select.value).toBe("2");
+      });
+
+      it("says the standard voice is used when the list cannot be read, and retries", async () => {
+        vi.mocked(fetchEngineVoices)
+          .mockRejectedValueOnce(new Error("503"))
+          .mockResolvedValue({ voices, defaultVoice: "3" });
+        const user = userEvent.setup();
+        const handleSubmit = renderForm("22");
+        expect(await screen.findByText(/声の一覧を読み込めませんでした/)).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "生成する" }));
+        expect(handleSubmit.mock.calls[0][0]).toMatchObject({ voice: "" });
+        await user.click(screen.getByRole("button", { name: "声の一覧を読み込み直す" }));
+        const select = (await screen.findByLabelText(/声の種類/)) as HTMLSelectElement;
+        expect(select.value).toBe("22");
+        expect(screen.queryByText(/声の一覧を読み込めませんでした/)).toBeNull();
       });
     });
 
