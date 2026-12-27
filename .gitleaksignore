@@ -1,0 +1,3 @@
+# False positives: sentinel secrets used by provider contract tests
+ef3469cdf314f2a8f0af4dab71b3b6cc563489c3:tests/test_audio_provider_contract.py:generic-api-key:76
+d27d683c1b4800fa5bf0e18c6160f3f71e0df1fd:tests/test_image_provider_contract.py:generic-api-key:55
