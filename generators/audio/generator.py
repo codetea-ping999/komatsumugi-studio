@@ -42,6 +42,9 @@ _LONG_DURATION_RANGE = (31.0, 120.0)
 _LONG_STRIDE_RANGE = (5.0, 29.0)
 _DEFAULT_LONG_STRIDE_SECONDS = 18.0
 _CANCELLATION_POLL_SECONDS = 0.1
+# Added to every batch child. The axis text is already part of the prompt, and
+# MusicGen rejects keyword arguments it does not know.
+_BATCH_PARAM_KEYS = ("axis_values", "batch_axis_labels", "batch_stage")
 
 ProgressCallback = Callable[[float, int, int], None]
 CancelRequested = Callable[[], bool]
@@ -275,8 +278,8 @@ class AudioGenerator(BaseGenerator):
     ) -> GenerationResult:
         effective_params = {**manifest.default_params, **request.params}
         lineage_metadata = _extract_lineage_metadata(effective_params)
-        for lineage_key in lineage_metadata:
-            effective_params.pop(lineage_key, None)
+        for internal_key in (*lineage_metadata, *_BATCH_PARAM_KEYS):
+            effective_params.pop(internal_key, None)
         reuse_action = str(lineage_metadata.get("reuse_action") or "")
         min_reference_duration_value = effective_params.pop(
             "min_reference_duration_seconds",
@@ -560,8 +563,8 @@ class AudioGenerator(BaseGenerator):
 
         effective_params = {**manifest.default_params, **request.params}
         lineage_metadata = _extract_lineage_metadata(effective_params)
-        for lineage_key in lineage_metadata:
-            effective_params.pop(lineage_key, None)
+        for internal_key in (*lineage_metadata, *_BATCH_PARAM_KEYS):
+            effective_params.pop(internal_key, None)
 
         duration_seconds = int(effective_params.pop("duration_seconds"))
         extend_stride_seconds = float(
