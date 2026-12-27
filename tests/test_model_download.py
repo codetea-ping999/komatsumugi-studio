@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import socket
 import subprocess
+import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,6 +26,7 @@ from core.model_download import (
     ModelDownloadManager,
     remove_stale_downloads,
 )
+from core.model_install import DestinationNotEmptyError
 from core.models.manifest import ModelDownloadSpec, ModelManifest
 from tests.test_api_models import (
     _DIFFUSERS_INDEX,
@@ -126,6 +131,14 @@ def _manager(
     )
 
 
+def _wait_for_download(manager: ModelDownloadManager, job_id: str) -> None:
+    for _ in range(500):
+        if manager.get(job_id).status == "downloading":
+            return
+        threading.Event().wait(0.01)
+    raise AssertionError("the download did not start")
+
+
 class DownloadSpecTests(unittest.TestCase):
     def test_a_branch_name_is_refused_so_the_files_cannot_change(self) -> None:
         with self.assertRaises(ValidationError):
@@ -154,6 +167,7 @@ class DownloadSpecTests(unittest.TestCase):
                 offered.append(manifest.public_model_id)
                 self.assertIsNotNone(model_download.offered_download(manifest), path.name)
         self.assertIn("ssd-1b", offered)
+        self.assertIn("anime-sdxl", offered)
         self.assertIn("learned-video", offered)
 
 
@@ -235,6 +249,38 @@ class ModelDownloadManagerTests(unittest.TestCase):
         self.assertEqual(finished.error_code, "insufficient_space")
         self.assertEqual(spawned, [])
 
+    def test_existing_files_are_reported_before_anything_is_downloaded(self) -> None:
+        with TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "models" / "tiny-sdxl"
+            destination.mkdir(parents=True)
+            (destination / "mine.safetensors").write_bytes(b"mine")
+            spawned: list[Path] = []
+            manager = _manager(spawned=spawned)
+            with self.assertRaises(DestinationNotEmptyError):
+                manager.start(_manifest(destination), accepted_license="Apache-2.0")
+            self.assertEqual(spawned, [])
+
+            job = manager.start(
+                _manifest(destination), accepted_license="Apache-2.0", replace=True
+            )
+            self.assertEqual(manager.wait(job.id, timeout=10).status, "done")
+            kept = list(destination.parent.glob("*/mine.safetensors"))
+        self.assertEqual(len(kept), 1)
+        self.assertNotEqual(kept[0].parent, destination)
+
+    def test_the_sign_in_command_uses_the_studio_venv(self) -> None:
+        with TemporaryDirectory() as tmp:
+            name = "hf.exe" if os.name == "nt" else "hf"
+            executable = Path(tmp) / "my venv" / name
+            executable.parent.mkdir()
+            python = str(executable.parent / "python")
+            with mock.patch.object(model_download.sys, "executable", python):
+                self.assertEqual(model_download.login_command(), "hf auth login")
+                executable.touch()
+                self.assertTrue(
+                    model_download.login_command().endswith(f'"{executable}" auth login')
+                )
+
     def test_a_gated_repository_asks_the_user_to_sign_in(self) -> None:
         with TemporaryDirectory() as tmp:
             process = _FakeProcess(
@@ -245,7 +291,7 @@ class ModelDownloadManagerTests(unittest.TestCase):
             finished = manager.wait(job.id, timeout=10)
         self.assertEqual(finished.status, "failed")
         self.assertEqual(finished.error_code, "login_required")
-        self.assertIn("hf auth login", finished.message)
+        self.assertIn("auth login", finished.message)
 
     def test_an_incomplete_download_is_reported_and_not_placed(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -278,6 +324,30 @@ class SpawnDownloadTests(unittest.TestCase):
             model_download.spawn_download(ModelDownloadSpec.model_validate(_spec()), Path(tmp))
         self.assertEqual(popen.call_args.kwargs["env"]["HF_HUB_DISABLE_XET"], "1")
 
+    def test_the_child_exits_when_the_api_dies_without_stopping_it(self) -> None:
+        # A server that accepts the connection and never answers keeps the real
+        # child busy, like a transfer in progress.
+        with TemporaryDirectory() as tmp, socket.create_server(("127.0.0.1", 0)) as server:
+            endpoint = f"http://127.0.0.1:{server.getsockname()[1]}"
+            with mock.patch.dict(os.environ, {"HF_ENDPOINT": endpoint, "HF_HUB_OFFLINE": "0"}):
+                child = model_download.spawn_download(
+                    ModelDownloadSpec.model_validate(_spec()), Path(tmp)
+                )
+            assert isinstance(child, model_download._SubprocessDownload)
+            process = child._process
+            try:
+                server.settimeout(60)
+                connection, _address = server.accept()
+                with connection:
+                    self.assertIsNone(process.poll())
+                    # The OS closes the API's end of this pipe when the API dies.
+                    self.assertIsNotNone(process.stdin)
+                    process.stdin.close()
+                    self.assertNotEqual(process.wait(timeout=10), 0)
+            finally:
+                process.kill()
+                process.wait()
+
 
 class RemoveStaleDownloadsTests(unittest.TestCase):
     def test_leftover_download_folders_are_deleted(self) -> None:
@@ -289,8 +359,50 @@ class RemoveStaleDownloadsTests(unittest.TestCase):
             unrelated = destination.parent / ".other.download-abc"
             unrelated.mkdir()
             remove_stale_downloads([destination])
+            self.assertTrue(leftover.exists(), "a recent folder without an owner may be in use")
+            remove_stale_downloads([destination], now=time.time() + 2 * 3600)
             self.assertFalse(leftover.exists())
             self.assertTrue(unrelated.exists())
+
+    def test_a_download_owned_by_another_running_api_is_kept(self) -> None:
+        with TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "models" / "tiny-sdxl"
+            process = _FakeProcess(block=True)
+            spawned: list[Path] = []
+            manager = _manager(process=process, spawned=spawned)
+            job = manager.start(_manifest(destination), accepted_license="Apache-2.0")
+            _wait_for_download(manager, job.id)
+            try:
+                # Run the cleanup in another process, as a second API would.
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        "import sys; from pathlib import Path; "
+                        "from core.model_download import remove_stale_downloads; "
+                        "remove_stale_downloads([Path(sys.argv[1])])",
+                        str(destination),
+                    ],
+                    cwd=Path(__file__).resolve().parents[1],
+                    check=True,
+                    timeout=60,
+                )
+                self.assertTrue(spawned[0].exists())
+            finally:
+                process.finish()
+            self.assertEqual(manager.wait(job.id, timeout=10).status, "done")
+            self.assertFalse(list(destination.glob(".*owner*")))
+
+    def test_a_download_whose_api_is_gone_is_deleted_at_once(self) -> None:
+        with TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "models" / "sdxl"
+            leftover = destination.parent / f".sdxl{DOWNLOAD_MARKER}abc123"
+            leftover.mkdir(parents=True)
+            dead = subprocess.Popen([sys.executable, "-c", "pass"])
+            dead.wait(timeout=30)
+            (leftover / ".import-owner").write_text(f"{dead.pid}\n", encoding="utf-8")
+            remove_stale_downloads([destination])
+            self.assertFalse(leftover.exists())
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"API dependencies missing: {IMPORT_ERROR}")
@@ -330,6 +442,7 @@ class ModelDownloadApiTests(unittest.TestCase):
                 "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
                 "commercial_use": True,
                 "requires_login": False,
+                "login_command": None,
             },
         )
 
@@ -352,6 +465,23 @@ class ModelDownloadApiTests(unittest.TestCase):
         self.assertIsNone(listed["active"])
         self.assertEqual(listed["recent"][0]["id"], job_id)
         self.assertTrue(model["is_available"])
+
+    def test_stopping_the_api_stops_the_download_and_deletes_its_folder(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            destination = root / "models" / "tiny-sdxl"
+            process = _FakeProcess(block=True)
+            spawned: list[Path] = []
+            manager = _manager(process=process, spawned=spawned)
+            try:
+                with self._client(root, destination, manager):
+                    job = manager.start(_manifest(destination), accepted_license="Apache-2.0")
+                    _wait_for_download(manager, job.id)
+                self.assertTrue(process.terminated)
+                self.assertEqual(manager.get(job.id).status, "cancelled")
+                self.assertFalse(spawned[0].exists())
+            finally:
+                process.finish()
 
     def test_wrong_licence_is_refused_with_a_code(self) -> None:
         with TemporaryDirectory() as tmp:

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+import logging
 from pathlib import Path
+import re
 import secrets
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
@@ -35,11 +38,14 @@ from apps.api.export_paths import resolve_export_dir, sanitize_export_name
 from bootstrap import ApplicationServices
 from core.assets import Asset
 from core.audio_conditioning import inspect_wav_reference
+from core.jobs import JobRecord
 from core.quality import calibrate_quality_report
 from core.reference_capabilities import MissingReferenceAssetError, UnsupportedReferenceError
 from core.schemas import GenerationRequest
+from core.storage.repositories.job_repository import JobRecordDecodeError
 
 router = APIRouter(prefix="/gallery", tags=["gallery"])
+logger = logging.getLogger(__name__)
 
 
 class GalleryItemResponse(BaseModel):
@@ -258,15 +264,33 @@ def _resolve_batch_info(
     return record.id, (item.label if item is not None else None)
 
 
+def _readable_source_job(
+    asset: Asset,
+    services: ApplicationServices,
+) -> JobRecord | None:
+    """Return the asset's source job, or None when its row cannot be decoded.
+
+    The asset has its own file and request snapshot, so a broken job row must
+    not hide it or fail the whole gallery.
+    """
+
+    try:
+        source_job = services.job_repository.get(asset.job_id)
+    except JobRecordDecodeError:
+        logger.warning("Using asset %s without its unreadable job %s", asset.id, asset.job_id)
+        return None
+    if source_job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source job not found")
+    return source_job
+
+
 def _serialize_gallery_item(
     asset: Asset,
     services: ApplicationServices,
     *,
     batch_lookup: dict[str, tuple[str, str]] | None = None,
 ) -> GalleryItemResponse:
-    source_job = services.job_repository.get(asset.job_id)
-    if source_job is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source job not found")
+    source_job = _readable_source_job(asset, services)
 
     feedback_summary = services.feedback_repository.summarize(asset_id=asset.id)
     quality_report = _extract_quality_report(asset, feedback_summary)
@@ -280,7 +304,11 @@ def _serialize_gallery_item(
         project_name=project.name if project is not None else None,
         media_type=asset.media_type,
         prompt=asset.prompt,
-        model_id=asset.model_id or source_job.request.model_id or "default",
+        model_id=(
+            asset.model_id
+            or (source_job.request.model_id if source_job is not None else None)
+            or "default"
+        ),
         output_path=asset.path,
         preview_path=asset.preview_path,
         created_at=asset.created_at,
@@ -313,9 +341,7 @@ def _serialize_gallery_detail(
     asset: Asset,
     services: ApplicationServices,
 ) -> GalleryAssetDetailResponse:
-    source_job = services.job_repository.get(asset.job_id)
-    if source_job is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source job not found")
+    source_job = _readable_source_job(asset, services)
 
     feedback_summary = services.feedback_repository.summarize(asset_id=asset.id)
     quality_report = _extract_quality_report(asset, feedback_summary)
@@ -371,9 +397,7 @@ def _build_reuse_request(
     services: ApplicationServices,
     req: ReuseAssetRequest,
 ) -> tuple[GenerationRequest, str | None]:
-    source_job = services.job_repository.get(source_asset.job_id)
-    if source_job is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source job not found")
+    source_job = _readable_source_job(source_asset, services)
 
     project_id = req.project_id if req.project_id is not None else source_asset.project_id
     if project_id is not None and services.project_repository.get(project_id) is None:
@@ -449,7 +473,7 @@ def _build_reuse_request(
 
 def _request_from_asset(
     source_asset: Asset,
-    source_job,
+    source_job: JobRecord | None,
 ) -> GenerationRequest:
     snapshot = source_asset.metadata.get("request_snapshot")
     if isinstance(snapshot, dict):
@@ -457,6 +481,11 @@ def _request_from_asset(
             return GenerationRequest.model_validate(snapshot)
         except (TypeError, ValueError):
             pass
+    if source_job is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The settings saved for this asset cannot be read.",
+        )
     return source_job.request
 
 
@@ -999,6 +1028,35 @@ def reuse_gallery_asset(
     )
 
 
+def _readable_file_name(asset: Asset) -> str:
+    """Name a copy after what it shows and when, so a folder of them is legible."""
+
+    words = re.sub(r"[^\w\-]+", "-", asset.prompt, flags=re.UNICODE).strip("-_")[:40].strip("-_")
+    suffix = Path(asset.path).suffix
+    stem = "_".join(part for part in (words, f"{asset.created_at.astimezone():%Y-%m-%d}", Path(asset.path).stem[-8:]) if part)
+    return f"{stem}{suffix}"
+
+
+def _require_asset_file(asset: Asset) -> None:
+    if not Path(asset.path).is_file():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Asset file is missing from the output folder.",
+        )
+
+
+@router.get("/{asset_id}/download", response_class=FileResponse)
+def download_gallery_asset(
+    asset_id: str,
+    services: ApplicationServices = Depends(get_services),
+) -> FileResponse:
+    asset = services.asset_repository.get(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
+    _require_asset_file(asset)
+    return FileResponse(asset.path, filename=_readable_file_name(asset))
+
+
 @router.post("/{asset_id}/export", response_model=ExportAssetResponse)
 def export_gallery_asset(
     asset_id: str,
@@ -1009,12 +1067,13 @@ def export_gallery_asset(
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
 
+    _require_asset_file(asset)
     destination_dir = resolve_export_dir(
         services,
         req.destination_dir,
         default_subpath=asset.media_type,
     )
-    destination_name = sanitize_export_name(req.destination_name)
+    destination_name = sanitize_export_name(req.destination_name) or _readable_file_name(asset)
     exported = services.asset_repository.export_asset(
         asset_id,
         export_root=destination_dir,

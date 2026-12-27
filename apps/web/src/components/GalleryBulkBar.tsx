@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useT } from "../i18n";
 import { bulkUpdateGalleryTags, type BulkTagMode, type TagOperationResponse } from "../lib/galleryApi";
 import "./GalleryBrowser.css";
@@ -19,13 +19,6 @@ export function GalleryBulkBar({ assetIds, clearSelection, done }: {
   const [remove, setRemove] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const node = dialog.current;
-    if (!node) return;
-    if (!node.open) node.showModal();
-    return () => { if (node.open) node.close(); };
-  }, []);
 
   const count = assetIds.length;
   const addTags = parseTags(add);

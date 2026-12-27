@@ -14,11 +14,13 @@ import {
   type BatchItem,
   type BatchTemplate,
 } from "../lib/batchApi";
-import { createOutputUrl } from "../studioClient";
+import { createOutputUrl, StudioHttpError } from "../studioClient";
 import { jobStatusLabel } from "../lib/jobStatus";
+import { useStoredText } from "../hooks/useStoredText";
 import { useLocale, useT } from "../i18n";
-import { isGifAsset } from "../studio";
-import { MotionSafeGif } from "./MediaPreview";
+import { friendlyError } from "../lib/friendlyError";
+import { isGifAsset, isTextAsset } from "../studio";
+import { MotionSafeGif, OutputThumbnail, StagePreview } from "./MediaPreview";
 
 export type MatrixPanelProps = {
   /** Model used for the sweep; empty falls back to the API default. */
@@ -30,6 +32,8 @@ export type MatrixPanelProps = {
   /** Media types with no usable model, so a sweep would only produce failures. */
   missingMedia?: Record<string, boolean>;
   onOpenSetup?: () => void;
+  /** Turning true reloads what could not be read while the API was away. */
+  isApiReachable?: boolean | null;
 };
 
 const templateLabels: Record<string, string> = {
@@ -121,6 +125,13 @@ function MatrixInspector({
                 src={previewUrl}
                 alt={t("{label} の拡大プレビュー", { label: item.label })}
               />
+            ) : isTextAsset(previewPath) ? (
+              <StagePreview
+                mediaType="text"
+                outputPath={previewPath}
+                title={item.label}
+                subtitle=""
+              />
             ) : (
               <img src={previewUrl} alt={t("{label} の拡大プレビュー", { label: item.label })} />
             )
@@ -188,6 +199,8 @@ function MatrixCell({
         {previewUrl && canInspect ? (
           isGifAsset(previewPath) ? (
             <MotionSafeGif key={previewUrl} src={previewUrl} alt={item.label} />
+          ) : isTextAsset(previewPath) ? (
+            <OutputThumbnail mediaType="text" outputPath={previewPath} />
           ) : (
             <img
               src={previewUrl}
@@ -230,7 +243,7 @@ function MatrixCell({
         </dl>
         {item.error_message ? (
           <p className="matrix-cell__error" role="alert">
-            {item.error_message}
+            {friendlyError(item.error_message, t)}
           </p>
         ) : null}
         <label className="matrix-rating">
@@ -280,6 +293,7 @@ export function MatrixPanel({
   onInspectItem,
   missingMedia,
   onOpenSetup,
+  isApiReachable,
 }: MatrixPanelProps) {
   const t = useT();
   const { locale } = useLocale();
@@ -287,7 +301,7 @@ export function MatrixPanel({
   const [recentBatches, setRecentBatches] = useState<Batch[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [templateName, setTemplateName] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useStoredText("matrix-prompt");
   const [batch, setBatch] = useState<Batch | null>(null);
   const [filter, setFilter] = useState<ItemFilter>("all");
   const [ratings, setRatings] = useState<Record<string, QuickRating>>({});
@@ -301,6 +315,7 @@ export function MatrixPanel({
 
   // Answers that arrive after the project or the shown comparison changed must
   // not put the old one back on screen, where Cancel would act on it.
+  const [failedReads, setFailedReads] = useState(0);
   const sourcesRequest = useRef(0);
   const projectIdRef = useRef(projectId);
   useEffect(() => {
@@ -350,6 +365,12 @@ export function MatrixPanel({
     void loadSources();
   }, [loadSources]);
 
+  useEffect(() => {
+    if (isApiReachable && loadState === "error") void loadSources();
+    // Once per recovery: a failure that is not the connection must not loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isApiReachable]);
+
   const refresh = useCallback(async (batchId: string) => {
     try {
       const next = await getBatch(batchId);
@@ -357,6 +378,10 @@ export function MatrixPanel({
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+      const isRetryable = !(cause instanceof StudioHttpError)
+        || cause.status === 408 || cause.status === 429 || cause.status >= 500;
+      // A failed read leaves `batch` unchanged, so it must ask for the next poll itself.
+      if (isRetryable) setFailedReads((count) => count + 1);
     }
   }, [updateShownBatch]);
 
@@ -368,7 +393,7 @@ export function MatrixPanel({
       void refresh(batch.id);
     }, pollIntervalMs);
     return () => window.clearTimeout(timer);
-  }, [batch, pollIntervalMs, refresh]);
+  }, [batch, failedReads, pollIntervalMs, refresh]);
 
   const selectedTemplate = useMemo(
     () => templates.find((entry) => entry.name === templateName) ?? null,
@@ -497,7 +522,7 @@ export function MatrixPanel({
 
       {error ? (
         <div className="error-banner matrix-error" role="alert">
-          <span>{error}</span>
+          <span>{friendlyError(error, t)}</span>
           <button
             type="button"
             className="secondary-button"
@@ -683,7 +708,7 @@ export function MatrixPanel({
               // stage-advance preflight rejection, so aggregate.failed can
               // legitimately be 0 while the batch still shows as failed.
               <div className="error-banner matrix-progress__error" role="alert">
-                <span>{batch.error_message}</span>
+                <span>{friendlyError(batch.error_message, t)}</span>
               </div>
             ) : null}
             <progress

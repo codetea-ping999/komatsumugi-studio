@@ -15,7 +15,37 @@
     "steps": 28,
     "guidance_scale": 6.5
   },
-  "aliases": ["anime-local"],
-  "tags": ["image", "anime", "checkpoint"],
-  "enabled": true
+  "aliases": [
+    "anime-local"
+  ],
+  "tags": [
+    "image",
+    "anime",
+    "checkpoint"
+  ],
+  "enabled": true,
+  "download": {
+    "source": "huggingface",
+    "repo_id": "cagliostrolab/animagine-xl-4.0",
+    "revision": "2b7c1b397761bf5bd3cc42e5b39ec99314a75a96",
+    "allow_patterns": [
+      "model_index.json",
+      "scheduler/*",
+      "tokenizer/*",
+      "tokenizer_2/*",
+      "text_encoder/config.json",
+      "text_encoder/model.safetensors",
+      "text_encoder_2/config.json",
+      "text_encoder_2/model.safetensors",
+      "unet/config.json",
+      "unet/diffusion_pytorch_model.safetensors",
+      "vae/config.json",
+      "vae/diffusion_pytorch_model.safetensors"
+    ],
+    "approx_size_bytes": 6941188051,
+    "license_name": "CreativeML Open RAIL++-M",
+    "license_url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md",
+    "commercial_use": true,
+    "requires_login": false
+  }
 }

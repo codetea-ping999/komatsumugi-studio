@@ -68,6 +68,16 @@ def _prompt_hash(prompt: str, seed: int | None) -> int:
     return int.from_bytes(digest[:8], "big")
 
 
+def shape_named_in(prompt: str) -> str | None:
+    """Return the shape a prompt names, or None when it names none we can build."""
+
+    lowered = prompt.lower()
+    for shape, words in _SHAPE_KEYWORDS:
+        if any(word in lowered for word in words):
+            return shape
+    return None
+
+
 def choose_shape(prompt: str, seed: int | None, requested: str | None = None) -> str:
     """Pick a shape: an explicit request wins, then a prompt keyword, then the seed."""
 
@@ -75,10 +85,9 @@ def choose_shape(prompt: str, seed: int | None, requested: str | None = None) ->
         if requested not in SHAPES:
             raise ValueError(f"Unknown shape {requested!r}; expected one of {', '.join(SHAPES)}.")
         return requested
-    lowered = prompt.lower()
-    for shape, words in _SHAPE_KEYWORDS:
-        if any(word in lowered for word in words):
-            return shape
+    named = shape_named_in(prompt)
+    if named is not None:
+        return named
     return SHAPES[_prompt_hash(prompt, seed) % len(SHAPES)]
 
 
@@ -431,5 +440,6 @@ __all__ = [
     "build_mesh",
     "choose_material",
     "choose_shape",
+    "shape_named_in",
     "render_preview",
 ]

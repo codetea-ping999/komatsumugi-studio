@@ -186,7 +186,12 @@ def create_batch(
     else:
         spec = request.spec
         if request.overrides:
-            spec = spec.model_copy(update=request.overrides)
+            try:
+                spec = spec.with_overrides(request.overrides)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+                ) from exc
 
     if spec.project_id is not None:
         if services.project_repository.get(spec.project_id) is None:

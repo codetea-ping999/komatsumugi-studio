@@ -7,6 +7,8 @@ const MESSAGE_DURATION_MS = 10_000;
 type StudioNoticesProps = {
   error: string | null;
   message: string | null;
+  /** Undo or follow-up offered beside the message while it is shown. */
+  action?: { label: string; onClick: () => void } | null;
   onDismissError: () => void;
   onDismissMessage: () => void;
 };
@@ -19,6 +21,7 @@ type StudioNoticesProps = {
 export function StudioNotices({
   error,
   message,
+  action,
   onDismissError,
   onDismissMessage,
 }: StudioNoticesProps) {
@@ -52,6 +55,11 @@ export function StudioNotices({
         {message ? (
           <div className="studio-notice">
             <span>{message}</span>
+            {action ? (
+              <button type="button" className="secondary-button" onClick={action.onClick}>
+                {action.label}
+              </button>
+            ) : null}
             <button
               type="button"
               className="studio-notice__close"

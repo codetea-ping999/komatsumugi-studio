@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +17,10 @@ from core.assets import Asset
 from core.jobs import JobRecord
 from core.projects import Project, ProjectRepository
 from core.quality import calibrate_quality_report
+from core.storage.repositories.job_repository import JobRecordDecodeError
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+logger = logging.getLogger(__name__)
 
 
 class ProjectResponse(BaseModel):
@@ -232,7 +235,11 @@ def get_project_jobs(
     quality_scores: list[float] = []
     creative_scores: list[float] = []
     for job_id in project.job_ids:
-        job = services.job_repository.get(job_id)
+        try:
+            job = services.job_repository.get(job_id)
+        except JobRecordDecodeError:
+            logger.warning("Leaving unreadable job %s out of project %s", job_id, project_id)
+            continue
         if job is None:
             continue
         jobs.append(job)
