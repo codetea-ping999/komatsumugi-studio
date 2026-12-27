@@ -82,3 +82,49 @@ def test_gallery_tags_are_persistent_and_filtered_before_paging(tmp_path, monkey
     assert client.post("/gallery/tags/rename", json={
         "old_tag": "character:", "new_tag": "旅",
     }).status_code == 422
+
+
+def test_favorites_persist_filter_and_do_not_reorder(tmp_path):
+    services = create_application_services(
+        db_path=tmp_path / "jobs.db", output_dir=tmp_path / "outputs"
+    )
+    client = TestClient(create_app(services, start_job_runner=False))
+    for prompt in ("first", "second"):
+        assert client.post(
+            "/generate/video",
+            json={
+                "prompt": prompt,
+                "model_id": "storyboard-video",
+                "output_format": "gif",
+                "params": {"duration_seconds": 2, "fps": 6},
+            },
+        ).status_code == 201
+        assert services.job_runner.run_once() is not None
+    newer, older = client.get("/gallery").json()
+    assert older["favorite"] is False
+    url = f"/gallery/{older['asset_id']}/favorite"
+
+    saved = client.put(url, json={"favorite": True})
+    assert saved.status_code == 200
+    assert saved.json() == {**older, "favorite": True}
+    assert client.put(url, json={"favorite": True}).json() == saved.json()
+    # Liking the older work must not move it above the newer one.
+    assert [item["asset_id"] for item in client.get("/gallery").json()] == [
+        newer["asset_id"], older["asset_id"],
+    ]
+    page = client.get("/gallery/browse?favorite=true").json()
+    assert page["items"] == [saved.json()]
+    assert page["total"] == page["favorite_count"] == 1
+    assert client.get("/gallery/browse").json()["favorite_count"] == 1
+
+    # Re-syncing the source job and editing tags both keep the favorite.
+    services.asset_repository.sync_jobs(services.job_repository.list())
+    client.patch(f"/gallery/{older['asset_id']}/tags", json={"tags": ["夜"]})
+    assert client.get(f"/gallery/{older['asset_id']}").json()["favorite"] is True
+    # A favorite is not a rating.
+    assert client.get("/feedback/summary").json()["total_feedback"] == 0
+
+    assert client.put(url, json={"favorite": False}).json()["favorite"] is False
+    assert client.get("/gallery/browse?favorite=true").json()["total"] == 0
+    assert client.put(url, json={"favorite": "yes"}).status_code == 422
+    assert client.put("/gallery/absent/favorite", json={"favorite": True}).status_code == 404
