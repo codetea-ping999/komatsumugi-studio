@@ -29,6 +29,7 @@ http://127.0.0.1:8000
 | Gallery | `GET` | `/gallery/job/{job_id}` | 最新 job から素材 detail を引く |
 | Gallery | `GET` | `/gallery/{asset_id}` | 右インスペクタ用素材 detail |
 | Gallery | `POST` | `/gallery/{asset_id}/reuse` | 派生生成 |
+| Gallery | `POST` | `/gallery/{asset_id}/variation-plan` | 構図と光を変えた次の案（生成はしない） |
 | Gallery | `POST` | `/gallery/{asset_id}/export` | 素材 export |
 | Gallery | `GET` | `/gallery/{asset_id}/download` | 素材ファイルのダウンロード |
 | Gallery | `PUT` | `/gallery/{asset_id}/favorite` | お気に入りの登録と解除 |
@@ -711,6 +712,26 @@ Query:
   "tags": []
 }
 ```
+
+### POST /gallery/{asset_id}/variation-plan
+
+画像の保存済み設定から、構図と光を変えた次の案を 1 つ返します。生成も保存もしません。画像以外は `422` です。
+
+- `avoid`: 直前に見せた案の `look`。同じ案を続けて返しません。
+- `helper`: `GET /prompts/helpers` にある `server_id` と `model`。省略すると、言語モデルを使わずに選びます。
+  指定したモデルが使える答えを返さないときも案は返り、`used_helper` が `false` になります。
+
+```json
+{
+  "look": "morning",
+  "prompt": "high angle view, diagonal composition, soft morning light, a ceramic teapot",
+  "lora_scale": null,
+  "used_helper": false
+}
+```
+
+生成するには、`prompt` と、`null` でなければ `lora_scale`（`params` の中）を
+`POST /gallery/{asset_id}/reuse` に渡します。
 
 ### POST /gallery/{asset_id}/reuse
 

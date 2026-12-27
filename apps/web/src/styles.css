@@ -245,6 +245,11 @@ pre,
 .simple-brief__summary div { display: grid; gap: 2px; min-width: 0; }
 .simple-brief__summary span { color: var(--text-dim); font-size: 0.75rem; font-weight: 600; }
 .simple-brief__summary strong { overflow-wrap: anywhere; }
+.variation-suggestion > summary { cursor: pointer; }
+.variation-suggestion > summary strong { font-size: 0.88rem; font-weight: 650; }
+.variation-suggestion > summary span { display: block; margin-top: 4px; color: var(--text-soft); font-size: 0.78rem; }
+.variation-suggestion__plan { display: grid; gap: 8px; min-width: 0; margin-top: 12px; }
+.variation-suggestion__plan code { overflow-wrap: anywhere; }
 .character-composer { grid-column: 1 / -1; }
 .character-composer > summary { cursor: pointer; }
 .character-composer > summary strong { font-size: 0.88rem; font-weight: 650; }

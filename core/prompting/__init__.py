@@ -10,6 +10,7 @@ from .composer import (
 )
 from .organizer import OrganizedPrompt, PromptOrganizeError, organize_prompt
 from .patterns import get_axis_catalog, list_axis_catalogs
+from .variation import VariationPlan, plan_variation
 
 __all__ = [
     "ComposedPrompt",
@@ -19,8 +20,10 @@ __all__ = [
     "PromptSpec",
     "TEMPLATE_NEGATIVE_TAILS",
     "TEMPLATE_TAILS",
+    "VariationPlan",
     "get_axis_catalog",
     "list_axis_catalogs",
     "local_llm",
     "organize_prompt",
+    "plan_variation",
 ]
