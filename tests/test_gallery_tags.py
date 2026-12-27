@@ -124,6 +124,12 @@ def test_favorites_persist_filter_and_do_not_reorder(tmp_path):
     # A favorite is not a rating.
     assert client.get("/feedback/summary").json()["total_feedback"] == 0
 
+    insights = client.get("/gallery/favorites/insights?media_type=video").json()
+    assert (insights["favorite_total"], insights["work_total"]) == (1, 2)
+    assert insights["models"] == [{"name": "storyboard-video", "favorites": 1, "works": 2}]
+    assert insights["prompts"] == [{"asset_id": older["asset_id"], "prompt": "first"}]
+    assert client.get("/gallery/favorites/insights?media_type=nope").status_code == 422
+
     assert client.put(url, json={"favorite": False}).json()["favorite"] is False
     assert client.get("/gallery/browse?favorite=true").json()["total"] == 0
     assert client.put(url, json={"favorite": "yes"}).status_code == 422

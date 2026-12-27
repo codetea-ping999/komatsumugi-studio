@@ -37,11 +37,12 @@ from core.auto_tags import (
 from apps.api.export_paths import resolve_export_dir, sanitize_export_name
 from bootstrap import ApplicationServices
 from core.assets import Asset
+from core.favorites import FavoriteCount, summarize_favorites
 from core.audio_conditioning import inspect_wav_reference
 from core.jobs import JobRecord
 from core.quality import calibrate_quality_report
 from core.reference_capabilities import MissingReferenceAssetError, UnsupportedReferenceError
-from core.schemas import GenerationRequest
+from core.schemas import GenerationRequest, MediaType
 from core.storage.repositories.job_repository import JobRecordDecodeError
 
 router = APIRouter(prefix="/gallery", tags=["gallery"])
@@ -170,6 +171,27 @@ class SetFavoriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     favorite: StrictBool
+
+
+class FavoriteCountResponse(BaseModel):
+    name: str
+    favorites: int = Field(ge=0)
+    works: int = Field(ge=0)
+
+
+class FavoritePromptResponse(BaseModel):
+    asset_id: str
+    prompt: str
+
+
+class FavoriteInsightsResponse(BaseModel):
+    """What the favorite works of one media type have in common."""
+
+    favorite_total: int = Field(ge=0)
+    work_total: int = Field(ge=0)
+    models: list[FavoriteCountResponse]
+    words: list[FavoriteCountResponse]
+    prompts: list[FavoritePromptResponse]
 
 
 class AutoTagRulesPayload(BaseModel):
@@ -937,6 +959,31 @@ def update_gallery_tags(
     updated = saved[0] if saved else asset
     # Keep the gallery's generation order stable while organizing older works.
     return _serialize_gallery_item(updated, services)
+
+
+@router.get("/favorites/insights", response_model=FavoriteInsightsResponse)
+def get_favorite_insights(
+    media_type: MediaType,
+    services: ApplicationServices = Depends(get_services),
+) -> FavoriteInsightsResponse:
+    insights = summarize_favorites(services.asset_repository.list_all(media_type=media_type))
+
+    def rows(counts: list[FavoriteCount]) -> list[FavoriteCountResponse]:
+        return [
+            FavoriteCountResponse(name=row.name, favorites=row.favorites, works=row.works)
+            for row in counts
+        ]
+
+    return FavoriteInsightsResponse(
+        favorite_total=insights.favorite_total,
+        work_total=insights.work_total,
+        models=rows(insights.models),
+        words=rows(insights.words),
+        prompts=[
+            FavoritePromptResponse(asset_id=item.id, prompt=item.prompt)
+            for item in insights.prompts
+        ],
+    )
 
 
 @router.put("/{asset_id}/favorite", response_model=GalleryItemResponse)
