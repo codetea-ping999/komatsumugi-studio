@@ -7,6 +7,8 @@ torchaudio~=2.10.0
 diffusers~=0.37.0
 transformers>=4.57.0,<5
 sentencepiece>=0.2.0
+# FLUX.1 reads its T5 tokenizer through protobuf; without it generation fails.
+protobuf>=7.36.2
 accelerate>=1.13.0
 peft>=0.17.0,<1
 safetensors>=0.7.0
