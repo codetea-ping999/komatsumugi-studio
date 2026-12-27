@@ -31,6 +31,7 @@ http://127.0.0.1:8000
 | Gallery | `POST` | `/gallery/{asset_id}/reuse` | 派生生成 |
 | Gallery | `POST` | `/gallery/{asset_id}/export` | 素材 export |
 | Gallery | `GET` | `/gallery/{asset_id}/download` | 素材ファイルのダウンロード |
+| Gallery | `PUT` | `/gallery/{asset_id}/favorite` | お気に入りの登録と解除 |
 | Gallery | `PATCH` | `/gallery/{asset_id}/project` | 素材と source job の project 再割当て |
 | Jobs | `GET` | `/jobs/{job_id}` | polling / 最新状態取得 |
 | Jobs | `POST` | `/jobs/{job_id}/cancel` | queued / running job の cancel 要求 |
@@ -677,7 +678,8 @@ Query:
   "average_feedback_quality": 4.0,
   "reuse_count": 0,
   "export_count": 1,
-  "success": true
+  "success": true,
+  "favorite": false
 }
 ```
 
@@ -771,6 +773,12 @@ Response:
 素材ファイルを添付（`Content-Disposition: attachment`）として返します。名前は export の既定と同じです。
 
 export と download は、素材の記録はあるのにファイルが無いとき `409` を返します。
+
+### PUT /gallery/{asset_id}/favorite
+
+お気に入りの登録と解除です。Request は `{"favorite": true}` または `{"favorite": false}`、Response は更新後の
+一覧要素です。同じ値を送り直しても結果は変わりません。`updated_at` は変えないので、一覧の並びは動きません。
+`GET /gallery/browse` は `favorite=true` でお気に入りだけに絞り込み、`favorite_count` でその件数を返します。
 
 ### PATCH /gallery/{asset_id}/project
 

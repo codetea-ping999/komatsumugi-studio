@@ -105,6 +105,7 @@ export type GalleryMediaType = MediaType | "text";
 
 export type GalleryItemResponse = {
   tags?: string[];
+  favorite?: boolean;
   asset_id: string;
   job_id: string;
   project_id: string | null;

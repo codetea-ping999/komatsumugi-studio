@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { FavoriteButton, type FavoriteChange } from "./FavoriteButton";
 import { OutputThumbnail, StagePreview } from "./MediaPreview";
 import {
   extractJobQualityScore,
@@ -21,6 +22,7 @@ type LatestJobPanelProps = {
   jobAssets?: GalleryItemResponse[];
   selectedAssetId?: string | null;
   onSelectAsset?: (assetId: string) => void;
+  onFavoriteChange?: FavoriteChange;
   /** Set when the job ran a built-in rule instead of an AI model: what it made. */
   placeholderNote?: string | null;
 };
@@ -43,6 +45,7 @@ export function LatestJobPanel({
   jobAssets = [],
   selectedAssetId = null,
   onSelectAsset,
+  onFavoriteChange,
   placeholderNote = null,
 }: LatestJobPanelProps) {
   const t = useT();
@@ -184,6 +187,13 @@ export function LatestJobPanel({
               subtitle={latestJob.request.model_id || "default"}
             />
           )}
+          {selectedJobAsset && onFavoriteChange ? (
+            <FavoriteButton
+              key={selectedJobAsset.asset_id}
+              item={selectedJobAsset}
+              onChange={onFavoriteChange}
+            />
+          ) : null}
           {orderedJobAssets.length > 1 ? (
             <div
               className="variation-comparison"
