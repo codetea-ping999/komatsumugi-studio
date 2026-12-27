@@ -73,6 +73,7 @@ function buildGenerationPayload(
       params: {
         shape: values.meshShape || "auto",
         detail: values.meshDetail || "medium",
+        surface: values.meshSurface || "none",
       },
     };
   }

@@ -161,7 +161,13 @@ def evaluate_manifest_availability(
     """
 
     readiness = evaluate_manifest_readiness(manifest, repo_root=repo_root)
-    if manifest.runtime != "voicevox_http" or readiness.status != STATUS_CONFIGURED:
+    if readiness.status != STATUS_CONFIGURED:
+        return readiness
+    if manifest.runtime == "local_tool_http":
+        return _probe_local_tool(
+            getattr(manifest, "remote_ref", None), getattr(manifest, "task_type", "")
+        )
+    if manifest.runtime != "voicevox_http":
         return readiness
     return _probe_voicevox(getattr(manifest, "remote_ref", None))
 
@@ -188,6 +194,29 @@ def _probe_voicevox(remote_ref: str | None) -> ModelReadiness:
             f"VOICEVOX is not running at {origin}. Install and start VOICEVOX, then check again.",
         )
     return ModelReadiness(STATUS_READY, f"VOICEVOX is running at {origin}.")
+
+
+def _probe_local_tool(remote_ref: str | None, task_type: str) -> ModelReadiness:
+    from core.models.local_tools import probe_local_tool, resolve_local_tool_endpoint
+
+    problem = probe_local_tool(
+        resolve_local_tool_endpoint(remote_ref or ""),
+        task_type,
+        timeout_seconds=_ENGINE_PROBE_TIMEOUT_SECONDS,
+    )
+    if problem is not None:
+        return ModelReadiness(STATUS_NOT_RUNNING, problem)
+    return ModelReadiness(STATUS_READY, "The local tool is running.")
+
+
+def _local_tool_readiness(remote_ref: str | None) -> ModelReadiness:
+    from core.models.local_tools import resolve_local_tool_endpoint
+
+    try:
+        resolve_local_tool_endpoint(remote_ref or "")
+    except ValueError as exc:
+        return ModelReadiness(STATUS_INVALID_CONFIGURATION, str(exc))
+    return ModelReadiness(STATUS_CONFIGURED, "The local tool address is set.")
 
 
 def evaluate_manifest_payload(
@@ -225,6 +254,8 @@ def evaluate_readiness(
     params = dict(default_params or {})
     if runtime == "voicevox_http":
         return _voicevox_readiness(remote_ref)
+    if runtime == "local_tool_http":
+        return _local_tool_readiness(remote_ref)
     if runtime == "cloud_http_tts":
         return _cloud_http_tts_readiness(remote_ref, params, manifest_id)
     if not local_path:

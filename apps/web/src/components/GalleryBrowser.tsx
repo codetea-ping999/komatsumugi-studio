@@ -12,6 +12,7 @@ import { GalleryViewer } from "./GalleryViewer";
 import { OutputThumbnail } from "./MediaPreview";
 import { FavoriteButton, type FavoriteChange } from "./FavoriteButton";
 import { GalleryBulkBar } from "./GalleryBulkBar";
+import { GamePackDialog } from "./GamePackDialog";
 import { GalleryViewsPanel } from "./GalleryViewsPanel";
 import { TagManager } from "./TagManager";
 import { AutoTagRulesPanel } from "./AutoTagRulesPanel";
@@ -168,6 +169,8 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
           setSelecting(!selecting);
           setSelected([]);
         }}>{t("選択して一括操作")}</button>
+        <GamePackDialog assetIds={selecting ? selected : []} projectId={projectId}
+          projectName={panel.projectName} done={() => refresh(n => n + 1)} />
         <GalleryViewsPanel value={viewState()} apply={applyView} />
         <TagManager counts={counts} done={afterBulk} />
         <AutoTagRulesPanel media={media} projectId={projectId} refresh={() => refresh(n => n + 1)} />

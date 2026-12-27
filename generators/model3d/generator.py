@@ -1,9 +1,8 @@
 """3D generator: text prompt -> GLB mesh + PNG preview.
 
-Phase 1 of ``docs/creative-3d-roadmap.md``. The only runtime today is the
-procedural one (no weights); a learned image-to-3D runtime (Phase 4) will be
-added behind the same ``ModelService`` lookup without changing this result
-contract.
+Phase 1 of ``docs/creative-3d-roadmap.md``. The only text-to-3D runtime today is
+the procedural one (no weights). Tasks that start from a library item live in
+``from_asset.py`` and share this result shape.
 """
 
 from __future__ import annotations
@@ -23,12 +22,16 @@ from generators.common import safe_is_cancelled
 from .procedural import (
     DETAIL_SEGMENTS,
     SHAPES,
+    apply_surface,
     build_mesh,
     choose_material,
     choose_shape,
-    shape_named_in,
+    color_named_in,
+    prompt_hash,
     render_preview,
+    shape_named_in,
 )
+from .surfaces import SURFACES, build_surface
 
 if TYPE_CHECKING:
     from core.jobs.context import GenerationContext
@@ -104,6 +107,9 @@ class Model3DGenerator(BaseGenerator):
         detail = request.params.get("detail")
         if detail not in (None, "") and detail not in DETAIL_SEGMENTS:
             raise ValueError(f"detail must be one of {', '.join(DETAIL_SEGMENTS)}.")
+        surface = request.params.get("surface")
+        if surface not in (None, "") and surface not in SURFACES:
+            raise ValueError(f"surface must be one of {', '.join(SURFACES)}.")
         if "size_m" in request.params:
             _coerce_size(request.params["size_m"])
         if "preview_size" in request.params:
@@ -164,6 +170,17 @@ class Model3DGenerator(BaseGenerator):
             metallic=metallic,
             roughness=roughness,
         )
+        surface = str(params.get("surface") or "none")
+        if surface not in SURFACES:
+            raise ValueError(f"surface must be one of {', '.join(SURFACES)}.")
+        if surface != "none":
+            textures = build_surface(
+                surface,
+                seed=prompt_hash(request.prompt, request.seed),
+                color=color_named_in(request.prompt, materials=False),
+            )
+            # One repeat across the object, so the pattern looks the same at any size.
+            mesh = apply_surface(mesh, textures, tile_m=size_m)
         output_id = uuid.uuid4().hex
         glb_path = self.output_dir / f"{output_id}.glb"
         preview_path = self.output_dir / f"{output_id}_preview.png"
@@ -188,6 +205,7 @@ class Model3DGenerator(BaseGenerator):
             "shape": shape,
             "detail": detail,
             "size_m": size_m,
+            "surface": surface,
         }
         return GenerationResult(
             job_id=output_id,
@@ -220,6 +238,7 @@ class Model3DGenerator(BaseGenerator):
                     "shape": shape,
                     "shape_source": shape_source,
                     "detail": detail,
+                    "surface": surface,
                     "seed": request.seed,
                     "pipeline": ["procedural_mesh", "glb_export", "preview_render"],
                 },

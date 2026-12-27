@@ -51,6 +51,25 @@ export function readModel3DFacts(
   };
 }
 
+export type Model3DCompanion = { role: "lod1" | "lod2" | "collision"; path: string; triangleCount: number };
+
+/** Extra shapes stored next to a lightened model, with paths beside `outputPath`. */
+export function readCompanions(
+  metadata: Record<string, unknown> | null | undefined,
+  outputPath: string | null,
+): Model3DCompanion[] {
+  const items = metadata?.companions;
+  if (!Array.isArray(items) || !outputPath) {
+    return [];
+  }
+  const folder = outputPath.replace(/[^/\\]*$/, "");
+  return items.flatMap((item: Record<string, unknown> | null) =>
+    item && typeof item.file === "string" && (item.role === "lod1" || item.role === "lod2" || item.role === "collision")
+      ? [{ role: item.role, path: folder + item.file, triangleCount: asCount(item.triangle_count) }]
+      : [],
+  );
+}
+
 /** "1.00 × 0.28 × 1.00 m" (width × height × depth; glTF is Y-up). */
 export function formatDimensions(dimensions: [number, number, number] | null): string {
   if (!dimensions) {

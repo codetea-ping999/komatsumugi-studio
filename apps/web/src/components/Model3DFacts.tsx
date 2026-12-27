@@ -1,22 +1,38 @@
 import { createOutputUrl } from "../studioClient";
-import { formatDimensions, readModel3DFacts } from "../lib/model3d";
+import { formatDimensions, readCompanions, readModel3DFacts } from "../lib/model3d";
 import { useT } from "../i18n";
 import { GlbViewer } from "./GlbViewer";
+import { Model3DFinish, type Model3DFinishSettings } from "./Model3DFinish";
+import { Model3DOptimize, type Model3DOptimizeSettings } from "./Model3DOptimize";
 import { meshShapeOptions } from "./promptFormConfig";
+
+/** One way to make a new work out of this one. */
+export type Model3DRework =
+  | { task_type: "finish-3d"; params: Model3DFinishSettings }
+  | { task_type: "optimize-3d"; params: Model3DOptimizeSettings };
+
+const companionLabels = {
+  lod1: "遠くで使う形（中）",
+  lod2: "遠くで使う形（遠）",
+  collision: "当たり判定用の形",
+};
 
 type Model3DFactsPanelProps = {
   metadata: Record<string, unknown> | null | undefined;
   outputPath: string | null;
+  isBusy?: boolean;
+  onRework?: (work: Model3DRework) => void;
 };
 
 /**
  * Mesh facts, interactive viewer and GLB download for a 3D asset. The stage
  * keeps showing the PNG preview.
  */
-export function Model3DFactsPanel({ metadata, outputPath }: Model3DFactsPanelProps) {
+export function Model3DFactsPanel({ metadata, outputPath, isBusy = false, onRework }: Model3DFactsPanelProps) {
   const t = useT();
   const facts = readModel3DFacts(metadata);
   const provenance = metadata?.provenance as Record<string, unknown> | undefined;
+  const companions = readCompanions(metadata, outputPath);
   const glbUrl = createOutputUrl(outputPath);
 
   return (
@@ -40,6 +56,37 @@ export function Model3DFactsPanel({ metadata, outputPath }: Model3DFactsPanelPro
         </p>
       ) : null}
       <GlbViewer key={glbUrl} url={glbUrl} />
+      {onRework ? (
+        <Model3DFinish
+          height={facts?.dimensions?.[1] ?? null}
+          disabled={isBusy}
+          onFinish={(params) => onRework({ task_type: "finish-3d", params })}
+        />
+      ) : null}
+      {onRework && facts && facts.triangleCount > 0 ? (
+        <Model3DOptimize
+          key={outputPath}
+          triangleCount={facts.triangleCount}
+          disabled={isBusy}
+          onOptimize={(params) => onRework({ task_type: "optimize-3d", params })}
+        />
+      ) : null}
+      {companions.length > 0 ? (
+        <div>
+          <h4>{t("一緒に作った形")}</h4>
+          <p className="field-help">{t("ゲーム用に書き出すと、この形も入ります。")}</p>
+          <ul>
+            {companions.map((item) => (
+              <li key={item.role}>
+                <a href={createOutputUrl(item.path) ?? undefined} download>
+                  {t(companionLabels[item.role])}
+                </a>{" "}
+                {t("（面の数 {count}）", { count: item.triangleCount.toLocaleString() })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {facts ? (
         <>
           <div className="metadata-grid">

@@ -37,12 +37,13 @@ const baseValues: PromptFormSubmitValues = {
   visualStyle: "storyboard",
   meshShape: "auto",
   meshDetail: "medium",
+  meshSurface: "none",
 };
 
 describe("generation payloads", () => {
-  it("sends only the 3D shape and detail params with glb output", () => {
+  it("sends only the 3D shape, detail and surface params with glb output", () => {
     const payload = buildGeneratePayload(
-      { ...baseValues, mediaType: "3d", modelId: "procedural-mesh", meshShape: "torus", meshDetail: "low" },
+      { ...baseValues, mediaType: "3d", modelId: "procedural-mesh", meshShape: "torus", meshDetail: "low", meshSurface: "wood" },
       null,
     );
     expect(payload).toEqual({
@@ -51,7 +52,7 @@ describe("generation payloads", () => {
       seed: 42,
       project_id: null,
       output_format: "glb",
-      params: { shape: "torus", detail: "low" },
+      params: { shape: "torus", detail: "low", surface: "wood" },
     });
   });
 

@@ -1,0 +1,12 @@
+.game-pack { max-height: 90dvh; overflow: auto; }
+.game-pack h2 { margin: 0; font-size: 1rem; }
+.game-pack__status { display: grid; gap: 4px; min-width: 0; }
+.game-pack__status:empty { display: none; }
+.game-pack__status code { overflow-wrap: anywhere; font-size: 0.75rem; }
+.game-pack__notes { border: 1px solid var(--border-soft); border-radius: 6px; padding: 8px 12px; }
+.game-pack__notes.is-warning { border-color: var(--warning, var(--border-strong)); }
+.game-pack__notes summary { cursor: pointer; font-weight: 600; }
+.game-pack__notes ul { margin: 8px 0 0; padding-inline-start: 20px; max-height: 128px; overflow: auto; }
+.game-pack__notes li { overflow-wrap: anywhere; }
+/* The dialog sits inside the filter chips, whose buttons are smaller. */
+.game-pack .gallery-actions button { min-height: 36px; padding-inline: 12px; font-size: 0.8125rem; }

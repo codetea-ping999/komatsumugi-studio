@@ -13,10 +13,12 @@ import colorsys
 import hashlib
 import math
 from collections.abc import Callable, Sequence
+import io
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from core.model3d import TriangleMesh
+from core.model3d import SurfaceTextures, TriangleMesh
 
 Vec3 = tuple[float, float, float]
 
@@ -60,10 +62,13 @@ _COLOR_KEYWORDS: tuple[tuple[tuple[float, float, float], tuple[str, ...]], ...] 
     ((0.45, 0.30, 0.18), ("wood", "wooden", "brown", "木製", "茶")),
 )
 
+_MATERIAL_WORDS = frozenset({"steel", "metal", "鋼", "wood", "wooden", "木製"})
 _METALLIC_WORDS = ("gold", "silver", "steel", "metal", "chrome", "金", "銀", "鋼", "金属")
 
 
-def _prompt_hash(prompt: str, seed: int | None) -> int:
+def prompt_hash(prompt: str, seed: int | None) -> int:
+    """A stable number standing for this prompt and seed."""
+
     digest = hashlib.sha256(f"{seed}:{prompt}".encode("utf-8")).digest()
     return int.from_bytes(digest[:8], "big")
 
@@ -88,7 +93,27 @@ def choose_shape(prompt: str, seed: int | None, requested: str | None = None) ->
     named = shape_named_in(prompt)
     if named is not None:
         return named
-    return SHAPES[_prompt_hash(prompt, seed) % len(SHAPES)]
+    return SHAPES[prompt_hash(prompt, seed) % len(SHAPES)]
+
+
+def color_named_in(
+    prompt: str, *, materials: bool = True
+) -> tuple[float, float, float] | None:
+    """Return the colour a prompt names, or None when it names none.
+
+    With ``materials=False``, words such as "steel" or "wooden" do not count as
+    a colour: a texture already knows what its own material looks like.
+    """
+
+    lowered = prompt.lower()
+    if not materials:
+        lowered = lowered.replace("金属", "")  # contains the character for gold
+    for color, words in _COLOR_KEYWORDS:
+        if any(
+            word in lowered for word in words if materials or word not in _MATERIAL_WORDS
+        ):
+            return color
+    return None
 
 
 def choose_material(
@@ -97,13 +122,9 @@ def choose_material(
     """Return (base colour RGBA, metallic, roughness) from the prompt."""
 
     lowered = prompt.lower()
-    rgb: tuple[float, float, float] | None = None
-    for color, words in _COLOR_KEYWORDS:
-        if any(word in lowered for word in words):
-            rgb = color
-            break
+    rgb = color_named_in(prompt)
     if rgb is None:
-        hue = (_prompt_hash(prompt, seed) % 360) / 360.0
+        hue = (prompt_hash(prompt, seed) % 360) / 360.0
         rgb = colorsys.hsv_to_rgb(hue, 0.55, 0.85)
     metallic = 0.85 if any(word in lowered for word in _METALLIC_WORDS) else 0.05
     roughness = 0.3 if metallic > 0.5 else 0.6
@@ -336,16 +357,105 @@ def build_mesh(
     )
 
 
+def apply_surface(mesh: TriangleMesh, textures: SurfaceTextures, *, tile_m: float) -> TriangleMesh:
+    """Wrap ``mesh`` in tileable textures, one repeat every ``tile_m`` metres.
+
+    Each triangle is projected along the axis it faces most (box projection),
+    which works for any shape without unwrapping. Triangles stop sharing
+    vertices because neighbours may be projected along different axes; normals
+    are kept, so smooth shapes still look smooth.
+    """
+
+    positions = [mesh.positions[i] for i in mesh.indices]
+    normals = [mesh.normals[i] for i in mesh.indices]
+    uvs: list[tuple[float, float]] = []
+    for start in range(0, len(positions), 3):
+        a, b, c = positions[start : start + 3]
+        face = _cross(_sub(b, a), _sub(c, a))
+        axis = max(range(3), key=lambda k: abs(face[k]))
+        sign = 1.0 if face[axis] >= 0 else -1.0
+        for x, y, z in (a, b, c):
+            # Right-hand and up directions as seen from outside, so text or
+            # planks are never mirrored. glTF counts v downwards.
+            if axis == 0:
+                u, v = -z * sign, y
+            elif axis == 1:
+                u, v = x, -z * sign
+            else:
+                u, v = x * sign, y
+            uvs.append((u / tile_m + 0.5, 0.5 - v / tile_m))
+    return TriangleMesh(
+        positions=positions,
+        normals=normals,
+        indices=list(range(len(positions))),
+        base_color=(1.0, 1.0, 1.0, 1.0),
+        metallic=1.0,
+        roughness=1.0,
+        name=mesh.name,
+        extras=dict(mesh.extras),
+        uvs=uvs,
+        textures=textures,
+    )
+
+
 # -- preview ----------------------------------------------------------------
 
 
+def _load_color_map(data: bytes) -> np.ndarray:
+    with Image.open(io.BytesIO(data)) as image:
+        image.thumbnail((1024, 1024))
+        return np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
+
+
+def _draw_textured(
+    canvas: np.ndarray,
+    points: Sequence[tuple[float, float]],
+    uvs: Sequence[tuple[float, float]],
+    texture: np.ndarray,
+    tint: Sequence[float],
+    shade: float,
+    highlight: float,
+) -> None:
+    """Fill one triangle of ``canvas`` (H, W, 3 bytes) from a repeating texture."""
+
+    (x0, y0), (x1, y1), (x2, y2) = points
+    area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+    if abs(area) < 1e-9:
+        return
+    height, width = canvas.shape[:2]
+    left, right = max(0, math.floor(min(x0, x1, x2))), min(width, math.ceil(max(x0, x1, x2)) + 1)
+    top, bottom = max(0, math.floor(min(y0, y1, y2))), min(height, math.ceil(max(y0, y1, y2)) + 1)
+    if left >= right or top >= bottom:
+        return
+    px, py = np.meshgrid(np.arange(left, right), np.arange(top, bottom))
+    w1 = ((px - x0) * (y2 - y0) - (x2 - x0) * (py - y0)) / area
+    w2 = ((x1 - x0) * (py - y0) - (px - x0) * (y1 - y0)) / area
+    w0 = 1.0 - w1 - w2
+    # A pixel of slack closes the hairline gaps between neighbours.
+    slack = -1.0 / max(1.0, math.sqrt(abs(area)))
+    inside = (w0 >= slack) & (w1 >= slack) & (w2 >= slack)
+    if not inside.any():
+        return
+    w0, w1, w2 = w0[inside], w1[inside], w2[inside]
+    u = w0 * uvs[0][0] + w1 * uvs[1][0] + w2 * uvs[2][0]
+    v = w0 * uvs[0][1] + w1 * uvs[1][1] + w2 * uvs[2][1]
+    rows, columns = texture.shape[:2]
+    color = texture[
+        np.floor(v * rows).astype(int) % rows, np.floor(u * columns).astype(int) % columns
+    ]
+    lit = (color * np.asarray(tint, dtype=np.float32) * shade + highlight) * 255.0
+    canvas[py[inside], px[inside]] = np.clip(lit, 0, 255).astype(np.uint8)
+
+
 def render_preview(
-    mesh: TriangleMesh,
+    mesh: TriangleMesh | Sequence[TriangleMesh],
     *,
     size: int = 512,
     background: tuple[int, int, int] = (24, 26, 34),
 ) -> Image.Image:
-    """Render a flat-shaded three-quarter view of ``mesh`` with Pillow only."""
+    """Render a flat-shaded three-quarter view of one or more meshes on the CPU."""
+
+    meshes = [mesh] if isinstance(mesh, TriangleMesh) else list(mesh)
 
     supersample = 2
     canvas_size = size * supersample
@@ -369,9 +479,9 @@ def render_preview(
         z2 = sp * p[1] + cp * z
         return (x, y, z2)
 
-    view = [to_view(p) for p in mesh.positions]
-    xs = [v[0] for v in view]
-    ys = [v[1] for v in view]
+    views = [[to_view(p) for p in part.positions] for part in meshes]
+    xs = [v[0] for view in views for v in view]
+    ys = [v[1] for view in views for v in view]
     extent = max(max(xs) - min(xs), max(ys) - min(ys), 1e-6)
     scale = canvas_size * 0.62 / extent
     mid_x = (max(xs) + min(xs)) / 2
@@ -398,38 +508,70 @@ def render_preview(
     draw = ImageDraw.Draw(image)
 
     light = _normalize((-0.4, 0.75, 0.55))
-    base = mesh.base_color
-    specular_strength = 0.35 if mesh.metallic > 0.5 else 0.12
-    triangles: list[tuple[float, list[tuple[float, float]], tuple[int, int, int]]] = []
-    for start in range(0, len(mesh.indices), 3):
-        ia, ib, ic = mesh.indices[start : start + 3]
-        a, b, c = view[ia], view[ib], view[ic]
-        normal = _normalize(_cross(_sub(b, a), _sub(c, a)))
-        if normal[2] >= 0:  # facing away from a camera looking down -z
-            continue
-        # Shade with the smooth vertex normals averaged over the face.
-        n = _normalize(
-            tuple(  # type: ignore[arg-type]
-                mesh.normals[ia][k] + mesh.normals[ib][k] + mesh.normals[ic][k] for k in range(3)
+    half = _normalize((light[0], light[1], light[2] + 1.0))
+    # (depth, screen points, shade, highlight, mesh index, first index)
+    triangles: list[tuple[float, list[tuple[float, float]], float, float, int, int]] = []
+    for number, part in enumerate(meshes):
+        view = views[number]
+        specular_strength = 0.35 if part.metallic > 0.5 and part.textures is None else 0.12
+        for start in range(0, len(part.indices), 3):
+            ia, ib, ic = part.indices[start : start + 3]
+            a, b, c = view[ia], view[ib], view[ic]
+            normal = _normalize(_cross(_sub(b, a), _sub(c, a)))
+            if normal[2] >= 0:  # facing away from a camera looking down -z
+                continue
+            # Shade with the smooth vertex normals averaged over the face.
+            n = _normalize(
+                tuple(  # type: ignore[arg-type]
+                    part.normals[ia][k] + part.normals[ib][k] + part.normals[ic][k]
+                    for k in range(3)
+                )
             )
-        )
-        n_view = to_view(n)
-        diffuse = max(0.0, n_view[0] * light[0] + n_view[1] * light[1] - n_view[2] * light[2])
-        half = _normalize((light[0], light[1], light[2] + 1.0))
-        spec = max(0.0, n_view[0] * half[0] + n_view[1] * half[1] - n_view[2] * half[2]) ** 24
-        shade = 0.36 + 0.64 * diffuse
-        color = tuple(
-            int(max(0, min(255, (base[k] * shade + spec * specular_strength) * 255)))
-            for k in range(3)
-        )
-        depth = (a[2] + b[2] + c[2]) / 3
-        triangles.append((depth, [project(a), project(b), project(c)], color))  # type: ignore[arg-type]
+            n_view = to_view(n)
+            diffuse = max(0.0, n_view[0] * light[0] + n_view[1] * light[1] - n_view[2] * light[2])
+            spec = max(0.0, n_view[0] * half[0] + n_view[1] * half[1] - n_view[2] * half[2]) ** 24
+            triangles.append(
+                (
+                    (a[2] + b[2] + c[2]) / 3,
+                    [project(a), project(b), project(c)],
+                    0.36 + 0.64 * diffuse,
+                    spec * specular_strength,
+                    number,
+                    start,
+                )
+            )
 
     # Painter's algorithm: farthest first. The camera looks down -z, so larger
     # z is farther away.
     triangles.sort(key=lambda item: -item[0])
-    for _depth, points, color in triangles:
+    color_maps = [
+        _load_color_map(part.textures.base_color) if part.textures and part.uvs else None
+        for part in meshes
+    ]
+    canvas = np.array(image) if any(item is not None for item in color_maps) else None
+    for _depth, points, shade, highlight, number, start in triangles:
+        part = meshes[number]
+        base = part.base_color
+        texture = color_maps[number]
+        if canvas is not None:
+            corners = part.indices[start : start + 3]
+            uvs = part.uvs if texture is not None and part.uvs is not None else None
+            _draw_textured(
+                canvas,
+                points,
+                [uvs[i] for i in corners] if uvs is not None else [(0.0, 0.0)] * 3,
+                texture if texture is not None else np.ones((1, 1, 3), dtype=np.float32),
+                base[:3],
+                shade,
+                highlight,
+            )
+            continue
+        color = tuple(
+            int(max(0, min(255, (base[k] * shade + highlight) * 255))) for k in range(3)
+        )
         draw.polygon(points, fill=color, outline=color)
+    if canvas is not None:
+        image = Image.fromarray(canvas)
 
     return image.resize((size, size), Image.Resampling.LANCZOS)
 
@@ -437,9 +579,12 @@ def render_preview(
 __all__ = [
     "DETAIL_SEGMENTS",
     "SHAPES",
+    "apply_surface",
     "build_mesh",
     "choose_material",
     "choose_shape",
+    "color_named_in",
+    "prompt_hash",
     "shape_named_in",
     "render_preview",
 ]

@@ -21,6 +21,7 @@ from core.models import (
     resolve_media_cache_limits,
     evaluate_manifest_readiness,
 )
+from core.models.local_tools import LOCAL_TOOL_TASKS
 from core.feedback import FeedbackRepository
 from core.projects import ProjectRepository
 from core.prompting import PromptComposer
@@ -28,7 +29,14 @@ from core.story import SceneBinder, StoryRepository
 from core.storage.repositories.job_repository import JobRepository
 from generators.audio import AudioGenerator, SpeechGenerator
 from generators.image import ImageGenerator
-from generators.model3d import Model3DGenerator
+from generators.model3d import (
+    FINISH_TASK_TYPE,
+    Model3DFinishGenerator,
+    Model3DGenerator,
+    Model3DOptimizeGenerator,
+    Model3DToolGenerator,
+    OPTIMIZE_TASK_TYPE,
+)
 from generators.registry import GeneratorRegistry
 from generators.text import TextGenerator
 from generators.video import AssemblyGenerator, VideoGenerator
@@ -392,6 +400,27 @@ def create_default_generator_registry(
     )
     registry.register("3d", model3d_generator)
     registry.register("3d", model3d_generator, task_type="text-to-3d")
+    registry.register(
+        "3d",
+        Model3DFinishGenerator(asset_repository, model3d_generator.output_dir),
+        task_type=FINISH_TASK_TYPE,
+    )
+    registry.register(
+        "3d",
+        Model3DOptimizeGenerator(asset_repository, model3d_generator.output_dir),
+        task_type=OPTIMIZE_TASK_TYPE,
+    )
+    for tool_task in LOCAL_TOOL_TASKS:
+        registry.register(
+            "3d",
+            Model3DToolGenerator(
+                resolved_model_service,
+                asset_repository,
+                model3d_generator.output_dir,
+                task_type=tool_task,
+            ),
+            task_type=tool_task,
+        )
     return registry
 
 

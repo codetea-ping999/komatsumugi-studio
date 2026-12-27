@@ -79,6 +79,16 @@ Status (2026-12): 実装済み。
   インタラクティブな GLB ビューア（three.js、追加は承認済み）をライブラリ詳細に導入。
   ビューアを開くまで読み込まない。生成時のプレビューは静止画のまま。
 
+## 現状（main 向け、v1.1.0 より後）
+
+- Phase 2 のうち「大きさ・向き・足元をそろえる」は、Blender なしで `finish-3d` として実装しました。
+  面を減らす、遠くで使う形（LOD）、当たり判定用の形は `optimize-3d` が Blender を別プロセスで動かして作ります
+  （`core/model3d/blender.py`、`generators/model3d/blender_scripts/`）。穴埋めなどの形の修正、UV の作り直し、
+  焼き込みは未着手です。Mac の Blender 5.2 と Godot 4.8 で、当たり判定が効くところまで確認済みです。
+- Phase 4 は [local-tool-bridge.md](./local-tool-bridge.md) の差し込み口だけです。モデルはつないでいません。
+- Phase 5 は、プロジェクトへ直接入れる代わりに Unity / Unreal / Godot 向けの ZIP（`POST /game-packs`）を
+  作ります。Godot 4.8（Mac）で取り込みを確認済み、Unity と Unreal は未確認です。
+
 ## Phase 2 — Blender executor MVP
 
 Goal: Blenderを再現可能なheadless post-process engineとして使えるようにする。

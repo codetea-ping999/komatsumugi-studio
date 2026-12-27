@@ -1,7 +1,8 @@
 """Minimal, dependency-free GLB (binary glTF 2.0) writer and inspector.
 
 The writer emits one mesh with one triangle primitive (POSITION, NORMAL,
-indices) and one PBR material. The inspector reads any GLB whose geometry is
+indices, optionally TEXCOORD_0) and one PBR material, with its textures
+embedded. The inspector reads any GLB whose geometry is
 stored in the embedded binary chunk and reports the facts in
 :class:`core.schemas.model3d.Model3DMetadata`; it never executes or follows
 anything outside the file.
@@ -40,9 +41,22 @@ class GlbError(ValueError):
     """Raised when a file is not a readable GLB container."""
 
 
+@dataclass(frozen=True, slots=True)
+class SurfaceTextures:
+    """PNG bytes of one tileable PBR set, in glTF channel order.
+
+    ``orm`` packs occlusion (R), roughness (G) and metalness (B). ``normal`` is
+    tangent space with +Y up (the OpenGL convention glTF requires).
+    """
+
+    base_color: bytes
+    normal: bytes
+    orm: bytes
+
+
 @dataclass(slots=True)
 class TriangleMesh:
-    """Indexed triangle mesh with per-vertex normals and one base colour."""
+    """Indexed triangle mesh with per-vertex normals and one PBR material."""
 
     positions: list[tuple[float, float, float]]
     normals: list[tuple[float, float, float]]
@@ -52,6 +66,10 @@ class TriangleMesh:
     roughness: float = 0.6
     name: str = "mesh"
     extras: dict[str, Any] = field(default_factory=dict)
+    #: One (u, v) per vertex, v pointing down as in glTF.
+    uvs: list[tuple[float, float]] | None = None
+    #: Needs ``uvs``. Base colour, metallic and roughness then act as multipliers.
+    textures: SurfaceTextures | None = None
 
     @property
     def triangle_count(self) -> int:
@@ -72,6 +90,10 @@ def write_glb(mesh: TriangleMesh, path: str | Path, *, generator: str) -> Path:
         raise ValueError("Mesh needs exactly one normal per vertex.")
     if len(mesh.indices) % 3:
         raise ValueError("Mesh indices must describe whole triangles.")
+    if mesh.uvs is not None and len(mesh.uvs) != len(mesh.positions):
+        raise ValueError("Mesh needs exactly one UV per vertex.")
+    if mesh.textures is not None and mesh.uvs is None:
+        raise ValueError("A textured mesh needs UVs.")
 
     vertex_count = len(mesh.positions)
     position_bytes = b"".join(struct.pack("<3f", *p) for p in mesh.positions)
@@ -95,6 +117,14 @@ def write_glb(mesh: TriangleMesh, path: str | Path, *, generator: str) -> Path:
         )
         binary.extend(_pad(payload, b"\x00"))
 
+    material: dict[str, Any] = {
+        "name": f"{mesh.name}-material",
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [round(c, 4) for c in mesh.base_color],
+            "metallicFactor": round(mesh.metallic, 4),
+            "roughnessFactor": round(mesh.roughness, 4),
+        },
+    }
     xs, ys, zs = zip(*mesh.positions)
     document: dict[str, Any] = {
         "asset": {"version": "2.0", "generator": generator},
@@ -114,16 +144,7 @@ def write_glb(mesh: TriangleMesh, path: str | Path, *, generator: str) -> Path:
                 ],
             }
         ],
-        "materials": [
-            {
-                "name": f"{mesh.name}-material",
-                "pbrMetallicRoughness": {
-                    "baseColorFactor": [round(c, 4) for c in mesh.base_color],
-                    "metallicFactor": round(mesh.metallic, 4),
-                    "roughnessFactor": round(mesh.roughness, 4),
-                },
-            }
-        ],
+        "materials": [material],
         "buffers": [{"byteLength": len(binary)}],
         "bufferViews": views,
         "accessors": [
@@ -152,19 +173,84 @@ def write_glb(mesh: TriangleMesh, path: str | Path, *, generator: str) -> Path:
     if mesh.extras:
         document["meshes"][0]["extras"] = mesh.extras
 
+    def append_view(payload: bytes, **fields: int) -> int:
+        views.append(
+            {"buffer": 0, "byteOffset": len(binary), "byteLength": len(payload), **fields}
+        )
+        binary.extend(_pad(payload, b"\x00"))
+        return len(views) - 1
+
+    if mesh.uvs is not None:
+        uv_view = append_view(
+            b"".join(struct.pack("<2f", *uv) for uv in mesh.uvs), target=_ARRAY_BUFFER
+        )
+        document["accessors"].append(
+            {
+                "bufferView": uv_view,
+                "componentType": _FLOAT,
+                "count": vertex_count,
+                "type": "VEC2",
+            }
+        )
+        document["meshes"][0]["primitives"][0]["attributes"]["TEXCOORD_0"] = (
+            len(document["accessors"]) - 1
+        )
+    if mesh.textures is not None:
+        document["samplers"] = [
+            {"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}
+        ]
+        document["images"] = [
+            {"name": label, "mimeType": "image/png", "bufferView": append_view(payload)}
+            for label, payload in (
+                ("BaseColor", mesh.textures.base_color),
+                ("Normal", mesh.textures.normal),
+                ("ORM", mesh.textures.orm),
+            )
+        ]
+        document["textures"] = [{"sampler": 0, "source": index} for index in range(3)]
+        material["pbrMetallicRoughness"]["baseColorTexture"] = {"index": 0}
+        material["pbrMetallicRoughness"]["metallicRoughnessTexture"] = {"index": 2}
+        material["normalTexture"] = {"index": 1}
+        material["occlusionTexture"] = {"index": 2}
+    document["buffers"][0]["byteLength"] = len(binary)
+
+    return write_container(document, bytes(binary), path)
+
+
+def write_container_bytes(document: dict[str, Any], binary: bytes) -> bytes:
+    """A glTF document and its binary chunk as the bytes of one GLB file."""
+
     json_chunk = _pad(json.dumps(document, separators=(",", ":")).encode("utf-8"), b" ")
-    bin_chunk = bytes(binary)
-    total_length = 12 + 8 + len(json_chunk) + 8 + len(bin_chunk)
+    bin_chunk = _pad(binary, b"\x00")
+    total_length = 12 + 8 + len(json_chunk) + (8 + len(bin_chunk) if bin_chunk else 0)
+
+    parts = [
+        struct.pack("<III", _GLB_MAGIC, _GLB_VERSION, total_length),
+        struct.pack("<II", len(json_chunk), _CHUNK_JSON),
+        json_chunk,
+    ]
+    if bin_chunk:
+        parts += [struct.pack("<II", len(bin_chunk), _CHUNK_BIN), bin_chunk]
+    return b"".join(parts)
+
+
+def write_container(document: dict[str, Any], binary: bytes, path: str | Path) -> Path:
+    """Write a glTF document and its binary chunk as one GLB file."""
 
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("wb") as handle:
-        handle.write(struct.pack("<III", _GLB_MAGIC, _GLB_VERSION, total_length))
-        handle.write(struct.pack("<II", len(json_chunk), _CHUNK_JSON))
-        handle.write(json_chunk)
-        handle.write(struct.pack("<II", len(bin_chunk), _CHUNK_BIN))
-        handle.write(bin_chunk)
+    output.write_bytes(write_container_bytes(document, binary))
     return output
+
+
+def read_container(path: str | Path) -> tuple[dict[str, Any], bytes]:
+    """Return the glTF document and the embedded binary chunk of a GLB file."""
+
+    file_path = Path(path)
+    if file_path.stat().st_size > MAX_INSPECT_BYTES:
+        raise GlbError(f"GLB is larger than {MAX_INSPECT_BYTES} bytes.")
+    document, binary = _read_container(file_path.read_bytes())
+    return document, binary or b""
 
 
 def _read_container(data: bytes) -> tuple[dict[str, Any], bytes | None]:
@@ -358,12 +444,20 @@ def inspect_glb(path: str | Path) -> Model3DMetadata:
         errors.append("file contains no triangle geometry")
     if degenerate:
         warnings.append(f"{degenerate} degenerate (zero-area) triangles")
-    for node in _list(document, "nodes"):
-        if isinstance(node, dict) and any(
-            k in node for k in ("matrix", "rotation", "scale", "translation")
-        ):
+    if any(
+        isinstance(node, dict)
+        and any(k in node for k in ("matrix", "rotation", "scale", "translation"))
+        for node in _list(document, "nodes")
+    ):
+        # Imported here: scene.py builds on this module.
+        from .scene import world_bounds
+
+        try:
+            world_min, world_max = world_bounds(document, binary or b"")
+        except GlbError:
             warnings.append("node transforms are not applied to the reported bounds")
-            break
+        else:
+            mins, maxs = list(world_min), list(world_max)
 
     bounds: MeshBounds | None = None
     dimensions: tuple[float, float, float] | None = None
@@ -397,4 +491,13 @@ def inspect_glb(path: str | Path) -> Model3DMetadata:
     )
 
 
-__all__ = ["GlbError", "MAX_INSPECT_BYTES", "TriangleMesh", "inspect_glb", "write_glb"]
+__all__ = [
+    "GlbError",
+    "MAX_INSPECT_BYTES",
+    "SurfaceTextures",
+    "TriangleMesh",
+    "inspect_glb",
+    "read_container",
+    "write_container",
+    "write_glb",
+]

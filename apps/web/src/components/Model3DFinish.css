@@ -1,0 +1,3 @@
+.model3d-finish > summary { cursor: pointer; font-weight: 600; min-height: 32px; align-content: center; }
+.model3d-finish[open] > .field-help { margin: 8px 0 12px; }
+.model3d-finish > button { margin-top: 12px; }

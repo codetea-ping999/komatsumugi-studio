@@ -87,6 +87,7 @@ WEB_PORT=5174
 | --- | --- | --- |
 | `DB_PATH` | `./data/jobs.db` | job SQLite の保存先 |
 | `OUTPUT_DIR` | `./outputs` | 出力ルート |
+| `BLENDER_PATH` | 空 | 3D を軽くするのに使う Blender（4.2 以降）。空なら PATH と標準の場所を探す |
 | `OUTPUT_IMAGE_DIR` | `./outputs/images` | 画像出力先 |
 | `OUTPUT_AUDIO_DIR` | `./outputs/audio` | 音声出力先 |
 | `OUTPUT_TEXT_DIR` | `./outputs/text` | テキスト出力先（`.md` 本体と `.json` sidecar） |

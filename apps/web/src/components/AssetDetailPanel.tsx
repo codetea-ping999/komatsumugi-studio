@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
 import { FavoriteButton, type FavoriteChange } from "./FavoriteButton";
 import { ImageTakeComparison } from "./ImageTakeComparison";
-import { Model3DFactsPanel } from "./Model3DFacts";
+import { Model3DFactsPanel, type Model3DRework } from "./Model3DFacts";
 import {
   followsInstructions,
   getQuickReviewIssueOptions,
@@ -49,6 +49,7 @@ type AssetDetailPanelProps = {
   onConditionMelody: () => void;
   onLoadIntoComposer: () => void;
   onExport: () => void;
+  onReworkModel?: (work: Model3DRework) => void;
   onBindProject: () => void;
   onFavoriteChange: FavoriteChange;
   onSubmitFeedback: (values: FeedbackFormValues) => Promise<boolean>;
@@ -78,6 +79,7 @@ export function AssetDetailPanel({
   onConditionMelody,
   onLoadIntoComposer,
   onExport,
+  onReworkModel,
   onBindProject,
   onFavoriteChange,
   onSubmitFeedback,
@@ -397,7 +399,12 @@ export function AssetDetailPanel({
         </div>
 
         {detail.media_type === "3d" ? (
-          <Model3DFactsPanel metadata={detail.metadata} outputPath={detail.output_path} />
+          <Model3DFactsPanel
+            metadata={detail.metadata}
+            outputPath={detail.output_path}
+            isBusy={isAssetBusy}
+            onRework={onReworkModel}
+          />
         ) : null}
 
         <div className="form-section">

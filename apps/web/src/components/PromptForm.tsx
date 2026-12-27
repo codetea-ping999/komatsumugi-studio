@@ -13,6 +13,7 @@ import {
   imagePresets,
   meshDetailOptions,
   meshShapeOptions,
+  meshSurfaceOptions,
   videoPresets,
 } from "./promptFormConfig";
 import type {
@@ -91,6 +92,7 @@ function createInitialState(
     visualStyle: merged.visualStyle,
     meshShape: merged.meshShape,
     meshDetail: merged.meshDetail,
+    meshSurface: merged.meshSurface,
   };
 }
 
@@ -162,6 +164,7 @@ function serializeDraft(
     visualStyle: formValues.visualStyle,
     meshShape: formValues.meshShape,
     meshDetail: formValues.meshDetail,
+    meshSurface: formValues.meshSurface,
   };
 }
 
@@ -508,6 +511,10 @@ export function PromptForm({
         typeof selectedModel?.defaultParams.detail === "string"
           ? selectedModel.defaultParams.detail
           : current.meshDetail,
+      meshSurface:
+        typeof selectedModel?.defaultParams.surface === "string"
+          ? selectedModel.defaultParams.surface
+          : current.meshSurface,
     }));
   };
 
@@ -585,6 +592,7 @@ export function PromptForm({
       visualStyle: formValues.visualStyle,
       meshShape: formValues.meshShape,
       meshDetail: formValues.meshDetail,
+      meshSurface: formValues.meshSurface,
     });
   };
 
@@ -1079,7 +1087,7 @@ export function PromptForm({
           <div className="form-section__header">
             <div>
               <h3>{t("基本の設定")}</h3>
-              <p>{t("形と細かさを決めます。形は「プロンプトから選ぶ」のままでも作れます")}</p>
+              <p>{t("形、細かさ、表面を決めます。形は「プロンプトから選ぶ」のままでも作れます")}</p>
             </div>
           </div>
 
@@ -1108,6 +1116,21 @@ export function PromptForm({
                 disabled={disabled}
               >
                 {meshDetailOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {t(option.label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field-group">
+              <span>{t("表面")}</span>
+              <select
+                name="meshSurface"
+                value={formValues.meshSurface}
+                onChange={(event) => setFieldValue("meshSurface", event.target.value)}
+                disabled={disabled}
+              >
+                {meshSurfaceOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {t(option.label)}
                   </option>
@@ -1396,7 +1419,7 @@ export function PromptForm({
           <div className="form-section__header">
             <div>
               <h3>{t("詳細設定")}</h3>
-              <p>{t("形と細かさに加えて、シードで同じ結果を作り直せるようにします")}</p>
+              <p>{t("形、細かさ、表面に加えて、シードで同じ結果を作り直せるようにします")}</p>
             </div>
           </div>
 
@@ -1425,6 +1448,21 @@ export function PromptForm({
                 disabled={disabled}
               >
                 {meshDetailOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {t(option.label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field-group">
+              <span>{t("表面")}</span>
+              <select
+                name="meshSurface"
+                value={formValues.meshSurface}
+                onChange={(event) => setFieldValue("meshSurface", event.target.value)}
+                disabled={disabled}
+              >
+                {meshSurfaceOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {t(option.label)}
                   </option>

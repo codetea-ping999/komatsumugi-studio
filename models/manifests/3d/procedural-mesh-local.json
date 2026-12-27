@@ -12,6 +12,7 @@
     "shape": "auto",
     "detail": "medium",
     "size_m": 1.0,
+    "surface": "none",
     "output_format": "glb"
   },
   "aliases": [

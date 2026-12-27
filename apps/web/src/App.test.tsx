@@ -159,6 +159,7 @@ function stubStudioApi(
                         id: "procedural-mesh",
                         display_name: "Procedural Mesh (no weights)",
                         media_type: "3d",
+                        task_type: "text-to-3d",
                         default_params: { shape: "auto", detail: "medium", output_format: "glb" },
                         tags: ["3d", "procedural"],
                         is_default: true,

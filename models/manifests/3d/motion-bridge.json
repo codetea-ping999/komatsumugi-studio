@@ -1,0 +1,24 @@
+{
+  "id": "motion-bridge-local",
+  "public_id": "motion-bridge",
+  "display_name": "3D Motion (local tool)",
+  "media_type": "3d",
+  "task_type": "animate-3d",
+  "provider": "local",
+  "runtime": "local_tool_http",
+  "remote_ref": "http://127.0.0.1:8814",
+  "loader": "local_tool_loader",
+  "default_params": {
+    "timeout_seconds": 1800
+  },
+  "aliases": [
+    "motion-bridge-local"
+  ],
+  "tags": [
+    "3d",
+    "motion",
+    "endpoint"
+  ],
+  "is_default": true,
+  "enabled": false
+}
