@@ -15,6 +15,7 @@ v1.0.0 から更新する場合は、新しい版を別のフォルダに入れ�
 ## 前提
 
 - 対応するのは macOS（Apple Silicon）です。Windows は WSL2 で動かすプレビューです。
+  WSL2 の入れ方から起動までは [install-wsl2.md](install-wsl2.md) にあります。
 - 対象外: Linux 機での利用、Intel Mac、グラフィックボードのない Windows PC（ノート PC を含む）、NPU を使った生成、
   Windows への直接の標準導入、メモリ 8GB の Mac での画像・音楽モデル
 - WSL2 で NVIDIA の GPU を使う場合、CUDA は PyTorch と一緒に入る 12.8 です。ドライバは Windows 側だけに入れ、

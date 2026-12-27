@@ -36,7 +36,7 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 v1.1.0 で対応する OS は macOS（Apple Silicon）です。Windows の WSL2 はプレビュー（動作を確かめて提供、約束はしない）で、
 Linux のパソコンは v1.1.0 では対象外です。CI は Ubuntu でテストを動かしていますが、これは Linux での動作の約束ではありません。
 Windows への直接の導入は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
-Windows で試す場合は WSL2 を使ってください。
+Windows で試す場合は WSL2 を使ってください（手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md)）。
 Mac は Apple Silicon だけが対象で、Intel Mac は対象外です（PyTorch 2.10 に Intel Mac 用の配布物がありません）。
 グラフィックボードのない Windows PC（ノート PC を含む）と、NPU を使った生成も対象外です。
 WSL2 で NVIDIA の GPU を使う場合、CUDA は PyTorch と一緒に入る 12.8 で、CUDA Toolkit を別に入れる必要はありません。
@@ -105,7 +105,7 @@ heuristic quality score（`heuristic_local_v1`）はサポート対象の出力�
 |---|---|
 | SSD-1B Image | 画面の「ダウンロード…」から取得できます（約 4.2 GiB、商用利用可）。Apple Silicon では MPS 実行時に安定性優先で `float32` を使います |
 | MusicGen Small（音楽生成） | 画面の「ダウンロード…」から取得できます。重みは非商用ライセンス（CC BY-NC 4.0）で、作った曲は商用に使えません |
-| Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です |
+| Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です。手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md) です |
 
 ### 試験的（Experimental）
 
@@ -292,6 +292,7 @@ creative-ai-studio/
 - [Release Runbook](docs/release/runbook.md) - 版数の扱いとリリース手順
 - [Install from Artifact](docs/release/install-from-artifact.md) - 配布物からの導入手順
 - [Upgrade from v1.0](docs/release/upgrade-from-v1.0.md) - v1.0.0 から作品を移す手順
+- [Install on WSL2](docs/release/install-wsl2.md) - Windows の WSL2 に配布物を入れる手順（プレビュー）
 - [Validation Window](docs/release/validation-window.md) - RC を実機で検証する手順と所見の記録
 - [CHANGELOG](CHANGELOG.md) - リリースごとの利用者向け変更点
 - [Issue Execution Plan](docs/issue-execution-plan.md) - v0.3 期の着手順（履歴。v1.0 の正は Issue #425）
