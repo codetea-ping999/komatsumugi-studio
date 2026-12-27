@@ -48,6 +48,9 @@ v1.1.0 は、v1.0.0 とは**別のフォルダ**に入れます。古いフォ�
 | 動画 | `models/video/cogvideox-2b` |
 | 文章・音声（試験的） | `models/text/qwen-writer`、`models/audio/kokoro-tts` |
 
+重みのフォルダに、出どころの分からないファイル（特に `.py`）を足していないかも確かめてください。
+理由は [README の注意](../../README.md#手元のモデルを置くときの注意) にあります。
+
 
 ## 手順
 
