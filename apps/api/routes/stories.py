@@ -290,13 +290,13 @@ def _latest_jobs_by_scene_role(
 ) -> dict[tuple[str, str], JobRecord]:
     """Map each (scene_id, role) to its most recently queued job, for ``story_id``.
 
-    ``JobRepository.list()`` orders newest first, so the first job seen for a
+    ``JobService.list_jobs()`` orders newest first, so the first job seen for a
     given pair is already its most recent attempt; every candidate after that
     is an older attempt and is skipped via ``setdefault``.
     """
 
     latest: dict[tuple[str, str], JobRecord] = {}
-    for job in services.job_repository.list():
+    for job in services.job_service.list_jobs():
         params = job.request.params if isinstance(job.request.params, dict) else {}
         if params.get(STORY_ID_PARAM) != story_id:
             continue

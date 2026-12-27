@@ -1,10 +1,13 @@
 import { isPlaceholderModel, placeholderNote } from "../lib/placeholderModels";
+import { needsEnglishPrompt } from "../lib/promptLanguage";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
+  audioDurationRange,
   audioGenreOptions,
   audioMoodOptions,
   audioPresets,
   audioStructureOptions,
+  soundEffectPresets,
   defaultPromptFormValues,
   imageFormatPresets,
   imagePresets,
@@ -13,6 +16,8 @@ import {
   videoPresets,
 } from "./promptFormConfig";
 import type {
+  LoraOption,
+  SoundEffectPreset,
   AudioPreset,
   ControlMode,
   ImagePreset,
@@ -22,6 +27,8 @@ import type {
   PromptFormSubmitValues,
   VideoPreset,
 } from "./promptFormTypes";
+import { CharacterComposer } from "./CharacterComposer";
+import { PromptOrganizer } from "./PromptOrganizer";
 import { useT } from "../i18n";
 import {
   applyPresetPrompt,
@@ -74,6 +81,8 @@ function createInitialState(
     mood: merged.mood,
     genre: merged.genre,
     instruments: merged.instruments,
+    lyrics: merged.lyrics,
+    soundEffect: merged.soundEffect,
     structure: merged.structure,
     temperature: String(merged.temperature),
     topK: String(merged.topK),
@@ -140,6 +149,8 @@ function serializeDraft(
     mood: formValues.mood,
     genre: formValues.genre,
     instruments: formValues.instruments,
+    lyrics: formValues.lyrics,
+    soundEffect: formValues.soundEffect,
     structure: formValues.structure,
     temperature: parseRequiredFloat(
       formValues.temperature,
@@ -154,10 +165,29 @@ function serializeDraft(
   };
 }
 
+/**
+ * What the brief's buttons mean to an image model. The models read English, and
+ * a literal "social post" would draw a screenshot of an app.
+ */
+const briefPhrases: Record<string, string> = {
+  "SNS投稿": "clear focal point, simple background",
+  "キャラクター": "character illustration",
+  "商品イメージ": "product photography, clean background",
+  "YouTube サムネイル": "bold composition, high contrast, clear focal point",
+  "自由入力": "",
+  "やわらかい光": "soft light",
+  "明るくクリーン": "bright and clean lighting",
+  "映画のような光": "cinematic lighting",
+  "落ち着いたトーン": "calm muted tones",
+};
+
 function buildSimpleImagePrompt(formValues: PromptFormState): string {
-  const purpose =
-    formValues.imageBriefPurpose === "自由入力" ? "" : formValues.imageBriefPurpose;
-  return [formValues.imageBriefSubject.trim(), purpose, formValues.imageBriefMood]
+  const phrase = (choice: string) => briefPhrases[choice] ?? choice;
+  return [
+    formValues.imageBriefSubject.trim(),
+    phrase(formValues.imageBriefPurpose),
+    phrase(formValues.imageBriefMood),
+  ]
     .filter(Boolean)
     .join(", ");
 }
@@ -219,7 +249,31 @@ export function PromptForm({
   );
   const isLongFormAudio =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
+  const isSongModel =
+    mediaType === "audio" && Boolean(selectedModel?.tags.includes("song"));
+  const [minimumDuration, maximumDuration] = audioDurationRange(selectedModel?.tags ?? []);
   const isSpeech = mediaType === "audio" && selectedModel?.taskType === "text-to-speech";
+  const canMakeSoundEffects =
+    mediaType === "audio" && Boolean(selectedModel?.tags.includes("sound-effects"));
+  const isSoundEffect = canMakeSoundEffects && formValues.soundEffect;
+  const loraFits = (option: LoraOption) =>
+    !option.baseModel ||
+    !selectedModel?.loraBaseModel ||
+    option.baseModel === selectedModel.loraBaseModel;
+  const mismatchedLora =
+    mediaType === "image"
+      ? loraOptions.find((option) => option.path === formValues.loraPath && !loraFits(option))
+      : undefined;
+  const loraErrorId = `${formId ?? "prompt-form"}-lora-error`;
+  const renderLoraMismatch = () =>
+    mismatchedLora ? (
+      <small id={loraErrorId} className="field-error" role="alert">
+        {t(
+          "この LoRA は {base} 用のため、選んだモデルでは使えません。別の LoRA を選ぶか、LoRA を外してください。",
+          { base: mismatchedLora.baseModel ?? "" },
+        )}
+      </small>
+    ) : null;
   const promptErrorId = `${formId ?? "prompt-form"}-prompt-error`;
   const imageFormatValue = resolveImageFormatPreset(
     parseRequiredInteger(formValues.width, defaultValues.width),
@@ -240,8 +294,7 @@ export function PromptForm({
       if (mediaType === "audio") {
         const longForm = selectedModel.tags.includes("long-form");
         const duration = Number.parseInt(formValues.durationSeconds, 10);
-        const minimum = longForm ? 31 : 2;
-        const maximum = longForm ? 120 : 30;
+        const [minimum, maximum] = audioDurationRange(selectedModel.tags);
         const stride = Number.parseInt(formValues.extendStrideSeconds, 10);
         const invalidDuration =
           !Number.isFinite(duration) || duration < minimum || duration > maximum;
@@ -348,9 +401,28 @@ export function PromptForm({
       instruments: preset.instruments,
       structure: preset.structure,
       bpm: String(preset.bpm),
-      durationSeconds: isLongFormAudio
+      durationSeconds: isLongFormAudio || maximumDuration > 30
         ? current.durationSeconds
         : String(preset.durationSeconds),
+    }));
+  };
+
+  const applySoundEffectPreset = (preset: SoundEffectPreset) => {
+    setFormValues((current) => ({
+      ...current,
+      prompt: preset.prompt,
+      durationSeconds: String(preset.durationSeconds),
+    }));
+  };
+
+  // Effects are seconds long and songs are not, so the length follows the choice.
+  const handleSoundEffectChange = (soundEffect: boolean) => {
+    setFormValues((current) => ({
+      ...current,
+      soundEffect,
+      durationSeconds: String(
+        soundEffect ? 5 : (selectedModel?.defaultParams.duration_seconds ?? 30),
+      ),
     }));
   };
 
@@ -461,6 +533,10 @@ export function PromptForm({
       return;
     }
     setPromptMissing(false);
+    if (mismatchedLora) {
+      formRef.current?.querySelector<HTMLElement>("[name=loraPreset]")?.focus();
+      return;
+    }
 
     onSubmit?.({
       mediaType,
@@ -496,6 +572,8 @@ export function PromptForm({
       mood: formValues.mood,
       genre: formValues.genre,
       instruments: formValues.instruments.trim(),
+      lyrics: isSongModel ? formValues.lyrics.trim() : "",
+      soundEffect: isSoundEffect,
       structure: formValues.structure,
       temperature: parseRequiredFloat(
         formValues.temperature,
@@ -549,9 +627,11 @@ export function PromptForm({
               : isSpeech
                 ? t("書いた文章をそのまま読み上げます")
               : mediaType === "audio"
-                ? t("細かな設定の前に、まず雰囲気を言葉で決めます")
+                ? isSoundEffect
+                  ? t("何の音がどう鳴るかを書きます")
+                  : t("細かな設定の前に、まず雰囲気を言葉で決めます")
                 : mediaType === "3d"
-                  ? t("細かな設定の前に、まず作りたい立体を言葉で決めます")
+                  ? t("箱・球・円柱・円錐・ドーナツ型・結晶の基本形を、言葉から選んで作ります")
                   : t("細かな設定の前に、まず見せたい場面を言葉で決めます")}
           </p>
         </div>
@@ -568,7 +648,9 @@ export function PromptForm({
               : isSpeech
                 ? t("読み上げる文章を書いてください")
               : mediaType === "audio"
-                ? t("作りたい音楽を書いてください")
+                ? isSoundEffect
+                  ? t("例：heavy wooden door slamming shut, short echo")
+                  : t("作りたい音楽を書いてください")
                 : mediaType === "3d"
                   ? t("作りたい立体を書いてください（例：金色のドーナツ、青い結晶）")
                   : t("作りたい動画（絵コンテ）の場面を書いてください")
@@ -580,6 +662,11 @@ export function PromptForm({
           aria-describedby={showPromptError ? promptErrorId : undefined}
         />
       </label>
+      {needsEnglishPrompt(mediaType, selectedModel, formValues.prompt) ? (
+        <p className="model-availability-note" role="status">
+          {t("このモデルは英語の指示で学習しています。日本語では、書いた内容が結果に出ないことがあります。英語で書くと伝わりやすくなります。")}
+        </p>
+      ) : null}
       {mediaType === "image" && controlMode === "quick" ? null : renderPromptError()}
 
       {(controlMode === "advanced" || mediaType === "video") &&
@@ -602,6 +689,22 @@ export function PromptForm({
       ) : null}
     </section>
   );
+
+  const renderPromptOrganizer = () =>
+    mediaType === "image" ? (
+      <PromptOrganizer
+        prompt={formValues.prompt}
+        negativePrompt={formValues.negativePrompt}
+        fallbackPrompt={
+          formValues.imageBriefSubject.trim() ? buildSimpleImagePrompt(formValues) : ""
+        }
+        modelId={formValues.modelId}
+        disabled={disabled}
+        onApply={(prompt, negativePrompt) =>
+          setFormValues((current) => ({ ...current, prompt, negativePrompt }))
+        }
+      />
+    ) : null;
 
   const renderSimpleImageBrief = () => {
     if (mediaType !== "image" || controlMode !== "quick") {
@@ -736,6 +839,9 @@ export function PromptForm({
                 <span>{t("画風（LoRA）")}</span>
                 <select
                   name="loraPreset"
+                  aria-label={t("画風（LoRA）")}
+                  aria-invalid={mismatchedLora ? true : undefined}
+                  aria-describedby={mismatchedLora ? loraErrorId : undefined}
                   value={
                     loraOptions.some((option) => option.path === formValues.loraPath)
                       ? formValues.loraPath
@@ -746,14 +852,20 @@ export function PromptForm({
                 >
                   <option value="">{t("ベースモデルのみ")}</option>
                   {loraOptions.map((option) => (
-                    <option key={option.id} value={option.path}>
+                    <option
+                      key={option.id}
+                      value={option.path}
+                      disabled={!loraFits(option)}
+                    >
                       {option.displayName}
+                      {loraFits(option) ? "" : t("（{base} 用）", { base: option.baseModel ?? "" })}
                     </option>
                   ))}
                 </select>
               </label>
             ) : null}
           </div>
+          {renderLoraMismatch()}
         </section>
       );
     }
@@ -764,18 +876,36 @@ export function PromptForm({
           <div className="form-section__header">
             <div>
               <h3>{t("基本の設定")}</h3>
-              <p>{t("長さ、テンポ、雰囲気、構成を決めます")}</p>
+              <p>
+                {isSoundEffect
+                  ? t("効果音の長さを決めます")
+                  : t("長さ、テンポ、雰囲気、構成を決めます")}
+              </p>
             </div>
           </div>
 
           <div className="field-grid field-grid--controls">
+            {canMakeSoundEffects ? (
+              <label className="field-group">
+                <span>{t("作るもの")}</span>
+                <select
+                  name="soundEffect"
+                  value={isSoundEffect ? "effect" : "music"}
+                  onChange={(event) => handleSoundEffectChange(event.target.value === "effect")}
+                  disabled={disabled}
+                >
+                  <option value="music">{t("音楽")}</option>
+                  <option value="effect">{t("効果音")}</option>
+                </select>
+              </label>
+            ) : null}
             <label className="field-group">
               <span>{t("長さ（秒）")}</span>
               <input
                 type="number"
                 inputMode="numeric"
-                min={isLongFormAudio ? "31" : "2"}
-                max={isLongFormAudio ? "120" : "30"}
+                min={minimumDuration}
+                max={maximumDuration}
                 step="1"
                 name="durationSeconds"
                 value={formValues.durationSeconds}
@@ -806,95 +936,139 @@ export function PromptForm({
                 </small>
               </label>
             ) : null}
-            <label className="field-group">
-              <span>BPM</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min="40"
-                max="240"
-                step="1"
-                name="bpm"
-                value={formValues.bpm}
-                onChange={(event) => setFieldValue("bpm", event.target.value)}
-                disabled={disabled}
-              />
-            </label>
-            <label className="field-group">
-              <span>{t("雰囲気")}</span>
-              <select
-                name="mood"
-                value={formValues.mood}
-                onChange={(event) => setFieldValue("mood", event.target.value)}
-                disabled={disabled}
-              >
-                {formValues.mood && !hasOption(audioMoodOptions, formValues.mood) ? (
-                  <option value={formValues.mood}>{t("{value}（復元）", { value: formValues.mood })}</option>
-                ) : null}
-                {audioMoodOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-group">
-              <span>{t("ジャンル")}</span>
-              <select
-                name="genre"
-                value={formValues.genre}
-                onChange={(event) => setFieldValue("genre", event.target.value)}
-                disabled={disabled}
-              >
-                {formValues.genre && !hasOption(audioGenreOptions, formValues.genre) ? (
-                  <option value={formValues.genre}>{t("{value}（復元）", { value: formValues.genre })}</option>
-                ) : null}
-                {audioGenreOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-group">
-              <span>{t("構成")}</span>
-              <select
-                name="structure"
-                value={formValues.structure}
-                onChange={(event) => setFieldValue("structure", event.target.value)}
-                disabled={disabled}
-              >
-                {formValues.structure &&
-                !hasOption(audioStructureOptions, formValues.structure) ? (
-                  <option value={formValues.structure}>
-                    {t("{value}（復元）", { value: formValues.structure })}
-                  </option>
-                ) : null}
-                {audioStructureOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {isSoundEffect ? null : (
+              <>
+                <label className="field-group">
+                  <span>BPM</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="40"
+                    max="240"
+                    step="1"
+                    name="bpm"
+                    value={formValues.bpm}
+                    onChange={(event) => setFieldValue("bpm", event.target.value)}
+                    disabled={disabled}
+                  />
+                </label>
+                <label className="field-group">
+                  <span>{t("雰囲気")}</span>
+                  <select
+                    name="mood"
+                    value={formValues.mood}
+                    onChange={(event) => setFieldValue("mood", event.target.value)}
+                    disabled={disabled}
+                  >
+                    {formValues.mood && !hasOption(audioMoodOptions, formValues.mood) ? (
+                      <option value={formValues.mood}>{t("{value}（復元）", { value: formValues.mood })}</option>
+                    ) : null}
+                    {audioMoodOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {t(option.label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field-group">
+                  <span>{t("ジャンル")}</span>
+                  <select
+                    name="genre"
+                    value={formValues.genre}
+                    onChange={(event) => setFieldValue("genre", event.target.value)}
+                    disabled={disabled}
+                  >
+                    {formValues.genre && !hasOption(audioGenreOptions, formValues.genre) ? (
+                      <option value={formValues.genre}>{t("{value}（復元）", { value: formValues.genre })}</option>
+                    ) : null}
+                    {audioGenreOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {t(option.label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field-group">
+                  <span>{t("構成")}</span>
+                  <select
+                    name="structure"
+                    value={formValues.structure}
+                    onChange={(event) => setFieldValue("structure", event.target.value)}
+                    disabled={disabled}
+                  >
+                    {formValues.structure &&
+                    !hasOption(audioStructureOptions, formValues.structure) ? (
+                      <option value={formValues.structure}>
+                        {t("{value}（復元）", { value: formValues.structure })}
+                      </option>
+                    ) : null}
+                    {audioStructureOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {t(option.label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
           </div>
 
-          <label className="field-group field-group--full">
-            <span>{t("楽器")}</span>
-            <input
-              type="text"
-              name="instruments"
-              aria-label={t("楽器")}
-              aria-describedby="audio-instruments-help"
-              placeholder={t("例：warm synth, soft percussion, electric bass")}
-              value={formValues.instruments}
-              onChange={(event) => setFieldValue("instruments", event.target.value)}
-              disabled={disabled}
-            />
-            <small id="audio-instruments-help" className="field-help">
-              {t("カンマ区切りの楽器指定を、ジャンル・構成・BPMと一緒にMusicGenへ渡します。")}
+          {isSoundEffect ? null : (
+            <label className="field-group field-group--full">
+              <span>{t("楽器")}</span>
+              <input
+                type="text"
+                name="instruments"
+                aria-label={t("楽器")}
+                aria-describedby="audio-instruments-help"
+                placeholder={t("例：warm synth, soft percussion, electric bass")}
+                value={formValues.instruments}
+                onChange={(event) => setFieldValue("instruments", event.target.value)}
+                disabled={disabled}
+              />
+              <small id="audio-instruments-help" className="field-help">
+                {t("カンマ区切りの楽器指定を、ジャンル・構成・BPMと一緒に音楽モデルへ渡します。")}
+              </small>
+            </label>
+          )}
+
+          {isSongModel ? (
+            <label className="field-group field-group--full">
+              <span>{t("歌詞（任意）")}</span>
+              <textarea
+                name="lyrics"
+                rows={6}
+                maxLength={3000}
+                aria-label={t("歌詞（任意）")}
+                aria-describedby="audio-lyrics-help"
+                placeholder={t("例：[Verse]\n灯台まで走れ\n[Chorus]\n朝が来る前に")}
+                value={formValues.lyrics}
+                onChange={(event) => setFieldValue("lyrics", event.target.value)}
+                disabled={disabled}
+              />
+              <small id="audio-lyrics-help" className="field-help">
+                {t("空欄なら歌のない曲になります。[Verse] や [Chorus] の行で区切ると構成が伝わります。")}
+              </small>
+            </label>
+          ) : null}
+          {selectedModel?.tags.includes("ace-music") ? (
+            <small className="field-help">
+              {t("このモデルの提供元：")}
+              <a href="https://acemusic.ai" target="_blank" rel="noreferrer">
+                ACE Music
+              </a>
             </small>
-          </label>
+          ) : null}
+          {selectedModel?.tags.includes("stability-ai") ? (
+            <small className="field-help">
+              {isSoundEffect
+                ? t("指示文は英語で、何の音がどう鳴るかを書いてください。")
+                : t("指示文は英語で書いてください。歌のない曲を作ります。")}{" "}
+              <a href="https://stability.ai" target="_blank" rel="noreferrer">
+                Powered by Stability AI
+              </a>
+            </small>
+          ) : null}
         </section>
       );
     }
@@ -968,6 +1142,7 @@ export function PromptForm({
               onChange={(event) => setFieldValue("durationSeconds", event.target.value)}
               disabled={disabled}
             />
+            <small className="field-help">{t("2〜60 秒")}</small>
           </label>
           <label className="field-group">
             <span>{t("カメラの動き")}</span>
@@ -1344,7 +1519,7 @@ export function PromptForm({
               : isSpeech
                 ? t("ナレーションの下書き")
               : mediaType === "audio"
-                ? t("音楽の下書き")
+                ? isSoundEffect ? t("効果音の下書き") : t("音楽の下書き")
                 : mediaType === "3d"
                   ? t("3D の下書き")
                   : t("動画の下書き")}
@@ -1357,7 +1532,9 @@ export function PromptForm({
                     model: selectedModel?.displayName ?? "",
                   })
               : mediaType === "audio"
-                ? t("雰囲気、テンポ、長さを先に決めて、すぐに再生できるローカルループを作ります。")
+                ? isSoundEffect
+                  ? t("何の音かと長さを決めて、すぐに再生できる効果音を作ります。")
+                  : t("雰囲気、テンポ、長さを先に決めて、すぐに再生できるローカルループを作ります。")
                 : mediaType === "3d"
                   ? t("プロンプトから GLB の立体を作り、プレビュー画像で形と色を確かめます。")
                   : t("プロンプトを絵コンテ動画にして、構図とカメラの動きをすばやく確かめます。")}
@@ -1394,7 +1571,19 @@ export function PromptForm({
                   </button>
                 ))
               : mediaType === "audio"
-                ? audioPresets.map((preset) => (
+                ? isSoundEffect
+                  ? soundEffectPresets.map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => applySoundEffectPreset(preset)}
+                      disabled={disabled}
+                    >
+                      {t(preset.name)}
+                    </button>
+                  ))
+                  : audioPresets.map((preset) => (
                     <button
                       key={preset.name}
                       type="button"
@@ -1472,7 +1661,17 @@ export function PromptForm({
 
       <div className="form-grid">
         {renderSimpleImageBrief()}
+        {mediaType === "image" && controlMode === "quick" ? (
+          <CharacterComposer
+            draft={formValues}
+            loraOptions={loraOptions}
+            loraFits={loraFits}
+            disabled={disabled}
+            onApply={(patch) => setFormValues((current) => ({ ...current, ...patch }))}
+          />
+        ) : null}
         {renderPromptSection()}
+        {renderPromptOrganizer()}
         {isSpeech
           ? null
           : controlMode === "quick"
@@ -1545,6 +1744,9 @@ export function PromptForm({
                 <span>{t("LoRA 一覧")}</span>
                 <select
                   name="loraPreset"
+                  aria-label={t("LoRA 一覧")}
+                  aria-invalid={mismatchedLora ? true : undefined}
+                  aria-describedby={mismatchedLora ? loraErrorId : undefined}
                   value={
                     loraOptions.some((option) => option.path === formValues.loraPath)
                       ? formValues.loraPath
@@ -1555,11 +1757,17 @@ export function PromptForm({
                 >
                   <option value="">{t("使わない")}</option>
                   {loraOptions.map((option) => (
-                    <option key={option.id} value={option.path}>
+                    <option
+                      key={option.id}
+                      value={option.path}
+                      disabled={!loraFits(option)}
+                    >
                       {option.displayName} ({option.relativePath})
+                      {loraFits(option) ? "" : t("（{base} 用）", { base: option.baseModel ?? "" })}
                     </option>
                   ))}
                 </select>
+                {renderLoraMismatch()}
                 <small className="field-help">
                   {t("ローカル配置済み LoRA を選択できます。必要なら下で手入力も可能です。")}
                 </small>

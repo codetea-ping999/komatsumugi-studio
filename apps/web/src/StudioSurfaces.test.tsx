@@ -113,6 +113,7 @@ function stubFetch(routes: Array<[string, unknown, string?]>) {
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -220,7 +221,7 @@ describe("StoryPanel", () => {
   });
 
   it("shows an empty state until a story is selected", async () => {
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
     expect(
       await screen.findByText(/ストーリーを作成するか/),
     ).toBeTruthy();
@@ -228,7 +229,7 @@ describe("StoryPanel", () => {
 
   it("keeps the create action disabled until there is something to write about", async () => {
     const user = userEvent.setup();
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
 
     const createButton = screen.getByRole("button", { name: "ストーリーを作成" });
     expect(createButton.hasAttribute("disabled")).toBe(true);
@@ -267,7 +268,7 @@ describe("StoryPanel", () => {
     render(
       <StoryPanel
         modelId=""
-        awaitJob={async () => "succeeded"}
+        awaitJob={async () => ({ status: "succeeded" })}
         onGenerateSceneImage={onGenerate}
       />,
     );
@@ -305,26 +306,96 @@ describe("StoryPanel", () => {
       ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 0 }] }],
     ]);
     const user = userEvent.setup();
-    let finishFirst = (_status: string) => {};
+    let finishFirst = (_outcome: { status: string }) => {};
     const first = render(
       <StoryPanel
         modelId=""
         initialStoryId="story_1"
-        awaitJob={() => new Promise<string>((resolve) => { finishFirst = resolve; })}
+        awaitJob={() => new Promise<{ status: string }>((resolve) => { finishFirst = resolve; })}
       />,
     );
     await user.click(await screen.findByRole("button", { name: /ログライン/ }));
     await waitFor(() => expect(window.localStorage.getItem(pendingKey)).toContain("job_1"));
     first.unmount();
-    finishFirst("succeeded");
+    finishFirst({ status: "succeeded" });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(calls.some((call) => call.url.endsWith("/apply"))).toBe(false);
 
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
 
     expect(await screen.findByText("ログラインをストーリーへ反映しました。")).toBeTruthy();
     expect(calls.filter((call) => call.url.endsWith("/apply"))).toHaveLength(1);
     expect(window.localStorage.getItem(pendingKey)).toBeNull();
+  });
+
+  it("keeps a new story's draft when the screen is left", async () => {
+    const user = userEvent.setup();
+    const awaitJob = async () => ({ status: "succeeded" });
+    const first = render(<StoryPanel modelId="" awaitJob={awaitJob} />);
+    await user.type(screen.getByLabelText("前提（premise）"), "書きかけ");
+    first.unmount();
+    render(<StoryPanel modelId="" awaitJob={awaitJob} />);
+    expect((screen.getByLabelText("前提（premise）") as HTMLTextAreaElement).value).toBe("書きかけ");
+  });
+
+  it("says why a stage failed and lets it be stopped", async () => {
+    window.localStorage.setItem(
+      pendingKey,
+      JSON.stringify({ storyId: "story_1", task: "logline", jobId: "job_1" }),
+    );
+    stubFetch([
+      ["/stories/story_1", { story: makeStory({}), missing_assets: [] }],
+      ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 0 }] }],
+    ]);
+    let finish = (_outcome: { status: string; errorMessage?: string }) => {};
+    const onCancelJob = vi.fn(async () => {});
+    const user = userEvent.setup();
+    render(
+      <StoryPanel
+        modelId=""
+        awaitJob={() => new Promise<{ status: string; errorMessage?: string }>((resolve) => { finish = resolve; })}
+        onCancelJob={onCancelJob}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "中断する" }));
+    expect(onCancelJob).toHaveBeenCalledWith("job_1");
+    finish({ status: "failed", errorMessage: "process_interrupted: worker" });
+    expect(await screen.findByText(/生成中にアプリが終了したため/)).toBeTruthy();
+    expect(window.localStorage.getItem(pendingKey)).toBeNull();
+  });
+
+  it("offers only what can work when no image model is installed", async () => {
+    stubFetch([
+      ["/stories/story_1", { story: makeStory({ scenes: [makeScene({})] }), missing_assets: [] }],
+      ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 1 }] }],
+    ]);
+    const onOpenSetup = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <StoryPanel
+        modelId=""
+        initialStoryId="story_1"
+        awaitJob={async () => ({ status: "succeeded" })}
+        isImageModelMissing
+        onOpenSetup={onOpenSetup}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "準備画面で詳しく見る" }));
+    expect(onOpenSetup).toHaveBeenCalled();
+    const storyboard = screen.getByRole("button", { name: "絵コンテ動画を作る（AI なし）" });
+    expect((storyboard as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("reloads the list by itself once the API is back", async () => {
+    stubFetch([]);
+    const panel = (reachable: boolean) => (
+      <StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} isApiReachable={reachable} />
+    );
+    const view = render(panel(false));
+    expect(await screen.findByRole("option", { name: "ストーリーを読み込めませんでした" })).toBeTruthy();
+    stubFetch([["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 0 }] }]]);
+    view.rerender(panel(true));
+    expect(await screen.findByRole("option", { name: /Rewind/ })).toBeTruthy();
   });
 
   it("does not apply a stage twice", async () => {
@@ -336,7 +407,7 @@ describe("StoryPanel", () => {
       ["/stories/story_1", { story: makeStory({ source_job_ids: ["job_1"] }), missing_assets: [] }],
       ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 0 }] }],
     ]);
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
 
     await waitFor(() => expect(window.localStorage.getItem(pendingKey)).toBeNull());
     expect(calls.some((call) => call.url.endsWith("/apply"))).toBe(false);
@@ -351,7 +422,7 @@ describe("StoryPanel", () => {
     const panel = (revision: number) => (
       <StoryPanel
         modelId=""
-        awaitJob={async () => "succeeded"}
+        awaitJob={async () => ({ status: "succeeded" })}
         initialStoryId="story_1"
         refreshRevision={revision}
       />
@@ -404,7 +475,7 @@ describe("StoryPanel", () => {
     const panel = (revision: number) => (
       <StoryPanel
         modelId=""
-        awaitJob={async () => "succeeded"}
+        awaitJob={async () => ({ status: "succeeded" })}
         initialStoryId="story_1"
         refreshRevision={revision}
       />
@@ -455,7 +526,7 @@ describe("StoryPanel", () => {
     ]);
 
     const user = userEvent.setup();
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
     await waitFor(() => {
       expect(screen.getByRole("option", { name: /Rewind/ })).toBeTruthy();
     });
@@ -500,7 +571,7 @@ describe("StoryPanel", () => {
     ]);
 
     const user = userEvent.setup();
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
     await waitFor(() => {
       expect(screen.getByRole("option", { name: /Rewind/ })).toBeTruthy();
     });
@@ -524,7 +595,7 @@ describe("StoryPanel", () => {
     ]);
 
     const user = userEvent.setup();
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
     await waitFor(() => {
       expect(screen.getByRole("option", { name: /Rewind/ })).toBeTruthy();
     });
@@ -557,7 +628,7 @@ describe("StoryPanel", () => {
     ]);
 
     const user = userEvent.setup();
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
     await waitFor(() => {
       expect(screen.getByRole("option", { name: /Rewind/ })).toBeTruthy();
     });
@@ -594,7 +665,7 @@ describe("StoryPanel", () => {
     ]);
 
     const user = userEvent.setup();
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
     await waitFor(() => {
       expect(screen.getByRole("option", { name: /Rewind/ })).toBeTruthy();
     });
@@ -624,7 +695,7 @@ describe("StoryPanel", () => {
     ]);
 
     const user = userEvent.setup();
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
     await waitFor(() => {
       expect(screen.getByRole("option", { name: /Rewind/ })).toBeTruthy();
     });
@@ -651,7 +722,7 @@ describe("StoryPanel", () => {
       ],
       ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 1 }] }],
     ]);
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
     await waitFor(() => {
       expect(screen.getByRole("option", { name: /Rewind/ })).toBeTruthy();
     });
@@ -666,7 +737,7 @@ describe("StoryPanel", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ detail: "boom" }), { status: 500 })),
     );
-    render(<StoryPanel modelId="" awaitJob={async () => "succeeded"} />);
+    render(<StoryPanel modelId="" awaitJob={async () => ({ status: "succeeded" })} />);
     expect((await screen.findByRole("alert")).textContent).toContain("boom");
   });
 });
@@ -828,7 +899,7 @@ describe("MatrixPanel", () => {
     await user.click(screen.getByRole("button", { name: "30 件を生成" }));
 
     await waitFor(() => {
-      expect(screen.getByText("out of memory")).toBeTruthy();
+      expect(screen.getByText(/メモリ/)).toBeTruthy();
     });
     expect(screen.queryByAltText("centered-wordmark")).toBeNull();
     expect(screen.getAllByText("失敗").length).toBeGreaterThan(0);

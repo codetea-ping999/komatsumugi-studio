@@ -27,6 +27,8 @@ const baseValues: PromptFormSubmitValues = {
   mood: "dreamy",
   genre: "electronic",
   instruments: "warm analog synth, soft percussion",
+  lyrics: "",
+  soundEffect: false,
   structure: "seamless loop",
   temperature: 1,
   topK: 250,
@@ -114,6 +116,23 @@ describe("generation payloads", () => {
     });
   });
 
+  it("sends lyrics only when there are any", () => {
+    const audio = { ...baseValues, mediaType: "audio" as const, modelId: "acestep-v15-turbo" };
+
+    expect(buildGeneratePayload(audio, null).params).not.toHaveProperty("lyrics");
+    expect(
+      buildGeneratePayload({ ...audio, lyrics: "[Verse]\n灯台まで走れ" }, null).params,
+    ).toMatchObject({ lyrics: "[Verse]\n灯台まで走れ" });
+  });
+
+  it("sends only the length for a sound effect", () => {
+    const payload = buildGeneratePayload(
+      { ...baseValues, mediaType: "audio", soundEffect: true, durationSeconds: 3 },
+      null,
+    );
+    expect(payload.params).toEqual({ duration_seconds: 3, sound_effect: true });
+  });
+
   it("adds AudioCraft extend stride only for a long-form draft", () => {
     const payload = buildGeneratePayload(
       {
@@ -139,6 +158,24 @@ describe("generation payloads", () => {
       project_id: "project-1",
       output_format: "png",
     });
+  });
+
+  it("clears the source's lyrics and sound-effect mode when they are switched off", () => {
+    const audio = { ...baseValues, mediaType: "audio" as const };
+    expect(buildReusePayload(audio, null).params).toMatchObject({
+      lyrics: "",
+      sound_effect: false,
+    });
+    expect(buildReusePayload({ ...audio, lyrics: "la la" }, null).params).toMatchObject({
+      lyrics: "la la",
+      sound_effect: false,
+    });
+    expect(buildReusePayload({ ...audio, soundEffect: true }, null).params).toMatchObject({
+      lyrics: "",
+      sound_effect: true,
+    });
+    expect(buildReusePayload(audio, null, { speech: true }).params).toEqual({});
+    expect(buildReusePayload(baseValues, null).params).not.toHaveProperty("lyrics");
   });
 
   it("keeps a quick-review action and tags with the reused request", () => {

@@ -109,16 +109,20 @@ class TemplateRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(len(payload["loglines"]), 5)
 
-    def test_every_requested_logline_is_different(self) -> None:
-        generate = build_template_runtime()
-        payload = json.loads(
-            generate(
-                "### BRIEF\n- premise: p\n- count: 12\n",
-                json_schema=get_story_task("logline").json_schema(),
+    def test_logline_candidates_are_all_different(self) -> None:
+        task = get_story_task("logline")
+        payload = extract_json_object(
+            build_template_runtime()(
+                task.build_prompt({"premise": "少女が傘を探す。", "count": 12}),
+                json_schema=task.json_schema(),
             )
         )
         texts = [entry["text"] for entry in payload["loglines"]]
         self.assertEqual(len(set(texts)), 12)
+        hooks = [entry["hook"] for entry in payload["loglines"]]
+        self.assertEqual(len(set(hooks)), 12)
+        self.assertTrue(all(text.startswith("少女が傘を探す。") for text in texts))
+        self.assertFalse(any("。。" in text for text in texts))
 
     def test_plain_text_generation_without_a_schema(self) -> None:
         generate = build_template_runtime()
@@ -161,7 +165,8 @@ class TemplateSubjectClippingTests(unittest.TestCase):
         premise = "。".join([sentence] * 4)
         text = self._logline_text(premise)
         # Three whole sentences fit; the fourth is dropped rather than cut.
-        self.assertTrue(text.startswith("。".join([sentence] * 3) + "が"), text)
+        self.assertTrue(text.startswith("。".join([sentence] * 3) + "。"), text)
+        self.assertEqual(text.count("灯台守"), 3)
 
     def test_text_without_any_boundary_is_marked_as_clipped(self) -> None:
         text = self._logline_text("x" * 300)

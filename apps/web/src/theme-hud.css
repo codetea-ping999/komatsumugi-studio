@@ -53,7 +53,7 @@
 .theme-option__meta {
   line-break: strict;
   color: var(--text-dim);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   line-height: 1.4;
 }
 
@@ -167,7 +167,7 @@
 .rank-badge__next {
   margin: 0;
   color: var(--text-dim);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
 .cast-circle {
@@ -260,7 +260,7 @@
   --success: #6fd3a0;
   --warning: #f2c46b;
   --danger: #ffb4a8;
-  --focus-ring: #d81b3c;
+  --focus-ring: #c3cbdc;
   color-scheme: dark;
 }
 
@@ -350,7 +350,7 @@
   --success: #86d6ad;
   --warning: #ffb27a;
   --danger: #ffb27a;
-  --focus-ring: #c9306f;
+  --focus-ring: #f8b8d0;
   color-scheme: dark;
 }
 
@@ -730,7 +730,7 @@
 
 .cast-circle__label small {
   color: var(--accent);
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   letter-spacing: 0.2em;
 }
 

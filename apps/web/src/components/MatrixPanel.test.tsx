@@ -110,6 +110,58 @@ afterEach(() => {
   FakeImage.instances = [];
 });
 
+describe("MatrixPanel polling", () => {
+  it("keeps updating a running batch after one failed read", async () => {
+    stubMotion(false);
+    const running = { ...makeBatch([makeItem({ status: "running" })]), status: "running" };
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/batches/templates")) {
+        return new Response(JSON.stringify([template]), { status: 200 });
+      }
+      if (url.includes("/batches/batch-1")) {
+        reads += 1;
+        return reads === 1
+          ? new Response(JSON.stringify({ detail: "temporary" }), { status: 503 })
+          : new Response(JSON.stringify(makeBatch([makeItem()])), { status: 200 });
+      }
+      return new Response(JSON.stringify({ items: [running] }), { status: 200 });
+    }));
+
+    render(<MatrixPanel modelId="" pollIntervalMs={10} />);
+
+    await waitFor(() => expect(reads).toBe(2));
+    // The finished batch needs no further reads, and the error is cleared.
+    await waitFor(() => expect(screen.queryByText(/temporary/)).toBeNull());
+    await new Promise((resolve) => window.setTimeout(resolve, 60));
+    expect(reads).toBe(2);
+  });
+
+  it("stops asking for a batch the server says does not exist", async () => {
+    stubMotion(false);
+    const running = { ...makeBatch([makeItem({ status: "running" })]), status: "running" };
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/batches/templates")) {
+        return new Response(JSON.stringify([template]), { status: 200 });
+      }
+      if (url.includes("/batches/batch-1")) {
+        reads += 1;
+        return new Response(JSON.stringify({ detail: "Batch not found" }), { status: 404 });
+      }
+      return new Response(JSON.stringify({ items: [running] }), { status: 200 });
+    }));
+
+    render(<MatrixPanel modelId="" pollIntervalMs={10} />);
+
+    await waitFor(() => expect(reads).toBe(1));
+    await new Promise((resolve) => window.setTimeout(resolve, 60));
+    expect(reads).toBe(1);
+  });
+});
+
 describe("MatrixPanel GIF previews", () => {
   it("shows static canvases in both surfaces under reduced motion, with no playback control", async () => {
     stubMotion(true);

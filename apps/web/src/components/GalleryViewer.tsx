@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useReturnFocus } from "../hooks/useReturnFocus";
 import { useT } from "../i18n";
 import type { GalleryItemResponse } from "../studio";
 import { createOutputUrl } from "../studioClient";
@@ -23,6 +24,7 @@ export function GalleryViewer({ items, initial, close, inspect, renderTag, disab
   const src = createOutputUrl(item.output_path || item.preview_path);
   const start = Math.max(0, Math.min(index - 1, items.length - 3));
 
+  useReturnFocus();
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();

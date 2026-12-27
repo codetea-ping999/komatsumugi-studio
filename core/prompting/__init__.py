@@ -1,5 +1,6 @@
 """Prompt composition: turn declarative intent into a reproducible prompt."""
 
+from . import local_llm
 from .composer import (
     TEMPLATE_NEGATIVE_TAILS,
     TEMPLATE_TAILS,
@@ -7,14 +8,19 @@ from .composer import (
     PromptComposer,
     PromptSpec,
 )
+from .organizer import OrganizedPrompt, PromptOrganizeError, organize_prompt
 from .patterns import get_axis_catalog, list_axis_catalogs
 
 __all__ = [
     "ComposedPrompt",
+    "OrganizedPrompt",
     "PromptComposer",
+    "PromptOrganizeError",
     "PromptSpec",
     "TEMPLATE_NEGATIVE_TAILS",
     "TEMPLATE_TAILS",
     "get_axis_catalog",
     "list_axis_catalogs",
+    "local_llm",
+    "organize_prompt",
 ]

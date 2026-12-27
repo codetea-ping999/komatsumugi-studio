@@ -661,6 +661,41 @@ class ModelSystemTests(unittest.TestCase):
                 "stable-diffusion-xl",
             )
 
+    def test_resolver_uses_an_installed_model_when_the_default_is_missing(self) -> None:
+        with TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            for model_id, extra in {
+                "a-disabled": {"enabled": False},
+                "b-default": {"is_default": True},
+                "c-other-task": {"task_type": "image-to-image"},
+                "d-installed": {},
+            }.items():
+                _write_manifest(
+                    root / "image" / f"{model_id}.json",
+                    {
+                        "id": model_id,
+                        "display_name": model_id,
+                        "media_type": "image",
+                        "task_type": "text-to-image",
+                        "provider": "local",
+                        "runtime": "diffusers",
+                        "local_path": f"./models/image/{model_id}",
+                        "loader": "diffusers_image_loader",
+                        **extra,
+                    },
+                )
+            registry = ModelRegistry(manifest_root=root)
+            ready = {"a-disabled", "c-other-task", "d-installed"}
+            resolver = ModelResolver(registry, is_ready=lambda manifest: manifest.id in ready)
+
+            self.assertEqual(resolver.resolve(None, "image", "text-to-image").id, "d-installed")
+            # A model the caller named is never swapped for another one.
+            self.assertEqual(
+                resolver.resolve("b-default", "image", "text-to-image").id, "b-default"
+            )
+            ready.clear()
+            self.assertEqual(resolver.resolve(None, "image", "text-to-image").id, "b-default")
+
     def test_resolver_maps_public_id_and_manifest_id_to_sdxl_local(self) -> None:
         with TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

@@ -63,15 +63,25 @@ _FIELD_PHRASES: dict[str, str] = {
     "negative_fragment": "inconsistent features, extra limbs",
 }
 
-# A logline request asks for several candidates to choose from, so each one takes
-# a different angle. Past the end of the list the angles repeat with a number.
-_TEXT_ANGLES: tuple[str, ...] = (
-    "{subject}が{mood}に導かれて動き出す物語。",
-    "{subject}。失いかけたものを取り戻すため、{mood}の中で一度きりの賭けに出る。",
-    "{subject}。隠されていた事実を知り、{mood}の中で信じてきたものを問い直す。",
-    "{subject}。思いがけない出会いが、{mood}に包まれた日常を変えていく。",
-    "{subject}。残された時間はわずか。{mood}の中で最後の選択を迫られる。",
+# One phrase per logline candidate or script line, so a list never repeats a
+# sentence. As many as the logline task may ask for; the subject is usually a
+# whole sentence, so each phrase starts after a full stop.
+_TEXT_PHRASES: tuple[str, ...] = (
+    "{subject}。{mood}の中で、物語が動き出す。",
+    "{subject}。だが、その願いには代償があった。",
+    "{subject}。残された時間は、あとわずか。",
+    "{subject}。そこで出会った相手が、すべてを変える。",
+    "{subject}。信じていたものが、ひとつずつ崩れていく。",
+    "{subject}。隠してきた秘密が、行く手を阻む。",
+    "{subject}。引き返せる道は、もう残っていない。",
+    "{subject}。守りたいものは、ひとつだけだった。",
+    "{subject}。その選択を、誰も知らない。",
+    "{subject}。失敗すれば、二度と戻れない。",
+    "{subject}。答えは、いちばん近くにあった。",
+    "{subject}。最後に残るのは、{mood}だけだった。",
 )
+
+# Hooks vary with the candidates too. Past the end they repeat with a number.
 _HOOK_ANGLES: tuple[str, ...] = (
     "{subject}の選択が結末を変える",
     "取り戻すために、何を手放すのか",
@@ -211,7 +221,8 @@ def _subject(context: dict[str, str]) -> str:
     for key in ("subject", "premise", "logline", "brief", "title", "scene"):
         value = context.get(key, "").strip()
         if value:
-            return _clip_at_boundary(value, _SUBJECT_MAX_CHARS)
+            # The phrases supply their own full stop.
+            return _clip_at_boundary(value, _SUBJECT_MAX_CHARS).rstrip("。") or _DEFAULT_SUBJECT
     return _DEFAULT_SUBJECT
 
 
@@ -428,10 +439,11 @@ def _string_value(
         return _SCENE_ARC_NARRATION[role].format(
             subject=subject, mood=mood, anchor=_subject_anchor(subject)
         )
-    if field_name in ("text", "hook"):
-        angles = _TEXT_ANGLES if field_name == "text" else _HOOK_ANGLES
-        cycle, position = divmod(index - 1, len(angles))
-        phrase = angles[position].format(subject=subject, mood=mood)
+    if field_name == "text":
+        template = _TEXT_PHRASES[(index - 1) % len(_TEXT_PHRASES)]
+    if field_name == "hook":
+        cycle, position = divmod(index - 1, len(_HOOK_ANGLES))
+        phrase = _HOOK_ANGLES[position].format(subject=subject)
         return f"{phrase}（{cycle + 1}）" if cycle else phrase
     if template is not None:
         return template.format(subject=subject, mood=mood, index=index)
