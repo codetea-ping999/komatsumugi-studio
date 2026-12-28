@@ -175,6 +175,7 @@ class TextGenerator(BaseGenerator):
             "chat_format",
             "model_name",
             "api_key_env",
+            "reasoning_effort",
             "timeout_seconds",
         ):
             effective_params.pop(runtime_key, None)
