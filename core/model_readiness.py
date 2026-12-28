@@ -196,15 +196,31 @@ def _probe_text_endpoint(remote_ref: str, params: Mapping[str, Any]) -> ModelRea
             f"The text endpoint is not running at {origin}. Start it, then check again.",
         )
 
+    if response.status_code in {401, 403}:
+        hint = f" Check {api_key_env} in .env, then restart the Studio." if api_key_env else ""
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            f"The text endpoint at {origin} refused access "
+            f"(HTTP {response.status_code}).{hint}",
+        )
     ready = ModelReadiness(STATUS_READY, f"The text endpoint is running at {origin}.")
+    # Listing models is optional for a compatible server, so a missing route
+    # only proves that the server is up.
+    if response.status_code in {404, 405, 501}:
+        return ready
+    if not response.is_success:
+        return ModelReadiness(
+            STATUS_NOT_RUNNING,
+            f"The text endpoint at {origin} is not available "
+            f"(HTTP {response.status_code}). Check the server, then check again.",
+        )
+
     model_name = str(params.get("model_name") or "")
-    # Listing models is optional for a compatible server, so an answer that is
-    # not a model list only proves that the server is up.
     try:
         served = {str(item["id"]) for item in response.json()["data"]}
     except (ValueError, KeyError, TypeError):
         return ready
-    if not response.is_success or not model_name:
+    if not model_name:
         return ready
     # Ollama lists an untagged name as "<name>:latest".
     if served.isdisjoint({model_name, f"{model_name}:latest"}):
