@@ -3,7 +3,8 @@
 v1.1.0 は、v1.0.0 とは**別のフォルダ**に入れます。古いフォルダから作品と設定を
 **コピー**し（移動はしません）、新しい版で確かめるまで古いフォルダは残します。
 
-> **未確認:** v1.0.0 のデータを v1.1.0 で開く確認は、実機ではまだ行っていません。
+> **確認したこと:** Mac（Apple Silicon）で、公開版 v1.0.0 で作った確認用のデータ（作品 5 件、プロジェクト、物語、SSD-1B）を
+> v1.1.0-rc.10 へこの手順で移し、すべて残ることを確かめました。WSL2 と、量の多い実データでは確かめていません。
 > v1.0.0 から v1.1.0 の間で、ジョブの DB を扱うコード（`core/storage/repositories/`）は変わっていません。
 > 自動テストが確かめているのは、v1.0 より前の形式（main の `55c4127`）のデータを今の版で読めることだけです
 > （`tests/test_persistence_upgrade.py`）。v1.1.0 で開いたデータを v1.0.0 で開けるかは確かめていません。
@@ -54,8 +55,8 @@ v1.1.0 は、v1.0.0 とは**別のフォルダ**に入れます。古いフォ�
 
 ## 手順
 
-コマンドは Mac のターミナル（WSL2 では Ubuntu の端末）で実行します。どれも実機ではまだ
-通していません（未確認）。
+コマンドは Mac のターミナル（WSL2 では Ubuntu の端末）で実行します。Mac では rc.10 で通しました。
+WSL2 では未確認です。
 
 ### 1. 古い Studio を止める
 
@@ -122,7 +123,7 @@ du -sh "$NEW/data" "$NEW/outputs"
 
 ```bash
 cd "$NEW"
-grep -E '^(DB_PATH|OUTPUT_|MODELS_|LORA_ROOT|QUALITY_SEMANTIC_CACHE_DIR)=' .env
+grep -E '^(DB_PATH|OUTPUT_[A-Z0-9_]+|MODELS_[A-Z0-9_]+|LORA_ROOT|QUALITY_SEMANTIC_CACHE_DIR)=' .env
 ```
 
 - 値は `./data/jobs.db` や `./outputs` のように `./` で始まっていれば、そのままで大丈夫です。
