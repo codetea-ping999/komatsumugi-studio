@@ -384,8 +384,9 @@ Behavior:
 - transformers runtime は `config.json`、完全なweight set、processor設定、tokenizer設定と語彙が必要です
 - learned runtime はadapter entrypoint、`pipeline_path` の component設定、weight一式が揃った場合だけ`is_available=true`です
 - `runtime_status` は主に `ready | missing_files | not_running | scaffold` です。`not_running` は
-  VOICEVOX だけが返し、設定した loopback の engine が `GET /version` に 0.5 秒以内に応答しなかった
-  ことを表します（`is_available=false`）
+  VOICEVOX（`GET /version`）と text endpoint（`GET <base URL>/models`）が返し、0.5 秒以内に正常な応答が
+  なかったことを表します（`is_available=false`）。text endpoint が鍵を拒んだとき（401 / 403）は
+  `invalid_configuration` です
 - `availability_message` はUIへ表示可能なローカルfile readiness理由で、不足時は不足ファイルを列挙します
 - `supports_negative_prompt` は negative prompt が生成に使われるかどうかです。image で `pipeline_class` が
   `FluxPipeline` のモデルは `false`、それ以外は `true` です

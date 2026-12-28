@@ -105,10 +105,37 @@ def test_missing_model_is_named(monkeypatch, data) -> None:
 
 @pytest.mark.parametrize(
     "response",
-    [_answer(404, text="not found"), _answer(200, json={"data": None}), _answer(200, json=[])],
+    [
+        _answer(404, text="not found"),
+        _answer(405),
+        _answer(501),
+        _answer(200, json={"data": None}),
+        _answer(200, json=[]),
+    ],
 )
 def test_server_without_a_model_list_counts_as_running(monkeypatch, response) -> None:
     assert _probe(monkeypatch, response).status == STATUS_READY
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_refused_access_names_the_key_setting(monkeypatch, status) -> None:
+    monkeypatch.setenv("LOCAL_TEXT_ENDPOINT_API_KEY", "wrong-key")
+    readiness = _probe(monkeypatch, _answer(status, json={"error": "denied"}))
+
+    assert readiness.status == STATUS_INVALID_CONFIGURATION
+    assert not readiness.is_ready
+    assert "LOCAL_TEXT_ENDPOINT_API_KEY" in readiness.message
+    assert "wrong-key" not in readiness.message
+
+
+# A failing server can still send a body that looks like a model list.
+@pytest.mark.parametrize("status", [302, 429, 500, 503])
+def test_failing_server_is_not_available(monkeypatch, status) -> None:
+    readiness = _probe(monkeypatch, _answer(status, json={"data": [{"id": "qwen3:14b"}]}))
+
+    assert readiness.status == STATUS_NOT_RUNNING
+    assert not readiness.is_ready
+    assert str(status) in readiness.message
 
 
 def _record_posts(monkeypatch, *statuses: int) -> list[dict]:
