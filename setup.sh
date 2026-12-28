@@ -12,8 +12,8 @@ set -euo pipefail
 case "$(uname -s 2>/dev/null || true):${OSTYPE:-}" in
     MINGW*|MSYS*|CYGWIN*|*:msys*|*:cygwin*|*:win32*)
         printf '❌ Windows（Git Bash / MSYS2 / Cygwin）は setup.sh の対応外です。\n' >&2
-        printf '   対応する OS は macOS（Apple Silicon）です。Windows では WSL2 を使ってください（試験的・実機未確認）。\n' >&2
-        printf '   README の「すぐに起動」節を参照してください。\n' >&2
+        printf '   対応する OS は macOS（Apple Silicon）です。Windows では WSL2 を使ってください（試験的）。\n' >&2
+        printf '   docs/reference.md の「すぐに起動」節を参照してください。\n' >&2
         exit 1
         ;;
 esac

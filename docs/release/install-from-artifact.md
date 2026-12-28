@@ -14,7 +14,7 @@ v1.0.0 から更新する場合は、新しい版を別のフォルダに入れ�
 
 ## 前提
 
-- 対応するのは macOS（Apple Silicon）です。Windows は WSL2 での試験的な利用だけで、実機では確かめていません。
+- 対応するのは macOS（Apple Silicon）です。Windows は WSL2 での試験的な利用だけです（候補版 rc.10 を 1 台で確認）。
   WSL2 の入れ方から起動までは [install-wsl2.md](install-wsl2.md) にあります。
 - 対象外: Linux 機での利用、Intel Mac、グラフィックボードのない Windows PC（ノート PC を含む）、NPU を使った生成、
   Windows への直接の標準導入、メモリ 8GB の Mac での画像・音楽モデル

@@ -33,7 +33,7 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 
 ## すぐに起動
 
-v1.1.0 で対応する OS は macOS（Apple Silicon）です。Windows の WSL2 は試験的（実機では未確認、動作の約束なし）で、
+v1.1.0 で対応する OS は macOS（Apple Silicon）です。Windows の WSL2 は試験的（候補版 rc.10 を 1 台で確認、動作の約束なし）で、
 Linux のパソコンは v1.1.0 では対象外です。CI は Ubuntu でテストを動かしていますが、これは Linux での動作の約束ではありません。
 Windows への直接の導入は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
 Windows で試す場合は WSL2 を使ってください（手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md)）。
@@ -112,7 +112,7 @@ opt-in の機能です。動作の約束はありません。
 
 | 機能 | 補足 |
 |---|---|
-| Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です。v1.1.0 の候補版を実機では確かめていません。手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md) です |
+| Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です。最後の候補版 rc.10 を 1 台（RTX 3090 24GB）で確かめました。手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md) です |
 | SDXL Image | 画面の「ダウンロード…」から取得できます |
 | Anime SDXL（Animagine XL 4.0） | 画面の「ダウンロード…」から取得できます。本物の重みでの確認はまだです |
 | LoRA | 自分で `models/loras/` に置きます。必要な `peft` は `requirements.txt` に入っています |
@@ -189,7 +189,7 @@ curl -s http://127.0.0.1:8000/version
 ### 検証済みプラットフォーム
 
 - macOS Apple Silicon: 手動検証
-- Windows（WSL2）: 試験的（v1.1.0 は実機で未確認）
+- Windows（WSL2）: 試験的（候補版 rc.10 を 1 台で確認。公開版 v1.1.0 での画像と音楽の生成は未確認）
 - Ubuntu: CI でテストを動かしています。Linux のパソコンでの利用はサポートしません
 
 これらは検証状況の表明です。サポートする範囲は上の [v1.1.0 で約束する範囲](#v110-で約束する範囲) です。
