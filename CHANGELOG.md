@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [1.1.0] - 未公開
+## [1.1.0] - 2026-12-28
 
 v1.1.0 は Studio の画面を用途ごとに分け直したリリースです。v1.0.0 から持ち越した残りの項目は
 [#458](https://github.com/codetea-ping999/Creative_AI_Studio/issues/458) で引き続き扱います。
@@ -17,7 +17,8 @@ rc.8 で入る画像の「構図を整える」（#593）、アニメ向けモ�
 テーマ、創作レベル、画像プリセット、FLUX.1-dev、3D、
 CogVideoX の MPS 対応、3D ビューア、Desktop Shell のバックエンド自動起動と Windows インストーラー、
 使い心地・ライブラリの改善もこの節にまとめました。
-最後の候補版は `v1.1.0-rc.10` で、そこからの変更は版の表記、この変更履歴、v1.0.0 からの移行手順書だけです。
+最後の候補版は `v1.1.0-rc.10` で、そこからの変更は版の表記、この変更履歴、v1.0.0 からの移行手順書、
+WSL2 を「プレビュー」から「試験的」に下げた表記だけです。
 
 ### Added
 
@@ -120,7 +121,7 @@ CogVideoX の MPS 対応、3D ビューア、Desktop Shell のバックエンド
 - リリース成果物（tar.gz）に、開発用の Claude Code 設定フォルダ `.claude/` を含めないように
   しました（#458）。
 - 対応 OS を README の「すぐに起動」に明記しました。v1.1.0 で対応するのは macOS（Apple Silicon）で、
-  Windows は WSL2 でのプレビュー、Linux のパソコンは対象外です。`./setup.sh` は Windows
+  Windows は WSL2 での試験的な利用、Linux のパソコンは対象外です。`./setup.sh` は Windows
   （Git Bash / MSYS2 / Cygwin）では開始前に未対応である旨と WSL2 の案内を表示して終了します。
   Python テストのうち `/bin/bash`・fcntl・symlink などの POSIX 機能に依存するものは Windows では skip されます。
 - 書き出しなどの完了通知とエラーを、画面のどこにいても見える位置に表示するようにしました。
@@ -157,14 +158,14 @@ CogVideoX の MPS 対応、3D ビューア、Desktop Shell のバックエンド
   インストールした日や Python の版によって入る版が変わっていました。Python 3.10 / 3.11 では、その版で
   使えない一部のパッケージだけは固定せず、`requirements.txt` の範囲で入ります。
 - README の「約束する範囲」を v1.1.0 に合わせ、「サポート」「プレビュー」「試験的」「対象外」の 4 つに分けました。
-  プレビューは SSD-1B の画像、MusicGen Small の音楽、WSL2 での利用です。SDXL、Animagine XL、FLUX.1-dev、LoRA、
+  プレビューは SSD-1B の画像、MusicGen Small の音楽です。WSL2 での利用、SDXL、Animagine XL、FLUX.1-dev、LoRA、
   MusicGen Melody / Medium / Long-form、CogVideoX、VOICEVOX などの音声、ローカル LLM、デスクトップ版は試験的です。
   v1.0.0 で Preview だった SDXL、Variation Matrix / Batch、Feedback は試験的に、Experimental だった MusicGen Small は
   プレビューに移しました。
 - v1.0.0 から作品を移す手順 `docs/release/upgrade-from-v1.0.md` を加えました。新しい版は別のフォルダに入れ、
   `data/`、`outputs/`、`.env` と、モデルの重みのフォルダだけをコピーします。`models/` をまるごとコピーすると
-  モデルの一覧が v1.0.0 のものに戻り、画面からダウンロードできなくなります。実機ではまだ確かめていません。
-- Windows の WSL2 に配布物を入れる手順 `docs/release/install-wsl2.md` を加えました（プレビュー）。WSL2 と Ubuntu の
+  モデルの一覧が v1.0.0 のものに戻り、画面からダウンロードできなくなります。Mac で、見本のデータを使って確かめました。
+- Windows の WSL2 に配布物を入れる手順 `docs/release/install-wsl2.md` を加えました（試験的）。WSL2 と Ubuntu の
   入れ方、Windows 側だけに入れる NVIDIA のドライバ、必要なパッケージ、GPU の確かめ方、起動までを書いています。
   コマンドは実機ではまだ確かめていません。
 - README の「起動時リカバリ」の説明を直しました。生成の途中で終了したジョブは再開せず、再起動後に「失敗」として
@@ -329,8 +330,8 @@ CogVideoX の MPS 対応、3D ビューア、Desktop Shell のバックエンド
   Ctrl+C では止まらず、止め方の案内も表示されません。停止するときは実際のポートの待ち受け PID を調べ、
   コマンドと作業ディレクトリが今回の起動に属することを確認した対象にだけ通常の終了（SIGTERM）を行ってください。
   ポート番号だけで判断せず、別の Studio や他のサービスを停止対象に含めないこと、対象で生成中のジョブがないことを先に確認してください。
-- 配布 tar.gz の標準導入は macOS（Apple Silicon）向けです。Windows は WSL2 でのプレビューで、
-  Windows への直接の導入は対象外です。ネイティブ Windows の実機確認は参考検証であり、
+- 配布 tar.gz の標準導入は macOS（Apple Silicon）向けです。Windows は WSL2 での試験的な利用だけで、
+  v1.1.0 の候補版を WSL2 の実機では確かめていません。Windows への直接の導入は対象外です。ネイティブ Windows の実機確認は参考検証であり、
   正式な対応・クリーンインストールの保証ではありません。
   Desktop Shell、NSIS インストーラー、モデルの重みは tar.gz に含まれません。
 - 画面からのモデルの取得と生成は、macOS（Apple Silicon）で SSD-1B と MusicGen Small を本物の重みで確認しました。

@@ -33,7 +33,7 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 
 ## すぐに起動
 
-v1.1.0 で対応する OS は macOS（Apple Silicon）です。Windows の WSL2 はプレビュー（動作を確かめて提供、約束はしない）で、
+v1.1.0 で対応する OS は macOS（Apple Silicon）です。Windows の WSL2 は試験的（実機では未確認、動作の約束なし）で、
 Linux のパソコンは v1.1.0 では対象外です。CI は Ubuntu でテストを動かしていますが、これは Linux での動作の約束ではありません。
 Windows への直接の導入は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
 Windows で試す場合は WSL2 を使ってください（手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md)）。
@@ -105,7 +105,6 @@ heuristic quality score（`heuristic_local_v1`）はサポート対象の出力�
 |---|---|
 | SSD-1B Image | 画面の「ダウンロード…」から取得できます（約 4.2 GiB、商用利用可）。Apple Silicon では MPS 実行時に安定性優先で `float32` を使います |
 | MusicGen Small（音楽生成） | 画面の「ダウンロード…」から取得できます。重みは非商用ライセンス（CC BY-NC 4.0）で、作った曲は商用に使えません |
-| Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です。手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md) です |
 
 ### 試験的（Experimental）
 
@@ -113,6 +112,7 @@ opt-in の機能です。動作の約束はありません。
 
 | 機能 | 補足 |
 |---|---|
+| Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です。v1.1.0 の候補版を実機では確かめていません。手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md) です |
 | SDXL Image | 画面の「ダウンロード…」から取得できます |
 | Anime SDXL（Animagine XL 4.0） | 画面の「ダウンロード…」から取得できます。本物の重みでの確認はまだです |
 | LoRA | 自分で `models/loras/` に置きます。必要な `peft` は `requirements.txt` に入っています |
@@ -135,7 +135,7 @@ opt-in の機能です。動作の約束はありません。
 
 次の使い方は v1.1.0 の対象外です。
 
-- Linux のパソコンでの利用（Windows 上の WSL2 はプレビュー）
+- Linux のパソコンでの利用（Windows 上の WSL2 は試験的）
 - Intel Mac（PyTorch 2.10 に Intel Mac 用の配布物がありません）
 - グラフィックボードのない Windows PC（ノート PC を含む）
 - NPU を使った生成（v1.1.0 には NPU を使う機能がありません）
@@ -189,7 +189,7 @@ curl -s http://127.0.0.1:8000/version
 ### 検証済みプラットフォーム
 
 - macOS Apple Silicon: 手動検証
-- Windows（WSL2）: プレビュー（動作を確かめて提供）
+- Windows（WSL2）: 試験的（v1.1.0 は実機で未確認）
 - Ubuntu: CI でテストを動かしています。Linux のパソコンでの利用はサポートしません
 
 これらは検証状況の表明です。サポートする範囲は上の [v1.1.0 で約束する範囲](#v110-で約束する範囲) です。
@@ -308,7 +308,7 @@ creative-ai-studio/
 - [Release Runbook](docs/release/runbook.md) - 版数の扱いとリリース手順
 - [Install from Artifact](docs/release/install-from-artifact.md) - 配布物からの導入手順
 - [Upgrade from v1.0](docs/release/upgrade-from-v1.0.md) - v1.0.0 から作品を移す手順
-- [Install on WSL2](docs/release/install-wsl2.md) - Windows の WSL2 に配布物を入れる手順（プレビュー）
+- [Install on WSL2](docs/release/install-wsl2.md) - Windows の WSL2 に配布物を入れる手順（試験的）
 - [Validation Window](docs/release/validation-window.md) - RC を実機で検証する手順と所見の記録
 - [CHANGELOG](CHANGELOG.md) - リリースごとの利用者向け変更点
 - [Issue Execution Plan](docs/issue-execution-plan.md) - v0.3 期の着手順（履歴。v1.0 の正は Issue #425）
