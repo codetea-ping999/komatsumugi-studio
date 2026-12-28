@@ -6,7 +6,7 @@ A local-first creative workspace for drafting stories, building storyboards, org
 
 ![KomaTsumugi Studio concept illustration: a creative workspace by the sea](docs/assets/studio-concept.jpg)
 
-*Concept illustration supplied for this project; not a Studio screenshot or generated output. Audio and 3D shown in the artwork are outside the v1.0 Stable workflow.*
+*Concept illustration supplied for this project; not a Studio screenshot or generated output. Audio and 3D shown in the artwork are outside the v1.1.0 supported workflow.*
 
 [![CI](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml) [MIT License](LICENSE) · [Releases](https://github.com/codetea-ping999/komatsumugi-studio/releases) · [日本語](README.ja.md)
 
@@ -34,7 +34,7 @@ The Studio UI (displayed as **Creative AI Studio** inside the app) has five work
 
 ## Quick start
 
-Standard source setup targets macOS and Linux. Install Python **3.12** and Node.js **24 LTS** (see [Python version](.python-version) and [Node version](.nvmrc)), then run:
+v1.1.0 supports macOS on Apple Silicon. Install Python **3.12** and Node.js **24 LTS** (see [Python version](.python-version) and [Node version](.nvmrc)), then run:
 
 ```bash
 git clone https://github.com/codetea-ping999/komatsumugi-studio.git
@@ -45,21 +45,21 @@ cd komatsumugi-studio
 
 The first setup installs dependencies; network access may be needed. To use a release archive instead, follow [installation from an artifact](docs/release/install-from-artifact.md). Its built Web UI runs via `./scripts/run_studio.sh` without Node.js at runtime.
 
-**Platform notes:** Ubuntu is CI-tested and Apple Silicon macOS has been tested manually. The POSIX setup script does not support native Windows; use Linux under WSL2 for standard setup. Native Windows and desktop-shell development are not a general Windows installation or compatibility guarantee. See [installer design](docs/release/installer.md) and the [detailed reference](docs/reference.md).
+**Platform notes:** v1.1.0 was checked on an Apple Silicon Mac. Windows is experimental and only through [WSL2](docs/release/install-wsl2.md); v1.1.0 has not been checked on a real Windows machine. Intel Macs, Linux desktops and native Windows are not supported (Ubuntu runs the tests in CI only). See [installer design](docs/release/installer.md) and the [detailed reference](docs/reference.md).
 
 ## What is supported?
 
-The v1.0 feature contract distinguishes these maturity levels:
+v1.1.0 distinguishes these maturity levels:
 
 | Status | Features |
 | --- | --- |
-| **Stable** | Runtime safety, single-lane job lifecycle, cooperative cancellation and restart reconciliation, scoped persistence; template stories, procedural storyboards, gallery/reuse, MP4 assembly |
-| **Preview** | SDXL/SSD-1B image generation, variation/batch generation, feedback and quality metrics |
-| **Experimental** | FLUX.1-dev, CogVideoX, MusicGen, external/local TTS and LLMs, semantic judge and optional providers |
+| **Supported** (Apple Silicon Mac) | Runtime safety, single-lane job lifecycle, cooperative cancellation and restart reconciliation, scoped persistence; template stories, procedural storyboards, gallery/reuse, MP4 assembly |
+| **Preview** | SSD-1B images, MusicGen Small music (non-commercial weights) |
+| **Experimental** | WSL2, SDXL, Animagine XL, FLUX.1-dev, LoRA, other MusicGen models, CogVideoX, TTS, local LLMs, basic 3D shapes, variation/batch generation, feedback and quality metrics, semantic judge, desktop shell |
 
-The current development version is in [VERSION](VERSION). The published release and development branch are distinct; v1.1.0 is not yet a stable published release. The desktop shell and 3D development are outside the v1.0 stable contract. Restart reconciliation does not resume interrupted jobs; quality metrics are technical proxies, not an assessment of artistic or semantic fidelity. See the [detailed feature contract](docs/reference.md#v10-で約束する範囲) and [changelog](CHANGELOG.md).
+The latest stable release is [v1.1.0](https://github.com/codetea-ping999/komatsumugi-studio/releases/tag/v1.1.0). The `main` branch can contain unreleased work, listed under Unreleased in the [changelog](CHANGELOG.md). Restart reconciliation does not resume interrupted jobs; quality metrics are technical proxies, not an assessment of artistic or semantic fidelity. See the [detailed feature contract](docs/reference.md#v110-で約束する範囲) and [changelog](CHANGELOG.md).
 
-Model weights are not bundled. Review [model installation](docs/model-download-guide.md) and each model's license (for example, FLUX.1-dev has non-commercial restrictions). Optional TTS requires a local package or separately running endpoint. The API is unauthenticated and binds to loopback by default; do not expose it without appropriate authentication. Only use trusted learned-runtime bundles, which may execute Python adapters.
+Model weights are not bundled. Review [model installation](docs/model-download-guide.md) and each model's license (for example, FLUX.1-dev and MusicGen have non-commercial restrictions). Optional TTS requires a local package or separately running endpoint. The API is unauthenticated and binds to loopback by default; do not expose it without appropriate authentication. Only use trusted learned-runtime bundles, which may execute Python adapters.
 
 ## Documentation
 

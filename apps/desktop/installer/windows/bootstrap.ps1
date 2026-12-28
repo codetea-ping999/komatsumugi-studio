@@ -11,7 +11,7 @@
       1. locate a supported CPython (3.10 - 3.14);
       2. materialise the Studio runtime tree (from a local checkout, a release
          tarball, or the GitHub release for this version);
-      3. create venv/ and install requirements.txt into it;
+      3. create venv/ and install requirements.txt into it, pinned by constraints.txt;
       4. create the runtime directories and the root .env (same content as setup.sh);
       5. publish the endpoint and the runtime location to the desktop shell:
          <AppConfig>\.env (API_PORT and CREATIVE_AI_STUDIO_ROOT) plus the
@@ -33,8 +33,9 @@
     VERSION when present, or the latest release for the standalone script.
 
 .PARAMETER SkipDependencies
-    Create the venv but skip `pip install -r requirements.txt` (useful for a quick
-    smoke test; the backend will not start without the dependencies).
+    Create the venv but skip the dependency install (requirements.txt pinned by
+    constraints.txt). Useful for a quick smoke test; the backend will not start
+    without the dependencies.
 #>
 [CmdletBinding()]
 param(
@@ -401,7 +402,13 @@ if ($SkipDependencies) {
     Write-Step "依存関係をインストールしています (数 GB・十数分かかることがあります)"
     & $venvPython -m pip install --upgrade pip
     if ($LASTEXITCODE -ne 0) { Stop-WithGuidance "pip の更新に失敗しました。" "プロキシ環境では HTTPS_PROXY / HTTP_PROXY を設定してから再実行してください。" }
-    & $venvPython -m pip install -r (Join-Path $Target 'requirements.txt')
+    # constraints.txt pins every package to the version tested for this release.
+    # A runtime reused from a release older than v1.1.0 has no such file, so
+    # fall back to requirements.txt alone rather than failing there.
+    $pipArgs = @('-m', 'pip', 'install', '-r', (Join-Path $Target 'requirements.txt'))
+    $constraints = Join-Path $Target 'constraints.txt'
+    if (Test-Path $constraints) { $pipArgs += @('-c', $constraints) }
+    & $venvPython @pipArgs
     if ($LASTEXITCODE -ne 0) {
         Stop-WithGuidance "依存関係のインストールに失敗しました。" @"
 通信エラーの場合は、このセットアップをもう一度実行すると途中から再開できます。

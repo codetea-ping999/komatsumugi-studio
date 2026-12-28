@@ -58,7 +58,7 @@ PHASE_HINTS: dict[str, str] = {
     "mypy": "Run `./venv/bin/mypy core generators` and fix the reported type errors.",
     "pytest": (
         "Run `./venv/bin/python -m pytest -q -x` to stop at the first failure; run "
-        "`./venv/bin/pip install -r requirements.txt` if an import fails."
+        "`./venv/bin/pip install -r requirements.txt -c constraints.txt` if an import fails."
     ),
     "pytest coverage": (
         "Run `./venv/bin/python -m pytest --cov=core --cov=generators -q` and add tests "

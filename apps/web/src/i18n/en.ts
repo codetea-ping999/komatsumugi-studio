@@ -130,6 +130,7 @@ export const en: Record<string, string> = {
   "{shown} / {total} 件を表示": "Showing {shown} of {total}",
   "{stage}: {done}/{total} 完了 (成功 {succeeded} / 失敗 {failed})": "{stage}: {done}/{total} done ({succeeded} succeeded / {failed} failed)",
   "{stage}の生成は「{status}」で終了しました。入力は保持されています。": "{stage} generation ended as \"{status}\". Your input is kept.",
+  "{stage}の生成を中断しました。入力は保持されています。": "{stage} generation was stopped. Your input is kept.",
   "{stage}を「{scene}」へ反映しました。": "Applied {stage} to \"{scene}\".",
   "{stage}をストーリーへ反映しました。": "Applied {stage} to the story.",
   "{stage}を執筆しています。完了後に自動反映します。": "Writing {stage}. It is applied automatically when done.",

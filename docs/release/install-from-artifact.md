@@ -9,8 +9,17 @@
 モデルの重みは含まれないので、必要に応じて
 [docs/model-download-guide.md](../model-download-guide.md) を参照して配置してください。
 
+v1.0.0 から更新する場合は、新しい版を別のフォルダに入れ、作品と設定をコピーで移します。
+手順は [upgrade-from-v1.0.md](upgrade-from-v1.0.md) にあります。古いフォルダの上に展開しないでください。
+
 ## 前提
 
+- 対応するのは macOS（Apple Silicon）です。Windows は WSL2 での試験的な利用だけで、実機では確かめていません。
+  WSL2 の入れ方から起動までは [install-wsl2.md](install-wsl2.md) にあります。
+- 対象外: Linux 機での利用、Intel Mac、グラフィックボードのない Windows PC（ノート PC を含む）、NPU を使った生成、
+  Windows への直接の標準導入、メモリ 8GB の Mac での画像・音楽モデル
+- WSL2 で NVIDIA の GPU を使う場合、CUDA は PyTorch と一緒に入る 12.8 です。ドライバは Windows 側だけに入れ、
+  572.61 以上を目安にします（WSL2 の中には入れません）
 - Python 3.10〜3.14（推奨は 3.12）。Python 3.15 以降には `torch~=2.10.0` の配布物がなく、
   手順 3 の `pip install` が失敗します
 - Node.js は不要
@@ -29,7 +38,7 @@ cd creative-ai-studio-v<VERSION>
 python3.12 -m venv venv              # 3.12 が無ければ 3.10〜3.14 のいずれか
 ./venv/bin/python --version          # 3.10〜3.14 であることを確認する
 ./venv/bin/pip install --upgrade pip   # venv 同梱の pip は古いことがあるため
-./venv/bin/pip install -r requirements.txt
+./venv/bin/pip install -r requirements.txt -c constraints.txt   # constraints.txt で検証済みの版に固定する
 
 # 4. 起動する（ビルド済み UI を API と同じ origin で配信）
 ./scripts/run_studio.sh
@@ -64,3 +73,8 @@ API は未認証です。`scripts/run_studio.sh` はループバック以外へ�
 `MODELS_ROOT` に置いたモデルディレクトリ内の `runtime.py` / `adapter.py` は、
 `LearnedVideoLoader` によって読み込まれ実行されます（設計上の任意コード実行）。
 信頼できるモデルバンドルのみを配置してください。
+
+出どころの分からないモデルのフォルダは、「手元のモデルを配置…」でも `models/` への手でのコピーでも
+置かないでください。v1.1.0 が使う Diffusers 0.37 は、モデルのフォルダに入っている Python のコードを
+実行することがあります（CVE-2026-44513。0.38.0 より前の版が対象）。モデルは画面の「ダウンロード…」から
+取得するのが安全です。詳しくは [README](../../README.md#手元のモデルを置くときの注意) を参照してください。

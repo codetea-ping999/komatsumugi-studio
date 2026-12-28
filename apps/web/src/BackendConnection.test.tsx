@@ -147,6 +147,8 @@ describe("API offline in the browser", () => {
   });
 
   it("explains on the setup screen that the browser endpoint is fixed at build time", async () => {
+    // setup.sh writes apps/web/.env; this test is about the built-in default.
+    vi.stubEnv("VITE_API_BASE_URL", undefined);
     fetcher = offline;
     const user = userEvent.setup();
     await renderApp();

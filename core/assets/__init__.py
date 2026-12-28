@@ -7,7 +7,6 @@ from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
-import shutil
 from threading import RLock
 from typing import Any
 
@@ -17,7 +16,7 @@ from core.auto_tags import (
     plan_auto_tags,
 )
 from core.jobs import JobRecord
-from core.storage.json_files import ensure_utc, utc_now, write_json_atomic
+from core.storage.json_files import copy_file_atomic, ensure_utc, utc_now, write_json_atomic
 
 
 def _now() -> datetime:
@@ -358,7 +357,7 @@ class AssetRepository:
         export_root_path.mkdir(parents=True, exist_ok=True)
         export_name = destination_name or source_path.name
         export_path = export_root_path / export_name
-        shutil.copy2(source_path, export_path)
+        copy_file_atomic(source_path, export_path)
 
         metadata_path = ""
         if include_metadata:

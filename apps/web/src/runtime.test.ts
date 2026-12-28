@@ -11,6 +11,7 @@ import {
 describe("StudioRuntime", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
   });
 
@@ -60,6 +61,8 @@ describe("StudioRuntime", () => {
   });
 
   it("BrowserRuntime describes its build-time endpoint as read-only", async () => {
+    // setup.sh writes apps/web/.env; this test is about the built-in default.
+    vi.stubEnv("VITE_API_BASE_URL", undefined);
     await expect(new BrowserRuntime().describeBackend()).resolves.toEqual({
       endpoint: "http://127.0.0.1:8000",
       source: "default",

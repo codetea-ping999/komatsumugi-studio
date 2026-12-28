@@ -5,7 +5,7 @@ smoke_release_artifact.py
 Full smoke test for the Creative AI Studio release artifact:
 - unpack to fresh dir
 - create venv
-- pip install requirements
+- pip install requirements, pinned by constraints.txt
 - run server on non-default loopback port without Node
 - verify /, assets, /health, /models
 - Stable HTTP journey (Project -> Template Story -> Procedural Visual -> Gallery -> Assembly MP4)
@@ -361,7 +361,13 @@ def main() -> int:
         run_cmd([str(venv_pip), "install", "--upgrade", "pip", "-q"], cwd=artifact_root, timeout=120)
 
         print("=== Installing requirements ===")
-        run_cmd([str(venv_pip), "install", "-r", "requirements.txt", "--disable-pip-version-check", "-q"], cwd=artifact_root, timeout=2400)
+        # constraints.txt pins every package to the tested version, exactly as
+        # docs/release/install-from-artifact.md tells users to install.
+        run_cmd(
+            [str(venv_pip), "install", "-r", "requirements.txt", "-c", "constraints.txt", "--disable-pip-version-check", "-q"],
+            cwd=artifact_root,
+            timeout=2400,
+        )
 
         # Verify imports
         run_cmd([str(venv_python), "-c", "import torch, imageio_ffmpeg, uvicorn, fastapi, httpx; print('imports ok')"], cwd=artifact_root)

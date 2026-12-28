@@ -6,7 +6,7 @@
 
 ![KomaTsumugi Studioのコンセプトイラスト：海辺の制作空間](docs/assets/studio-concept.jpg)
 
-*本プロジェクト向けのコンセプトイラストです。Studioの実画面・生成成果ではありません。図中の音声・3Dはv1.0のStableフローの対象外です。*
+*本プロジェクト向けのコンセプトイラストです。Studioの実画面・生成成果ではありません。図中の音声・3Dはv1.1.0でサポートする基本フローの対象外です。*
 
 [![CI](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml) [MIT License](LICENSE) · [リリース](https://github.com/codetea-ping999/komatsumugi-studio/releases) · [English](README.md)
 
@@ -34,7 +34,7 @@
 
 ## すぐに始める
 
-標準のソース導入は macOS と Linux 向けです。Python **3.12** と Node.js **24 LTS**（[Python 版](.python-version)、[Node 版](.nvmrc)）を準備して実行します。
+v1.1.0 で対応するのは Apple Silicon の Mac です。Python **3.12** と Node.js **24 LTS**（[Python 版](.python-version)、[Node 版](.nvmrc)）を準備して実行します。
 
 ```bash
 git clone https://github.com/codetea-ping999/komatsumugi-studio.git
@@ -45,21 +45,21 @@ cd komatsumugi-studio
 
 初回セットアップでは依存関係を導入するため、ネット接続が必要になる場合があります。配布アーカイブを使う場合は [成果物からの導入](docs/release/install-from-artifact.md) を参照してください。ビルド済み UI は `./scripts/run_studio.sh` で起動でき、実行時の Node.js は不要です。
 
-**対応環境の注意：** Ubuntu は CI、Apple Silicon macOS は手動検証済みです。標準スクリプトはネイティブ Windows に対応していません。Windows では標準導入に WSL2 上の Linux を使用してください。ネイティブ Windows・デスクトップ版の開発は、一般的な Windows 環境への導入・互換性を保証するものではありません。[インストーラー設計](docs/release/installer.md) と [詳細リファレンス](docs/reference.md) を参照してください。
+**対応環境の注意：** v1.1.0 は Apple Silicon の Mac で確認しました。Windows は [WSL2](docs/release/install-wsl2.md) での試験的な利用だけで、v1.1.0 を実機では確かめていません。Intel Mac、Linux のパソコン、Windows への直接の導入は対象外です（Ubuntu は CI のテストだけに使っています）。[インストーラー設計](docs/release/installer.md) と [詳細リファレンス](docs/reference.md) を参照してください。
 
 ## 機能と提供範囲
 
-v1.0 での機能の提供範囲を、次のように区別しています。
+v1.1.0 での機能の提供範囲を、次のように区別しています。
 
 | 段階 | 主な機能 |
 | --- | --- |
-| **Stable** | ランタイム安全性、ジョブ実行（単一レーン）、協調的キャンセル、再起動後の状態整理、限定された永続化、テンプレートのストーリー、手続き型絵コンテ、ライブラリ・再利用、MP4 書き出し |
-| **Preview** | SDXL/SSD-1B の画像生成、バリエーション・バッチ生成、フィードバック・品質指標 |
-| **Experimental** | FLUX.1-dev、CogVideoX、MusicGen、実 TTS・LLM、セマンティック判定、任意のプロバイダー |
+| **サポート**（Apple Silicon の Mac） | ランタイム安全性、ジョブ実行（単一レーン）、協調的キャンセル、再起動後の状態整理、限定された永続化、テンプレートのストーリー、手続き型絵コンテ、ライブラリ・再利用、MP4 書き出し |
+| **プレビュー** | SSD-1B の画像、MusicGen Small の音楽（重みは非商用） |
+| **試験的** | WSL2、SDXL、Animagine XL、FLUX.1-dev、LoRA、ほかの MusicGen、CogVideoX、実 TTS、ローカル LLM、基本の立体（3D）、バリエーション・バッチ生成、フィードバック・品質指標、セマンティック判定、デスクトップ版 |
 
-開発中の版は [VERSION](VERSION) を参照してください。公開済みリリースと開発ブランチは別で、v1.1.0 の安定版はまだ公開されていません。デスクトップ版・3D の開発は v1.0 の安定提供範囲外です。再起動後の状態整理は、中断したジョブの再開を意味しません。品質指標は技術的な代理指標であり、芸術性や意味的な正しさの判定ではありません。[詳細な提供範囲](docs/reference.md#v10-で約束する範囲) と [変更履歴](CHANGELOG.md) を参照してください。
+最新の安定版は [v1.1.0](https://github.com/codetea-ping999/komatsumugi-studio/releases/tag/v1.1.0) です。`main` には未公開の変更が入ることがあり、[変更履歴](CHANGELOG.md)の Unreleased に書いています。再起動後の状態整理は、中断したジョブの再開を意味しません。品質指標は技術的な代理指標であり、芸術性や意味的な正しさの判定ではありません。[詳細な提供範囲](docs/reference.md#v110-で約束する範囲) と [変更履歴](CHANGELOG.md) を参照してください。
 
-モデルは同梱されません。[モデルの配置](docs/model-download-guide.md) と各モデルのライセンスを確認してください（例：FLUX.1-dev は非商用制約あり）。実 TTS はローカルパッケージまたは別プロセスのエンドポイントが必要です。API は未認証・既定でループバック専用のため、適切な認証なしに外部公開しないでください。学習済みモデルのランタイムは Python アダプターを実行する場合があるため、信頼できるバンドルだけを利用してください。
+モデルは同梱されません。[モデルの配置](docs/model-download-guide.md) と各モデルのライセンスを確認してください（例：FLUX.1-dev と MusicGen は非商用制約あり）。実 TTS はローカルパッケージまたは別プロセスのエンドポイントが必要です。API は未認証・既定でループバック専用のため、適切な認証なしに外部公開しないでください。学習済みモデルのランタイムは Python アダプターを実行する場合があるため、信頼できるバンドルだけを利用してください。
 
 ## ドキュメント
 

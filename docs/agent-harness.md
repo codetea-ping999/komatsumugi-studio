@@ -24,14 +24,14 @@
 受け取ったパッチを適用・revert してよいのは、Verify の隔離された worktree だけです。
 
 ```bash
-/Users/toyoharukohyama/Documents/Creative_AI_Studio/venv/bin/python -m pytest -q
+<Studio のフォルダ>/venv/bin/python -m pytest -q
 ```
 
 **フロントのゲートは `apps/web/` を変更した場合だけ**適用されます。変更した場合は、
 先に依存関係を張ってから実行してください（理由は「実行環境の前提」）。
 
 ```bash
-ln -s /Users/toyoharukohyama/Documents/Creative_AI_Studio/apps/web/node_modules apps/web/node_modules
+ln -s <Studio のフォルダ>/apps/web/node_modules apps/web/node_modules
 npm --prefix apps/web test
 npm --prefix apps/web run build
 ```

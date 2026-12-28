@@ -53,9 +53,9 @@ export const imagePresets: ImagePreset[] = [
   {
     name: "アニメ風の人物",
     prompt:
-      "anime style, Sakurajima Mai, solo, long straight black hair, purple eyes, blunt bangs, small bunny hair clip, beige cardigan, white shirt, red necktie, grey pleated skirt, black pantyhose, school hallway, soft window light, detailed anime face",
+      "anime style, original character, solo, young woman, short silver hair, green eyes, star hair clip, navy coat, white scarf, snowy street at night, warm shop lights, detailed anime face",
     negativePrompt:
-      "bad anatomy, extra fingers, red eyes, blue hair, missing hair clip, text, watermark, blurry, low quality",
+      "bad anatomy, extra fingers, missing hair clip, text, watermark, blurry, low quality",
   },
   {
     name: "キービジュアル",

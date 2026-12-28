@@ -5,13 +5,15 @@
 
 set -euo pipefail
 
-# 対応 OS は Linux / macOS のみ。Windows（Git Bash / MSYS2 / Cygwin）では
-# python3 の解決や venv のレイアウトが異なるため、開始前に明示的に終了する。
-# 案内先: README の「すぐに起動」節（対応 OS）
+# v1.1.0 で対応する OS は macOS（Apple Silicon）。Windows は WSL2 での試験的な利用だけで、
+# Windows（Git Bash / MSYS2 / Cygwin）では python3 の解決や venv のレイアウトが異なるため、
+# 開始前に明示的に終了する。Linux のパソコンは対象外だが、CI（Ubuntu）と WSL2 で使うため止めない。
+# 案内先: docs/reference.md の「すぐに起動」節（対応 OS）
 case "$(uname -s 2>/dev/null || true):${OSTYPE:-}" in
     MINGW*|MSYS*|CYGWIN*|*:msys*|*:cygwin*|*:win32*)
         printf '❌ Windows（Git Bash / MSYS2 / Cygwin）は setup.sh の対応外です。\n' >&2
-        printf '   対応 OS は Linux と macOS です。README の「すぐに起動」節の対応 OS を参照してください。\n' >&2
+        printf '   対応する OS は macOS（Apple Silicon）です。Windows では WSL2 を使ってください（試験的・実機未確認）。\n' >&2
+        printf '   docs/reference.md の「すぐに起動」節を参照してください。\n' >&2
         exit 1
         ;;
 esac
@@ -153,9 +155,9 @@ run_quiet "ネットワーク接続を確認し、venv を有効にして pip in
     pip install --upgrade pip setuptools wheel
 print_success "pip をアップグレードしました"
 
-run_quiet "上のエラーで失敗したパッケージを確認してください。Python のバージョンが対応範囲か（python3 scripts/check_local_setup.py --toolchain-only）、ビルドに必要なツール（コンパイラなど）が入っているかを確認し、venv を有効にして pip install -r requirements.txt を再実行してください" \
-    pip install -r requirements.txt
-print_success "requirements.txt からパッケージをインストールしました"
+run_quiet "上のエラーで失敗したパッケージを確認してください。Python のバージョンが対応範囲か（python3 scripts/check_local_setup.py --toolchain-only）、ビルドに必要なツール（コンパイラなど）が入っているかを確認し、venv を有効にして pip install -r requirements.txt -c constraints.txt を再実行してください" \
+    pip install -r requirements.txt -c constraints.txt
+print_success "requirements.txt からパッケージをインストールしました（版は constraints.txt で固定）"
 
 echo ""
 
