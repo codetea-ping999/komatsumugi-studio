@@ -13,6 +13,7 @@
     "context_window": 16384,
     "temperature": 0.85,
     "top_p": 0.95,
+    "reasoning_effort": "none",
     "timeout_seconds": 300,
     "api_key_env": "LOCAL_TEXT_ENDPOINT_API_KEY"
   },
