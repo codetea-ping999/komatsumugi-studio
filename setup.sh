@@ -8,12 +8,12 @@ set -euo pipefail
 # v1.1.0 で対応する OS は macOS（Apple Silicon）。Windows は WSL2 での試験的な利用だけで、
 # Windows（Git Bash / MSYS2 / Cygwin）では python3 の解決や venv のレイアウトが異なるため、
 # 開始前に明示的に終了する。Linux のパソコンは対象外だが、CI（Ubuntu）と WSL2 で使うため止めない。
-# 案内先: README の「すぐに起動」節（対応 OS）
+# 案内先: docs/reference.md の「すぐに起動」節（対応 OS）
 case "$(uname -s 2>/dev/null || true):${OSTYPE:-}" in
     MINGW*|MSYS*|CYGWIN*|*:msys*|*:cygwin*|*:win32*)
         printf '❌ Windows（Git Bash / MSYS2 / Cygwin）は setup.sh の対応外です。\n' >&2
         printf '   対応する OS は macOS（Apple Silicon）です。Windows では WSL2 を使ってください（試験的・実機未確認）。\n' >&2
-        printf '   README の「すぐに起動」節を参照してください。\n' >&2
+        printf '   docs/reference.md の「すぐに起動」節を参照してください。\n' >&2
         exit 1
         ;;
 esac

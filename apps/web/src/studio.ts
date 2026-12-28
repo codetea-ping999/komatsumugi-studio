@@ -65,6 +65,7 @@ export type ModelSummary = {
   install_path?: string | null;
   supports_local_install?: boolean;
   supports_negative_prompt?: boolean;
+  lora_base_model?: string | null;
   download?: ModelDownloadOfferPayload | null;
 };
 
@@ -94,6 +95,7 @@ export type LoraCatalogResponse = {
     display_name: string;
     path: string;
     relative_path: string;
+    base_model?: string | null;
   }>;
 };
 
@@ -247,6 +249,8 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     mood: "dreamy",
     genre: "electronic",
     instruments: "warm analog synth, soft percussion",
+    lyrics: "",
+    soundEffect: false,
     structure: "seamless loop",
     temperature: 1,
     topK: 250,
@@ -279,6 +283,8 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     mood: "dreamy",
     genre: "electronic",
     instruments: "warm analog synth, soft percussion",
+    lyrics: "",
+    soundEffect: false,
     structure: "seamless loop",
     temperature: 1,
     topK: 250,
@@ -311,6 +317,8 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     mood: "dreamy",
     genre: "electronic",
     instruments: "warm analog synth, soft percussion",
+    lyrics: "",
+    soundEffect: false,
     structure: "seamless loop",
     temperature: 1,
     topK: 250,
@@ -343,6 +351,8 @@ export const defaultSubmitValues: Record<MediaType, PromptFormSubmitValues> = {
     mood: "dreamy",
     genre: "electronic",
     instruments: "warm analog synth, soft percussion",
+    lyrics: "",
+    soundEffect: false,
     structure: "seamless loop",
     temperature: 1,
     topK: 250,
@@ -375,6 +385,7 @@ export function normalizeModelOption(item: ModelSummary): ModelOption {
     installPath: item.install_path ?? "",
     supportsLocalInstall: item.supports_local_install ?? false,
     supportsNegativePrompt: item.supports_negative_prompt ?? true,
+    loraBaseModel: item.lora_base_model ?? null,
     download: normalizeDownloadOffer(item.download),
   };
 }
@@ -387,6 +398,7 @@ export function normalizeLoraOption(
     displayName: item.display_name,
     path: item.path,
     relativePath: item.relative_path,
+    baseModel: item.base_model ?? null,
   };
 }
 
@@ -530,6 +542,8 @@ export function createDraftFromRequestSnapshot(
       genre: asString(params.genre) ?? defaultSubmitValues.audio.genre,
       instruments:
         asString(params.instruments) ?? defaultSubmitValues.audio.instruments,
+      lyrics: asString(params.lyrics) ?? "",
+      soundEffect: params.sound_effect === true,
       structure: asString(params.structure) ?? defaultSubmitValues.audio.structure,
       temperature:
         asNumber(params.temperature) ?? defaultSubmitValues.audio.temperature,

@@ -23,6 +23,8 @@ class ImagePipelineFamily:
     img2img_pipeline_class: str | None
     # FluxPipeline's __call__ has no negative_prompt argument; passing one raises.
     supports_negative_prompt: bool
+    # Which LoRAs fit, in the words lora_base.lora_base_model() uses.
+    lora_base_model: str
 
 
 IMAGE_PIPELINE_FAMILIES: dict[str, ImagePipelineFamily] = {
@@ -30,11 +32,13 @@ IMAGE_PIPELINE_FAMILIES: dict[str, ImagePipelineFamily] = {
         pipeline_class="StableDiffusionXLPipeline",
         img2img_pipeline_class="StableDiffusionXLImg2ImgPipeline",
         supports_negative_prompt=True,
+        lora_base_model="SDXL",
     ),
     "FluxPipeline": ImagePipelineFamily(
         pipeline_class="FluxPipeline",
         img2img_pipeline_class=None,
         supports_negative_prompt=False,
+        lora_base_model="FLUX",
     ),
 }
 

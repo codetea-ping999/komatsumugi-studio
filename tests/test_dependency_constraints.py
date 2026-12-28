@@ -47,7 +47,7 @@ LINUX_ONLY_NAMES = {"triton"}
 #: Every place that installs requirements.txt, mapped to the command it must use.
 INSTALL_PATHS = {
     "setup.sh": "pip install -r requirements.txt -c constraints.txt",
-    "README.md": "pip install -r requirements.txt -c constraints.txt",
+    "docs/reference.md": "pip install -r requirements.txt -c constraints.txt",
     "docs/setup-guide.md": "pip install -r requirements.txt -c constraints.txt",
     "docs/release/install-from-artifact.md": (
         "./venv/bin/pip install -r requirements.txt -c constraints.txt"
