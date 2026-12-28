@@ -45,7 +45,7 @@ cd komatsumugi-studio
 
 初回セットアップでは依存関係を導入するため、ネット接続が必要になる場合があります。配布アーカイブを使う場合は [成果物からの導入](docs/release/install-from-artifact.md) を参照してください。ビルド済み UI は `./scripts/run_studio.sh` で起動でき、実行時の Node.js は不要です。
 
-**対応環境の注意：** v1.1.0 は Apple Silicon の Mac で確認しました。Windows は [WSL2](docs/release/install-wsl2.md) での試験的な利用だけで、v1.1.0 を実機では確かめていません。Intel Mac、Linux のパソコン、Windows への直接の導入は対象外です（Ubuntu は CI のテストだけに使っています）。[インストーラー設計](docs/release/installer.md) と [詳細リファレンス](docs/reference.md) を参照してください。
+**対応環境の注意：** v1.1.0 は Apple Silicon の Mac で確認しました。Windows は [WSL2](docs/release/install-wsl2.md) での試験的な利用だけです。最後の候補版 rc.10 を Windows 機 1 台（RTX 3090 24GB）で確かめ、公開版 v1.1.0 での画像と音楽の生成は確かめていません。Intel Mac、Linux のパソコン、Windows への直接の導入は対象外です（Ubuntu は CI のテストだけに使っています）。[インストーラー設計](docs/release/installer.md) と [詳細リファレンス](docs/reference.md) を参照してください。
 
 ## 機能と提供範囲
 

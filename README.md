@@ -45,7 +45,7 @@ cd komatsumugi-studio
 
 The first setup installs dependencies; network access may be needed. To use a release archive instead, follow [installation from an artifact](docs/release/install-from-artifact.md). Its built Web UI runs via `./scripts/run_studio.sh` without Node.js at runtime.
 
-**Platform notes:** v1.1.0 was checked on an Apple Silicon Mac. Windows is experimental and only through [WSL2](docs/release/install-wsl2.md); v1.1.0 has not been checked on a real Windows machine. Intel Macs, Linux desktops and native Windows are not supported (Ubuntu runs the tests in CI only). See [installer design](docs/release/installer.md) and the [detailed reference](docs/reference.md).
+**Platform notes:** v1.1.0 was checked on an Apple Silicon Mac. Windows is experimental and only through [WSL2](docs/release/install-wsl2.md); the final release candidate (rc.10) was checked on one Windows PC (RTX 3090 24GB), and image and music generation has not been repeated on v1.1.0 itself. Intel Macs, Linux desktops and native Windows are not supported (Ubuntu runs the tests in CI only). See [installer design](docs/release/installer.md) and the [detailed reference](docs/reference.md).
 
 ## What is supported?
 
