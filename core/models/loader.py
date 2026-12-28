@@ -827,12 +827,14 @@ class OpenAICompatibleTextLoader(BaseTextLoader):
             manifest.default_params.get("model_name", manifest.public_model_id)
         )
         api_key_env = manifest.default_params.get("api_key_env")
+        reasoning_effort = manifest.default_params.get("reasoning_effort")
         context_window = int(manifest.default_params.get("context_window", 8192))
 
         generate = build_openai_compatible_runtime(
             base_url,
             model_name=model_name,
             api_key_env=str(api_key_env) if api_key_env else None,
+            reasoning_effort=str(reasoning_effort) if reasoning_effort else None,
             timeout_seconds=float(
                 manifest.default_params.get("timeout_seconds", 300.0)
             ),
@@ -841,7 +843,7 @@ class OpenAICompatibleTextLoader(BaseTextLoader):
             **self._base_payload(manifest, local_path=None, device="remote"),
             "generate": generate,
             "context_window": context_window,
-            "supports_json_schema": False,
+            "supports_json_schema": True,
             "endpoint_base_url": base_url,
             "endpoint_model_name": model_name,
         }

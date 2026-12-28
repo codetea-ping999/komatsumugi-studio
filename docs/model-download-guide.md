@@ -69,7 +69,14 @@ text（ストーリー執筆）の GGUF は `./models/text/<model>/` を想定�
 3. `models/manifests/text/qwen-writer-local.json` の `enabled` を `true` にする
 
 Ollama / LM Studio / vLLM をすでに動かしている場合は、weight を置かずに
-`models/manifests/text/local-endpoint.json` を有効化する方法もあります。
+`models/manifests/text/local-endpoint.json` を使う方法もあります。
+
+1. `default_params.model_name` のモデルを用意する（Ollama の初期設定なら `ollama pull qwen3:14b`）
+2. `local-endpoint.json` の `enabled` と `is_default` を `true` にする
+3. `template-writer-local.json` の `is_default` を `false` にして、Studio を再起動する
+
+ストーリー画面は既定の text モデルで書くため、手順 3 も必要です。endpoint が動いていないときや、
+モデルが endpoint にないときは、準備画面に理由が出ます。
 既定では loopback host のみ許可されます（`ALLOW_REMOTE_TEXT_ENDPOINTS` 参照）。
 
 ## ダウンロード方法
