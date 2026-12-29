@@ -27,6 +27,8 @@ type CharacterComposerProps = {
   loraFits: (option: LoraOption) => boolean;
   disabled: boolean;
   onApply: (patch: Applied) => void;
+  /** Open and load at once, for the screen that starts from the choices. */
+  defaultOpen?: boolean;
 };
 
 type Editing = { id?: string; name: string; look: string; outfit: string; loraPath: string };
@@ -41,9 +43,10 @@ export function CharacterComposer({
   loraFits,
   disabled,
   onApply,
+  defaultOpen = false,
 }: CharacterComposerProps) {
   const t = useT();
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   /** null until the list has loaded. */
   const [characters, setCharacters] = useState<Character[] | null>(null);
   const [selectedId, setSelectedId] = useState("");
@@ -85,6 +88,12 @@ export function CharacterComposer({
       const items = await fetchCharacters();
       if (isMounted.current) setCharacters(items);
     });
+
+  useEffect(() => {
+    if (defaultOpen) void load();
+    // Once, on mount; later opens load from onToggle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const character = characters?.find((item) => item.id === selectedId);
   const characterLora = character?.lora?.path
@@ -289,7 +298,7 @@ export function CharacterComposer({
         </div>
         {characters.length === 0 && !editing ? (
           <p className="field-help">
-            {t("まだ登録がありません。登録しなくても、上の「主役・内容」を使って作れます。")}
+            {t("まだ登録がありません。登録しなくても、下の「主役・内容」を使って作れます。")}
           </p>
         ) : null}
         {editing ? (
@@ -350,6 +359,7 @@ export function CharacterComposer({
   return (
     <details
       className="form-section character-composer"
+      open={isOpen}
       onToggle={(event) => {
         const nextOpen = event.currentTarget.open;
         setIsOpen(nextOpen);
@@ -417,7 +427,7 @@ export function CharacterComposer({
           </label>
           {!character && !subject ? (
             <p className="field-help">
-              {t("キャラクターを選ぶか、上の「主役・内容」を入力すると反映できます。")}
+              {t("キャラクターを選ぶか、下の「主役・内容」を入力すると反映できます。")}
             </p>
           ) : null}
           <div className="preset-row">

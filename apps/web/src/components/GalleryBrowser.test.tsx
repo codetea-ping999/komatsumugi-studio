@@ -1,10 +1,18 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
-import { requestJson } from "../studioClient";
+import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
+import type { requestJson } from "../studioClient";
+import { defaultViewState } from "../lib/galleryViews";
 import { GalleryBrowser } from "./GalleryBrowser";
 
-vi.mock("../studioClient", () => ({ requestJson: vi.fn(), createOutputUrl: () => null }));
-const request = vi.mocked(requestJson);
+// Shelves ask for one work each; they answer on their own so that `request` sees only the list.
+const shelf = vi.hoisted(() => vi.fn());
+const list = vi.hoisted(() => vi.fn());
+vi.mock("../studioClient", () => ({
+  requestJson: (url: string, init?: RequestInit) =>
+    new URL(url, "http://test").searchParams.get("limit") === "1" ? shelf(url, init) : list(url, init),
+  createOutputUrl: () => null,
+}));
+const request = list as Mock<typeof requestJson>;
 const item = { asset_id: "asset-1", prompt: "夏の海辺", media_type: "image", tags: ["character:アオ", "category:風景"] };
 const page = { items: [item], total: 25, tag_counts: { "character:アオ": 12, "category:風景": 20 }, untagged_count: 2 };
 function setup(disabled = false) {
@@ -13,6 +21,7 @@ function setup(disabled = false) {
     recent={[]} selectedAssetId={null} onSelect={vi.fn()} disabled={disabled} onSaved={saved} onFavoriteChange={vi.fn()} />);
   return saved;
 }
+beforeEach(() => { window.localStorage.clear(); shelf.mockResolvedValue({ items: [], total: 0 }); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 it("combines character and category across pages and resets to untagged", async () => {
@@ -77,16 +86,15 @@ it("selects works and applies a bulk tag update", async () => {
   })));
 });
 
-it("saves the current filters as a named view and restores defaults", async () => {
+it("puts the current filters on a named shelf and restores defaults", async () => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
-  window.localStorage.clear();
   request.mockResolvedValue(page);
   setup();
   await screen.findByText("夏の海辺");
-  fireEvent.click(screen.getAllByText("保存ビュー")[0]);
-  fireEvent.change(screen.getByRole("textbox", { name: "ビュー名" }), { target: { value: "作業用" } });
-  fireEvent.click(screen.getByText("この条件を保存"));
+  fireEvent.click(screen.getByText("いまの条件を棚に置く"));
+  fireEvent.change(screen.getByRole("textbox", { name: "棚の名前" }), { target: { value: "作業用" } });
+  fireEvent.click(screen.getByText("この条件を棚に置く"));
   const saved = window.localStorage.getItem("creative-ai-studio.gallery-views.v1");
   expect(saved).toContain("作業用");
   fireEvent.click(screen.getByText("すべての条件をクリア"));
@@ -142,4 +150,32 @@ it("applies the search dialog only on submit", async () => {
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   const params = new URL(request.mock.lastCall![0], "http://test").searchParams;
   expect(Object.fromEntries(params)).toMatchObject({ q: "アオ", target: "exact", days: "7", order: "oldest" });
+});
+
+it("shows a shelf's newest work and count, applies it, and takes it off again", async () => {
+  window.localStorage.setItem("creative-ai-studio.gallery-views.v1", JSON.stringify({ version: 1, views: [{
+    id: "s1", name: "風景の棚", state: { ...defaultViewState(), tags: ["category:風景"] },
+  }] }));
+  shelf.mockResolvedValue({ items: [{ ...item, output_path: "a.png" }], total: 7 });
+  request.mockResolvedValue(page);
+  setup();
+  const button = await screen.findByRole("button", { name: /風景の棚.*7 件/ });
+  expect(shelf.mock.lastCall?.[0]).toContain("project_id=p");
+  fireEvent.click(button);
+  await waitFor(() => expect(new URL(request.mock.lastCall![0], "http://test").searchParams.getAll("tag"))
+    .toEqual(["category:風景"]));
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(button);
+  await waitFor(() => expect(request.mock.lastCall?.[0]).not.toContain("tag="));
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+});
+
+it("keeps a shelf usable when its picture cannot be read", async () => {
+  shelf.mockRejectedValue(new Error("offline"));
+  request.mockResolvedValue(page);
+  setup();
+  await screen.findByText(item.prompt);
+  const button = within(screen.getByRole("group", { name: "棚" })).getAllByRole("button")[0];
+  fireEvent.click(button);
+  expect(button.getAttribute("aria-pressed")).toBe("true");
 });

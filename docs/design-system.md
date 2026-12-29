@@ -125,6 +125,17 @@ Pill shapes are reserved for short status indicators and segmented controls.
 - `390px`: all fields and actions stack; media rows use a vertical thumbnail
 - No page-level horizontal scrolling at supported widths.
 
+## Create screen
+
+- When Create opens on a ready model at 1280×800, the prompt field and the Generate button are visible without
+  scrolling. Check this before adding anything above the prompt.
+- Input is on the left and the result on the right. Below the layout breakpoint they stack, input first.
+- Only what nearly every generation needs stays open: prompt, style, aspect ratio, and model. The rest goes
+  behind a labelled disclosure or the advanced tab; it is moved, not removed.
+- Ways to start (write, pick, advanced) are tabs at the top right of the input panel.
+- When options differ by look, offer pictures with a name, not a select. The selected one is marked by more than color.
+- Introductions use still pictures and change only when the user presses a button. No autoplay, no flashing cuts.
+
 ## Prohibited patterns
 
 - Purple-to-blue or decorative gradients

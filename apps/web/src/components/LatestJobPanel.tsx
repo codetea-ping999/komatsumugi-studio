@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FavoriteButton, type FavoriteChange } from "./FavoriteButton";
 import { OutputThumbnail, StagePreview } from "./MediaPreview";
 import {
@@ -25,6 +25,8 @@ type LatestJobPanelProps = {
   onFavoriteChange?: FavoriteChange;
   /** Set when the job ran a built-in rule instead of an AI model: what it made. */
   placeholderNote?: string | null;
+  /** Shown until the first job: what this screen can make. */
+  emptyNote?: ReactNode;
 };
 
 /** Ticks on its own so the preview below does not re-render every second. */
@@ -47,6 +49,7 @@ export function LatestJobPanel({
   onSelectAsset,
   onFavoriteChange,
   placeholderNote = null,
+  emptyNote,
 }: LatestJobPanelProps) {
   const t = useT();
   const cancelRequestInFlight = useRef(false);
@@ -260,12 +263,15 @@ export function LatestJobPanel({
           </div>
         </div>
       ) : (
-        <div className="empty-stage">
-          <div>
-            <h3>{t("まだ生成していません")}</h3>
-            <p>{t("上の入力欄から生成すると、進み具合と結果がここに出ます。")}</p>
+        <>
+          <div className="empty-stage">
+            <div>
+              <h3>{t("まだ生成していません")}</h3>
+              <p>{t("入力欄から生成すると、進み具合と結果がここに出ます。")}</p>
+            </div>
           </div>
-        </div>
+          {emptyNote}
+        </>
       )}
     </section>
   );

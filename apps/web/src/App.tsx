@@ -27,6 +27,7 @@ import { AssetDetailPanel, type FeedbackFormValues } from "./components/AssetDet
 import { GalleryBrowser } from "./components/GalleryBrowser";
 import { LatestJobPanel } from "./components/LatestJobPanel";
 import { MatrixPanel } from "./components/MatrixPanel";
+import { Model3DGuide } from "./components/Model3DGuide";
 import { FeatureGuidePanel } from "./components/FeatureGuidePanel";
 import { ModelInstallList } from "./components/ModelInstallList";
 import { SetupPanel } from "./components/SetupPanel";
@@ -1602,241 +1603,236 @@ function App() {
 
             {readinessError ? <p className="error-banner" role="alert">{t(readinessError)}</p> : null}
 
-            {readinessState === "models-unavailable" ? (
-              <>
-                <section className="section-card setup-callout" aria-labelledby="setup-callout-heading">
-                  <p className="eyebrow">{t("準備が必要")}</p>
-                  <h2 id="setup-callout-heading">
-                    {t("{media}のモデルがまだ置かれていません", { media: t(mediaKindLabels[mediaType]) })}
-                  </h2>
-                  <p>
-                    {t("{media}を作るには、モデルが 1 つ必要です。「ダウンロード…」を押すと、ここで取得して使えるようになります。", {
-                      media: t(mediaKindLabels[mediaType]),
-                    })}
-                  </p>
-                  <ModelInstallList
-                    mediaType={mediaType}
-                    models={activeModels}
-                    onInstallLocalModel={handleInstallLocalModel}
-                    downloadClient={apiDownloadClient}
-                    onModelsChanged={(media) => {
-                      void loadModels(media);
-                    }}
-                  />
-                  <div className="setup-callout__actions">
-                    {readyAlternatives.map((media) => (
-                      <button
-                        key={media}
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => setMediaType(media)}
-                      >
-                        {t("{media}をつくる", { media: t(mediaKindLabels[media]) })}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => setView("setup")}
-                    >
-                      {t("準備画面で詳しく見る")}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => {
-                        void handleReadinessRetry();
-                      }}
-                      disabled={activeModelLoadState === "loading"}
-                    >
-                      {t("再確認")}
-                    </button>
-                  </div>
-                </section>
-              </>
-            ) : (
-              <>
-                {readinessState !== "ready" ? (
-                  <p
-                    className="readiness-banner is-warning"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <span className="readiness-banner__copy">
-                      <strong>
-                        {readinessState === "offline"
-                          ? t("接続できません")
-                          : readinessState === "models-error"
-                            ? t("モデルを確認できません")
-                            : t("準備状況を確認中")}
-                      </strong>
-                      <span>{readinessCopy}</span>
-                      {readinessState === "offline" && backendInfo ? (
-                        <span className="readiness-banner__endpoint">
-                          {lastHealthCheckAt
-                            ? t("接続先 {url} ・ 最終確認 {time}", {
-                                url: formatBackendEndpoint(backendInfo),
-                                time: formatCheckedAt(lastHealthCheckAt, locale),
-                              })
-                            : t("接続先 {url}", { url: formatBackendEndpoint(backendInfo) })}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="readiness-banner__actions">
-                      <button
-                        type="button"
-                        className="secondary-button readiness-banner__retry"
-                        onClick={() => {
-                          void handleReadinessRetry();
+            <div className="create-layout">
+              <div className="create-layout__input">
+                {readinessState === "models-unavailable" ? (
+                  <>
+                    <section className="section-card setup-callout" aria-labelledby="setup-callout-heading">
+                      <p className="eyebrow">{t("準備が必要")}</p>
+                      <h2 id="setup-callout-heading">
+                        {t("{media}のモデルがまだ置かれていません", { media: t(mediaKindLabels[mediaType]) })}
+                      </h2>
+                      <p>
+                        {t("{media}を作るには、モデルが 1 つ必要です。「ダウンロード…」を押すと、ここで取得して使えるようになります。", {
+                          media: t(mediaKindLabels[mediaType]),
+                        })}
+                      </p>
+                      <ModelInstallList
+                        mediaType={mediaType}
+                        models={activeModels}
+                        onInstallLocalModel={handleInstallLocalModel}
+                        downloadClient={apiDownloadClient}
+                        onModelsChanged={(media) => {
+                          void loadModels(media);
                         }}
-                        disabled={activeModelLoadState === "loading"}
-                      >
-                        {t("再試行")}
-                      </button>
-                      {readinessState === "offline" ? (
+                      />
+                      <div className="setup-callout__actions">
+                        {readyAlternatives.map((media) => (
+                          <button
+                            key={media}
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => setMediaType(media)}
+                          >
+                            {t("{media}をつくる", { media: t(mediaKindLabels[media]) })}
+                          </button>
+                        ))}
                         <button
                           type="button"
                           className="secondary-button"
                           onClick={() => setView("setup")}
                         >
-                          {isDesktopRuntime ? t("接続先を設定") : t("接続先を見る")}
+                          {t("準備画面で詳しく見る")}
                         </button>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => {
+                            void handleReadinessRetry();
+                          }}
+                          disabled={activeModelLoadState === "loading"}
+                        >
+                          {t("再確認")}
+                        </button>
+                      </div>
+                    </section>
+                  </>
+                ) : (
+                  <>
+                    {readinessState !== "ready" ? (
+                      <p
+                        className="readiness-banner is-warning"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <span className="readiness-banner__copy">
+                          <strong>
+                            {readinessState === "offline"
+                              ? t("接続できません")
+                              : readinessState === "models-error"
+                                ? t("モデルを確認できません")
+                                : t("準備状況を確認中")}
+                          </strong>
+                          <span>{readinessCopy}</span>
+                          {readinessState === "offline" && backendInfo ? (
+                            <span className="readiness-banner__endpoint">
+                              {lastHealthCheckAt
+                                ? t("接続先 {url} ・ 最終確認 {time}", {
+                                    url: formatBackendEndpoint(backendInfo),
+                                    time: formatCheckedAt(lastHealthCheckAt, locale),
+                                  })
+                                : t("接続先 {url}", { url: formatBackendEndpoint(backendInfo) })}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="readiness-banner__actions">
+                          <button
+                            type="button"
+                            className="secondary-button readiness-banner__retry"
+                            onClick={() => {
+                              void handleReadinessRetry();
+                            }}
+                            disabled={activeModelLoadState === "loading"}
+                          >
+                            {t("再試行")}
+                          </button>
+                          {readinessState === "offline" ? (
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() => setView("setup")}
+                            >
+                              {isDesktopRuntime ? t("接続先を設定") : t("接続先を見る")}
+                            </button>
+                          ) : null}
+                        </span>
+                      </p>
+                    ) : null}
+
+                    <section className="section-card section-card--stage">
+                      {mediaType === "video" && activeModels.some(
+                        (model) => model.id === learnedVideoSetup.id && !model.isAvailable,
+                      ) ? (
+                        <div className="preset-row">
+                          <button type="button" className="secondary-button" onClick={() => setView("setup")}>
+                            {t("ローカルAI動画を準備")}
+                          </button>
+                        </div>
                       ) : null}
-                    </span>
-                  </p>
-                ) : null}
+                      <PromptForm
+                        key={`${mediaType}:${composerRevision}`}
+                        formId="studio-prompt-form"
+                        title={t("{media}を作る", { media: t(mediaKindLabels[mediaType]) })}
+                        mediaType={mediaType}
+                        modelOptions={activeModels}
+                        loraOptions={mediaType === "image" ? loraOptions : []}
+                        initialValues={drafts[mediaType]}
+                        submitLabel={isSubmitting ? t("生成中...") : t("生成する")}
+                        canSubmit={!isSubmitting && generationGateMessage === null}
+                        statusMessage={generationGateMessage ?? statusMessage}
+                        onDraftChange={handleDraftChange}
+                        resultLink={
+                          latestJob
+                            ? {
+                                label:
+                                  terminalStatuses.has(latestJob.status)
+                                    ? t("結果を見る")
+                                    : t("進み具合を見る"),
+                                onClick: () =>
+                                  document
+                                    .getElementById("latest-job")
+                                    ?.scrollIntoView?.({ block: "start" }),
+                              }
+                            : undefined
+                        }
+                        onSubmit={(values) => {
+                          void handleSubmit(values);
+                        }}
+                      />
+                    </section>
+                  </>
+                )}
 
-                <section className="section-card section-card--stage">
-                  <div className="section-card__header">
-                    <div>
-                      <p className="eyebrow">{t("かんたん作成")}</p>
-                      <h2>{t("{media}を作る", { media: t(mediaKindLabels[mediaType]) })}</h2>
-                    </div>
-                  </div>
-                  {mediaType === "video" && activeModels.some(
-                    (model) => model.id === learnedVideoSetup.id && !model.isAvailable,
-                  ) ? (
-                    <div className="preset-row">
-                      <button type="button" className="secondary-button" onClick={() => setView("setup")}>
-                        {t("ローカルAI動画を準備")}
-                      </button>
-                    </div>
-                  ) : null}
-                  <PromptForm
-                    key={`${mediaType}:${composerRevision}`}
-                    formId="studio-prompt-form"
-                    mediaType={mediaType}
-                    modelOptions={activeModels}
-                    loraOptions={mediaType === "image" ? loraOptions : []}
-                    initialValues={drafts[mediaType]}
-                    submitLabel={isSubmitting ? t("生成中...") : t("生成する")}
-                    canSubmit={!isSubmitting && generationGateMessage === null}
-                    statusMessage={generationGateMessage ?? statusMessage}
-                    onDraftChange={handleDraftChange}
-                    resultLink={
-                      latestJob
-                        ? {
-                            label:
-                              terminalStatuses.has(latestJob.status)
-                                ? t("結果を見る")
-                                : t("進み具合を見る"),
-                            onClick: () =>
-                              document
-                                .getElementById("latest-job")
-                                ?.scrollIntoView?.({ block: "start" }),
-                          }
-                        : undefined
-                    }
-                    onSubmit={(values) => {
-                      void handleSubmit(values);
-                    }}
-                  />
-                </section>
-              </>
-            )}
-
-            <LatestJobPanel
-              latestJob={latestJob}
-              placeholderNote={latestJobPlaceholderNote}
-              onCancel={handleCancelLatestJob}
-              jobAssets={
-                latestJob
-                  ? galleryItems.filter((item) => item.job_id === latestJob.id)
-                  : []
-              }
-              selectedAssetId={selectedAssetId}
-              onSelectAsset={(assetId) => {
-                void loadAssetDetail(assetId);
-              }}
-              onFavoriteChange={handleFavoriteChange}
-            />
-
-            <section className="section-card" id="selected-asset">
-              <div className="section-card__header">
-                <div>
-                  <p className="eyebrow">{t("選んだ成果物")}</p>
-                  <h2>{t("判定・再利用・書き出し")}</h2>
-                </div>
               </div>
-              {selectedAssetDetail ? (
-                <AssetDetailPanel
-                  key={selectedAssetDetail.asset_id}
-                  detail={selectedAssetDetail}
-                  projects={projects}
-                  assetProjectId={selectedAssetProjectId}
-                  onAssetProjectIdChange={setSelectedAssetProjectId}
-                  isAssetBusy={isAssetBusy}
-                  isFeedbackBusy={isFeedbackBusy}
-                  onOpenQuickReview={() => setErrorMessage(null)}
-                  onQuickReview={handleQuickReview}
-                  onReuse={() => {
-                    void handleAssetReuse({ action: "rerun", basis: "source-request", sameSeed: true });
-                  }}
-                  onNewTake={() => {
-                    void handleAssetReuse({ action: "rerun", basis: "source-request" });
-                  }}
-                  onEditedTake={
-                    composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
-                    selectedAssetDetail.asset_id
-                      ? () => { void handleAssetReuse({ basis: "composer" }); }
-                      : undefined
+              <div className="create-layout__result">
+                <LatestJobPanel
+                  emptyNote={mediaType === "3d" ? <Model3DGuide /> : undefined}
+                  latestJob={latestJob}
+                  placeholderNote={latestJobPlaceholderNote}
+                  onCancel={handleCancelLatestJob}
+                  jobAssets={
+                    latestJob
+                      ? galleryItems.filter((item) => item.job_id === latestJob.id)
+                      : []
                   }
-                  canConditionMelody={canConditionMelody}
-                  melodyConditioningMessage={melodyConditioningMessage}
-                  onConditionMelody={() => {
-                    void handleAssetReuse({ action: "melody" });
-                  }}
-                  onLoadIntoComposer={loadSelectedAssetIntoComposer}
-                  onExport={() => {
-                    void handleAssetExport();
-                  }}
-                  onBindProject={() => {
-                    void handleAssetProjectBinding();
+                  selectedAssetId={selectedAssetId}
+                  onSelectAsset={(assetId) => {
+                    void loadAssetDetail(assetId);
                   }}
                   onFavoriteChange={handleFavoriteChange}
-                  onSubmitFeedback={handleFeedbackSubmit}
                 />
-              ) : (
-                <div className="empty-stage">
-                  <div>
-                    <h3>{t("まだ選ばれていません")}</h3>
-                    <p>{t("生成が終わるとここに結果が出ます。過去の成果物はライブラリから選べます。")}</p>
-                  </div>
-                </div>
-              )}
-            </section>
 
-            <p className="view-footer-link">
-              <a
-                href={viewHref("library")}
-                onClick={(event) => {
-                  event.preventDefault();
-                  setView("library");
-                }}
-              >
-                {t("ライブラリで{media}の一覧を見る", { media: t(mediaKindLabels[mediaType]) })}
-              </a>
-            </p>
+                {selectedAssetDetail ? (
+                <section className="section-card" id="selected-asset">
+                  <div className="section-card__header">
+                    <div>
+                      <p className="eyebrow">{t("選んだ成果物")}</p>
+                      <h2>{t("判定・再利用・書き出し")}</h2>
+                    </div>
+                  </div>
+                    <AssetDetailPanel
+                      key={selectedAssetDetail.asset_id}
+                      detail={selectedAssetDetail}
+                      projects={projects}
+                      assetProjectId={selectedAssetProjectId}
+                      onAssetProjectIdChange={setSelectedAssetProjectId}
+                      isAssetBusy={isAssetBusy}
+                      isFeedbackBusy={isFeedbackBusy}
+                      onOpenQuickReview={() => setErrorMessage(null)}
+                      onQuickReview={handleQuickReview}
+                      onReuse={() => {
+                        void handleAssetReuse({ action: "rerun", basis: "source-request", sameSeed: true });
+                      }}
+                      onNewTake={() => {
+                        void handleAssetReuse({ action: "rerun", basis: "source-request" });
+                      }}
+                      onEditedTake={
+                        composerAssetIds[toComposerMediaType(selectedAssetDetail.media_type)] ===
+                        selectedAssetDetail.asset_id
+                          ? () => { void handleAssetReuse({ basis: "composer" }); }
+                          : undefined
+                      }
+                      canConditionMelody={canConditionMelody}
+                      melodyConditioningMessage={melodyConditioningMessage}
+                      onConditionMelody={() => {
+                        void handleAssetReuse({ action: "melody" });
+                      }}
+                      onLoadIntoComposer={loadSelectedAssetIntoComposer}
+                      onExport={() => {
+                        void handleAssetExport();
+                      }}
+                      onBindProject={() => {
+                        void handleAssetProjectBinding();
+                      }}
+                      onFavoriteChange={handleFavoriteChange}
+                      onSubmitFeedback={handleFeedbackSubmit}
+                    />
+                </section>
+                ) : null}
+
+                <p className="view-footer-link">
+                  <a
+                    href={viewHref("library")}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setView("library");
+                    }}
+                  >
+                    {t("ライブラリで{media}の一覧を見る", { media: t(mediaKindLabels[mediaType]) })}
+                  </a>
+                </p>
+              </div>
+            </div>
           </>
         ) : null}
 

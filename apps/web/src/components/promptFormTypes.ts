@@ -116,6 +116,7 @@ export type LocalModelInstallOutcome =
   | { status: "error"; message: string };
 
 export type PromptFormProps = {
+  title?: string;
   formId?: string;
   mediaType?: MediaType;
   modelOptions?: ModelOption[];
@@ -161,7 +162,8 @@ export type VideoPreset = {
   visualStyle: string;
 };
 
-export type ControlMode = "quick" | "advanced";
+/** "pick" (image only) starts from the choices; "quick" starts from the words. */
+export type ControlMode = "quick" | "pick" | "advanced";
 
 export type ModelInstallGuide = {
   label: string;
