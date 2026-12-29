@@ -82,7 +82,7 @@ Model weights are not bundled. Review [model installation](docs/model-download-g
 
 - [Setup and troubleshooting reference](docs/reference.md)
 - [Architecture](docs/architecture.md) · [Configuration](docs/configuration.md) · [Models](docs/model-download-guide.md)
-- [Release runbook](docs/release/runbook.md) · [Git workflow](docs/git-workflow.md) · [Changelog](CHANGELOG.md)
+- [Update, move or uninstall](docs/release/manage-studio.md) · [Release runbook](docs/release/runbook.md) · [Git workflow](docs/git-workflow.md) · [Changelog](CHANGELOG.md)
 
 ## License
 

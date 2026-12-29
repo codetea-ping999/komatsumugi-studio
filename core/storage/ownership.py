@@ -8,6 +8,8 @@ This is for a local filesystem, not distributed fencing or a network share.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import sys
@@ -60,4 +62,29 @@ class DataDirectoryOwnership:
             self._fd = None
 
 
-__all__ = ["DataDirectoryInUseError", "DataDirectoryOwnership"]
+@contextmanager
+def hold_if_present(directory: str | Path) -> Iterator[None]:
+    """Keep a stopped Studio stopped while its data is read.
+
+    Raises :class:`DataDirectoryInUseError` when an API is running on
+    ``directory``. Nothing is written there: a directory without a lock file, or
+    one on read-only media, is used without a lock.
+    """
+
+    if not (Path(directory) / ".api-owner.lock").is_file():
+        yield
+        return
+    ownership = DataDirectoryOwnership(directory)
+    try:
+        ownership.acquire()
+    except DataDirectoryInUseError:
+        raise
+    except OSError:
+        pass
+    try:
+        yield
+    finally:
+        ownership.release()
+
+
+__all__ = ["DataDirectoryInUseError", "DataDirectoryOwnership", "hold_if_present"]
