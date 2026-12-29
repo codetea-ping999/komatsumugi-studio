@@ -64,6 +64,10 @@ class JobRepository:
 
         return self._db_path.resolve().parent
 
+    @property
+    def database_path(self) -> Path:
+        return self._db_path.resolve()
+
     def create(self, job: JobRecord) -> JobRecord:
         with self._connection() as connection:
             connection.execute(
@@ -200,6 +204,39 @@ class JobRepository:
             except JobRecordDecodeError as exc:
                 failures.append((row["id"], exc))
         return records, failures
+
+    def raw_rows(self) -> "builtins.list[dict[str, Any]]":
+        """Every row as stored, for copying jobs into another Studio."""
+
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"SELECT {_SELECT_COLUMNS} FROM jobs ORDER BY created_at ASC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def is_readable_row(self, row: dict[str, Any]) -> bool:
+        """Whether a raw row can be rebuilt; one that cannot would break `list()`."""
+
+        try:
+            self._row_to_record(row)
+        except JobRecordDecodeError:
+            return False
+        return True
+
+    def insert_raw_rows(self, rows: "builtins.list[dict[str, Any]]") -> int:
+        """Add rows from another Studio in one transaction; existing ids are kept."""
+
+        names = [name.strip() for name in _SELECT_COLUMNS.split(",")]
+        added = 0
+        with self._connection() as connection:
+            for row in rows:
+                cursor = connection.execute(
+                    f"INSERT OR IGNORE INTO jobs ({', '.join(names)}) "
+                    f"VALUES ({', '.join('?' for _ in names)})",
+                    [row[name] for name in names],
+                )
+                added += cursor.rowcount
+        return added
 
     def list_terminal_pending_completion(self) -> "builtins.list[JobRecord]":
         """Terminal jobs whose completion convergence has not committed yet.
@@ -726,7 +763,7 @@ class JobRepository:
         with closing(self._connect()) as connection, connection:
             yield connection
 
-    def _row_to_record(self, row: sqlite3.Row) -> JobRecord:
+    def _row_to_record(self, row: sqlite3.Row | dict[str, Any]) -> JobRecord:
         # The entire reconstruction -- payload JSON decode, request/result
         # model validation, timestamp parsing, and the final JobRecord
         # construction (itself a Pydantic validation of status/media_type/
