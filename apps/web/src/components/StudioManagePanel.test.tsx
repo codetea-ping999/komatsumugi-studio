@@ -28,6 +28,7 @@ const plan: ImportPlan = {
   stories: 0,
   loras: 0,
   unfinished_jobs: 0,
+  unsafe_records: 2,
   missing_files: 0,
   copy_bytes: 1024 ** 3,
   free_bytes: 50 * 1024 ** 3,
@@ -117,6 +118,7 @@ describe("StudioManagePanel", () => {
     const onImported = show(client);
     fireEvent.click(await screen.findByRole("button", { name: "フォルダを選ぶ…" }));
     expect(await screen.findByText(/作品 5 件（まだ無いもの 3 件）/)).toBeTruthy();
+    expect(screen.getByText(/取り込めない記録 2 件/)).toBeTruthy();
     expect(client.startImport).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("checkbox", { name: /モデルもコピーする/ }));
     fireEvent.click(screen.getByRole("button", { name: "取り込む" }));

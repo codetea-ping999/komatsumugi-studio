@@ -23,10 +23,11 @@ from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 from urllib.parse import urlsplit
 
 from core.assets import _stable_asset_id
+from core.batches.schemas import BATCH_STATUS_QUEUED, BATCH_STATUS_RUNNING
 from core.jobs.statuses import TERMINAL_JOB_STATUSES
 from core.model_install import (
     ModelInstallError,
@@ -36,6 +37,7 @@ from core.model_install import (
     occupied_entries,
 )
 from core.models.manifest import ModelManifest
+from core.schemas.generation import MediaType
 from core.storage.json_files import copy_file_atomic, write_json_atomic
 from core.storage.ownership import DataDirectoryInUseError, hold_if_present
 from core.storage.repositories.job_repository import JobRepository
@@ -52,6 +54,8 @@ from core.studio.layout import (
 
 _SPACE_MARGIN_BYTES = 256 * 1024 * 1024
 _ASSET_ID = re.compile(r"asset_[0-9a-f]{24}")
+_SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+_MEDIA_TYPES = frozenset(get_args(MediaType))
 #: What the Studio writes next to its database and below its outputs folder. Only
 #: these are copied: ``.env`` may point either one at a folder shared with other files.
 _DATA_ENTRIES = (
@@ -107,6 +111,8 @@ class ImportPlan:
     projects: int
     stories: int
     unfinished_jobs: int
+    #: Jobs and records that point outside the outputs folder or do not fit together.
+    unsafe_records: int
     missing_files: int
     copy_bytes: int
     loras: int
@@ -122,6 +128,7 @@ class ImportResult:
     files_added: int = 0
     unfinished_jobs: int = 0
     unreadable_jobs: int = 0
+    unsafe_records: int = 0
     settings_applied: tuple[str, ...] = ()
     settings_backup: Path | None = None
     models_added: list[str] = field(default_factory=list)
@@ -207,11 +214,16 @@ class _Rewriter:
         parts = split_recorded_path(value, self._prefixes)
         return value if parts is None else str(Path(self._target, *parts))
 
+    def is_output(self, value: object) -> bool:
+        """Whether a recorded path stays inside the outputs folder."""
+
+        return isinstance(value, str) and split_recorded_path(value, self._prefixes) is not None
+
     def learn_ids(self, job_id: str, outputs: object) -> None:
         if not isinstance(outputs, list):
             return
         for output in outputs:
-            if isinstance(output, str) and self.path(output) != output:
+            if self.is_output(output) and self.path(output) != output:
                 self._ids[_stable_asset_id(job_id, output)] = _stable_asset_id(
                     job_id, self.path(output)
                 )
@@ -237,6 +249,100 @@ def _job_outputs(row: dict[str, Any]) -> object:
     except (TypeError, ValueError):
         return None
     return result.get("outputs") if isinstance(result, dict) else None
+
+
+@dataclass
+class _Rows:
+    """The jobs of a source, sorted by whether they can be taken over."""
+
+    finished: list[dict[str, Any]] = field(default_factory=list)
+    unfinished: int = 0
+    unreadable: int = 0
+    unsafe: int = 0
+
+
+def _select_rows(
+    rows: list[dict[str, Any]], reader: JobRepository, rewriter: _Rewriter
+) -> _Rows:
+    """Rewrite the jobs to take over. Startup turns every output of a job into a work
+    that can be opened, so a job with an output elsewhere on the disk stays behind."""
+
+    selected = _Rows()
+    for row in rows:
+        if row["status"] not in TERMINAL_JOB_STATUSES:
+            # Importing a waiting job would start it here at the next launch.
+            selected.unfinished += 1
+            continue
+        if not reader.is_readable_row(row):
+            selected.unreadable += 1
+            continue
+        outputs = _job_outputs(row)
+        if not _SAFE_ID.fullmatch(row["id"]) or (
+            isinstance(outputs, list) and not all(map(rewriter.is_output, outputs))
+        ):
+            selected.unsafe += 1
+            continue
+        moved = dict(row)
+        for column in ("request_json", "result_json"):
+            if row[column]:
+                moved[column] = json.dumps(
+                    rewriter.value(json.loads(row[column])), ensure_ascii=True
+                )
+        selected.finished.append(moved)
+    return selected
+
+
+def _select_records(
+    source: StudioLayout, rewriter: _Rewriter, job_ids: set[str]
+) -> tuple[list[tuple[Path, Any]], int]:
+    """The rewritten records to take over, works last, and how many stay behind.
+
+    A record is saved again under the id written in it, so that id must be the name
+    of its file; otherwise editing it here could write anywhere on the disk.
+    """
+
+    records: list[tuple[Path, Any]] = []
+    works: list[tuple[Path, Any]] = []
+    skipped = 0
+    for relative in _data_files(source):
+        payload = _read_json(source.data_dir / relative)
+        folder = relative.parts[0]
+        if len(relative.parts) == 1:
+            safe = isinstance(payload, dict)
+        else:
+            key = "story_id" if folder == "continuity" else "id"
+            safe = (
+                len(relative.parts) == 2
+                and isinstance(payload, dict)
+                and _SAFE_ID.fullmatch(relative.stem) is not None
+                and payload.get(key) == relative.stem
+            )
+        if safe and folder == "assets":
+            # The gallery cannot be shown when the job of a work is missing.
+            safe = (
+                rewriter.is_output(payload.get("path"))
+                and payload.get("media_type") in _MEDIA_TYPES
+                and payload.get("job_id") in job_ids
+            )
+        if not safe:
+            skipped += 1
+            continue
+        if folder == "batches":
+            _stop_batch(payload, job_ids)
+        entry = (relative.with_name(rewriter.text(relative.name)), rewriter.value(payload))
+        (works if folder == "assets" else records).append(entry)
+    return records + works, skipped
+
+
+def _stop_batch(payload: dict[str, Any], job_ids: set[str]) -> None:
+    """Startup generates whatever a batch still lacks; an imported one must not."""
+
+    items = payload.get("items")
+    complete = isinstance(items, list) and all(
+        isinstance(item, dict) and item.get("job_id") in job_ids for item in items
+    )
+    if not complete or payload.get("status") in {BATCH_STATUS_QUEUED, BATCH_STATUS_RUNNING}:
+        payload["cancellation_requested"] = True
 
 
 def _unquoted(value: str) -> str:
@@ -335,6 +441,14 @@ def _movable_models(
 
 
 def _check_source(source: StudioLayout, target: StudioLayout) -> None:
+    folders = [source.data_dir / name for name in _DATA_ENTRIES]
+    folders += [source.outputs_dir / name for name in (*_OUTPUT_FOLDERS, source.image_folder)]
+    for folder in folders:
+        if folder.is_symlink():
+            raise StudioManageError(
+                "unsupported_layout",
+                f"{folder} is a link, so its files would come from another place.",
+            )
     if source.data_dir.resolve() == target.data_dir.resolve():
         raise StudioManageError("same_studio", "This is the Studio that is running now.")
     if source.image_folder != target.image_folder:
@@ -383,10 +497,6 @@ def _new_loras(source: StudioLayout, target: StudioLayout) -> list[tuple[Path, i
     ]
 
 
-def _count_json(folder: Path) -> int:
-    return sum(1 for _ in folder.glob("[!.]*.json")) if folder.is_dir() else 0
-
-
 def plan_import(
     source_path: str | Path, target: StudioLayout, manifests: list[ModelManifest]
 ) -> ImportPlan:
@@ -396,33 +506,34 @@ def plan_import(
     _check_source(source, target)
     try:
         with hold_if_present(source.data_dir):
-            rows, _repository, temporary = _read_job_rows(source)
-            temporary.cleanup()
-            rewriter = _Rewriter(source, target)
-            for row in rows:
-                rewriter.learn_ids(row["id"], _job_outputs(row))
-            assets = source.data_dir / "assets"
-            works = new_works = missing = 0
-            for path in assets.glob("[!.]*.json") if assets.is_dir() else ():
-                works += 1
-                if not (target.data_dir / "assets" / rewriter.text(path.name)).exists():
-                    new_works += 1
-                try:
-                    recorded = json.loads(path.read_text(encoding="utf-8"))["path"]
-                    parts = split_recorded_path(recorded, source.recorded_prefixes)
-                except (OSError, ValueError, KeyError, TypeError):
-                    parts = None
-                if parts is None or not source.outputs_dir.joinpath(*parts).is_file():
-                    missing += 1
+            rows, reader, temporary = _read_job_rows(source)
+            try:
+                rewriter = _Rewriter(source, target)
+                for row in rows:
+                    rewriter.learn_ids(row["id"], _job_outputs(row))
+                jobs = _select_rows(rows, reader, rewriter)
+            finally:
+                temporary.cleanup()
+            records, skipped = _select_records(
+                source, rewriter, {row["id"] for row in jobs.finished}
+            )
+            works = [(path, record) for path, record in records if path.parts[0] == "assets"]
+            available = set(_output_files(source))
+            missing = sum(
+                Path(*(split_recorded_path(record["path"], target.recorded_prefixes) or ("",)))
+                not in available
+                for _, record in works
+            )
             outputs = _new_output_files(source, target)
             loras = _new_loras(source, target)
             return ImportPlan(
                 source=source,
-                works=works,
-                new_works=new_works,
-                projects=_count_json(source.data_dir / "projects"),
-                stories=_count_json(source.data_dir / "stories"),
-                unfinished_jobs=sum(row["status"] not in TERMINAL_JOB_STATUSES for row in rows),
+                works=len(works),
+                new_works=sum(not (target.data_dir / path).exists() for path, _ in works),
+                projects=sum(path.parts[0] == "projects" for path, _ in records),
+                stories=sum(path.parts[0] == "stories" for path, _ in records),
+                unfinished_jobs=jobs.unfinished,
+                unsafe_records=skipped + jobs.unsafe,
                 missing_files=missing,
                 copy_bytes=sum(size for _, size in outputs + loras),
                 loras=len(loras),
@@ -551,6 +662,8 @@ def _import_works(
     result = ImportResult()
     rows, reader, temporary = _read_job_rows(source)
     created = _Created()
+    repository: JobRepository | None = None
+    job_ids: list[str] = []
     try:
         rewriter = _Rewriter(source, target)
         for row in rows:
@@ -558,7 +671,13 @@ def _import_works(
 
         outputs = _new_output_files(source, target)
         loras = _new_loras(source, target)
-        records = list(_data_files(source))
+        jobs = _select_rows(rows, reader, rewriter)
+        records, skipped = _select_records(
+            source, rewriter, {row["id"] for row in jobs.finished}
+        )
+        result.unfinished_jobs = jobs.unfinished
+        result.unreadable_jobs = jobs.unreadable
+        result.unsafe_records = skipped + jobs.unsafe
         total = sum(size for _, size in outputs + loras)
         _require_space(target.outputs_dir, total)
 
@@ -581,46 +700,32 @@ def _import_works(
             done += size
             progress("files", done, total)
 
-        for index, relative in enumerate(records, start=1):
+        for index, (relative, payload) in enumerate(records, start=1):
             _stop_if(cancelled)
-            origin = source.data_dir / relative
-            destination = target.data_dir / relative.with_name(rewriter.text(relative.name))
+            if relative.parts[0] == "assets" and repository is None:
+                # A work without its job breaks the gallery of a running Studio.
+                created.folder(target.data_dir)
+                repository = JobRepository(target.data_dir / target.db_name)
+                job_ids = repository.insert_raw_rows(jobs.finished)
+            destination = target.data_dir / relative
             if not destination.exists():
                 created.folder(destination.parent)
-                payload = _read_json(origin)
-                if payload is None:
-                    copy_file_atomic(origin, destination)
-                else:
-                    write_json_atomic(destination, rewriter.value(payload))
+                write_json_atomic(destination, payload)
                 created.file(destination)
                 if relative.parts[0] == "assets":
                     result.works_added += 1
             progress("records", index, len(records))
-
-        finished = []
-        for row in rows:
-            if row["status"] not in TERMINAL_JOB_STATUSES:
-                # Importing a waiting job would start it here at the next launch.
-                result.unfinished_jobs += 1
-                continue
-            for column in ("request_json", "result_json"):
-                try:
-                    row[column] = json.dumps(
-                        rewriter.value(json.loads(row[column])), ensure_ascii=True
-                    ) if row[column] else row[column]
-                except (TypeError, ValueError, RecursionError):
-                    break
-            if reader.is_readable_row(row):
-                finished.append(row)
-            else:
-                result.unreadable_jobs += 1
-        _stop_if(cancelled)
-        created.folder(target.data_dir)
-        repository = JobRepository(target.data_dir / target.db_name)
-        result.jobs_added = repository.insert_raw_rows(finished)
+        if repository is None:
+            _stop_if(cancelled)
+            created.folder(target.data_dir)
+            repository = JobRepository(target.data_dir / target.db_name)
+            job_ids = repository.insert_raw_rows(jobs.finished)
+        result.jobs_added = len(job_ids)
         return result
     except BaseException:
         created.undo()
+        if repository is not None and job_ids:
+            repository.delete_rows(job_ids)
         raise
     finally:
         temporary.cleanup()

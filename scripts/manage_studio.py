@@ -199,6 +199,9 @@ def command_import(args: argparse.Namespace) -> int:
         print(f"  元のファイルがすでに無い作品: {plan.missing_files} 件")
     if plan.unfinished_jobs:
         print(f"  終わっていない生成 {plan.unfinished_jobs} 件は取り込みません。")
+    if plan.unsafe_records:
+        print(f"  取り込めない記録 {plan.unsafe_records} 件は外します"
+              "（保存先の外を指すものや、中身がそろわないもの）。")
     if plan.models:
         names = "、".join(move.manifest.display_name for move in plan.models)
         size = _size(sum(move.size_bytes for move in plan.models))
@@ -210,7 +213,8 @@ def command_import(args: argparse.Namespace) -> int:
         if plan.settings.kept:
             print(f"  こちらの値を残す設定: {', '.join(plan.settings.kept)}")
         if plan.settings.skipped:
-            print(f"  引き継がない設定（必要なら .env に書いてください）: {', '.join(plan.settings.skipped)}")
+            print("  引き継がない設定（必要なら .env に書いてください）: "
+                  f"{', '.join(plan.settings.skipped)}")
     if not _confirm("取り込みますか？", args.yes):
         print("何も変えていません。")
         return 1

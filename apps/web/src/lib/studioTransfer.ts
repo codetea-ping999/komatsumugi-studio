@@ -24,6 +24,7 @@ export type ImportPlan = {
   stories: number;
   loras: number;
   unfinished_jobs: number;
+  unsafe_records: number;
   missing_files: number;
   copy_bytes: number;
   free_bytes: number;
