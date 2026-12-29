@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { useT } from "../i18n";
 import {
   defaultViewState, describeViewState, loadSavedViews, makeViewId, persistSavedViews, sameViewState,
@@ -12,6 +13,7 @@ export function GalleryViewsPanel({ value, apply }: {
 }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
+  const backdrop = useBackdropClose(() => dialog.current?.close());
   const [views, setViews] = useState<SavedGalleryView[]>(() => loadSavedViews());
   const [name, setName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -54,7 +56,7 @@ export function GalleryViewsPanel({ value, apply }: {
       {t("保存ビュー")} <strong>{views.length}</strong>
     </button>
     <dialog ref={dialog} className="gallery-editor gallery-editor--wide" aria-labelledby="views-heading"
-      onCancel={() => dialog.current?.close()}>
+      onCancel={() => dialog.current?.close()} {...backdrop}>
       <form onSubmit={event => event.preventDefault()}>
         <div className="gallery-actions">
           <h2 id="views-heading">{t("保存ビュー")}</h2>

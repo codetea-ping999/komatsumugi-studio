@@ -53,34 +53,7 @@ function stubIntersectionObserver() {
   return observers;
 }
 
-function stubReducedMotion(matches: boolean) {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn((query: string) => ({
-      matches: query === "(prefers-reduced-motion: reduce)" ? matches : false,
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  );
-}
-
 describe("MediaPreview", () => {
-  it("renders a storyboard GIF thumbnail as an image", () => {
-    const { container } = render(
-      <OutputThumbnail mediaType="video" outputPath={storyboardGif} />,
-    );
-
-    expect(container.querySelector("video")).toBeNull();
-    expect(container.querySelector("img")?.getAttribute("src")).toMatch(
-      /\/outputs\/videos\/storyboard_scene_1\.gif$/,
-    );
-  });
-
   it("renders a storyboard GIF stage preview as an image with alt text", () => {
     const { container, getByRole } = render(
       <StagePreview
@@ -176,10 +149,10 @@ describe("MediaPreview", () => {
     expect(queryByRole("alert")).toBeNull();
   });
 
-  // #448: storyboard GIFs kept animating for users who asked for reduced motion.
-  describe("under prefers-reduced-motion: reduce", () => {
+  // Fast cuts between storyboard frames make some people feel sick (#448 covered
+  // only those who had asked their system for reduced motion).
+  describe("GIFs never start on their own", () => {
     it("shows a still frame instead of an autoplaying GIF thumbnail", () => {
-      stubReducedMotion(true);
       const { container } = render(
         <OutputThumbnail mediaType="video" outputPath={storyboardGif} />,
       );
@@ -189,7 +162,6 @@ describe("MediaPreview", () => {
     });
 
     it("shows a still stage frame until the user plays the animation", async () => {
-      stubReducedMotion(true);
       const user = userEvent.setup();
       const { container } = render(
         <StagePreview
@@ -213,7 +185,6 @@ describe("MediaPreview", () => {
     });
 
     it("defers fetching the still frame until the thumbnail nears the viewport", () => {
-      stubReducedMotion(true);
       stubImage();
       const observers = stubIntersectionObserver();
       render(<OutputThumbnail mediaType="video" outputPath={storyboardGif} />);
@@ -231,7 +202,6 @@ describe("MediaPreview", () => {
     });
 
     it("fetches the still frame immediately when IntersectionObserver is unavailable", () => {
-      stubReducedMotion(true);
       stubImage();
       vi.stubGlobal("IntersectionObserver", undefined);
       render(<OutputThumbnail mediaType="video" outputPath={storyboardGif} />);
@@ -241,7 +211,6 @@ describe("MediaPreview", () => {
     });
 
     it("shows an accessible error when the stage still frame fails to load", () => {
-      stubReducedMotion(true);
       stubImage();
       vi.stubGlobal("IntersectionObserver", undefined);
       const { container } = render(
@@ -261,7 +230,6 @@ describe("MediaPreview", () => {
     });
 
     it("shows a text fallback when a thumbnail still frame fails to load", () => {
-      stubReducedMotion(true);
       stubImage();
       vi.stubGlobal("IntersectionObserver", undefined);
       const { container } = render(
@@ -275,7 +243,6 @@ describe("MediaPreview", () => {
     });
 
     it("treats GIF URLs with a query string or fragment as GIFs", () => {
-      stubReducedMotion(true);
       const { container } = render(
         <OutputThumbnail
           mediaType="video"
@@ -288,7 +255,6 @@ describe("MediaPreview", () => {
     });
 
     it("leaves still images unchanged", () => {
-      stubReducedMotion(true);
       const { container } = render(
         <OutputThumbnail mediaType="image" outputPath="outputs/images/still.png" />,
       );
@@ -296,22 +262,6 @@ describe("MediaPreview", () => {
       expect(container.querySelector("img")?.getAttribute("src")).toMatch(/still\.png$/);
       expect(container.querySelector("canvas")).toBeNull();
     });
-  });
-
-  it("keeps animating GIFs when reduced motion is not requested", () => {
-    stubReducedMotion(false);
-    const { container } = render(
-      <StagePreview
-        mediaType="video"
-        outputPath={storyboardGif}
-        title="Scene 1 storyboard"
-        subtitle="storyboard-video"
-      />,
-    );
-
-    expect(container.querySelector("img")?.getAttribute("src")).toMatch(/storyboard_scene_1\.gif$/);
-    expect(container.querySelector("canvas")).toBeNull();
-    expect(screen.queryByRole("button", { name: "再生する" })).toBeNull();
   });
 });
 

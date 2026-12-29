@@ -37,11 +37,13 @@ from core.auto_tags import (
 from apps.api.export_paths import resolve_export_dir, sanitize_export_name
 from bootstrap import ApplicationServices
 from core.assets import Asset
+from core.favorites import FavoriteCount, summarize_favorites
 from core.audio_conditioning import inspect_wav_reference
 from core.jobs import JobRecord
 from core.quality import calibrate_quality_report
 from core.reference_capabilities import MissingReferenceAssetError, UnsupportedReferenceError
-from core.schemas import GenerationRequest
+from core.related_works import RelatedReason, find_related_works
+from core.schemas import GenerationRequest, MediaType
 from core.storage.repositories.job_repository import JobRecordDecodeError
 
 router = APIRouter(prefix="/gallery", tags=["gallery"])
@@ -170,6 +172,27 @@ class SetFavoriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     favorite: StrictBool
+
+
+class FavoriteCountResponse(BaseModel):
+    name: str
+    favorites: int = Field(ge=0)
+    works: int = Field(ge=0)
+
+
+class FavoritePromptResponse(BaseModel):
+    asset_id: str
+    prompt: str
+
+
+class FavoriteInsightsResponse(BaseModel):
+    """What the favorite works of one media type have in common."""
+
+    favorite_total: int = Field(ge=0)
+    work_total: int = Field(ge=0)
+    models: list[FavoriteCountResponse]
+    words: list[FavoriteCountResponse]
+    prompts: list[FavoritePromptResponse]
 
 
 class AutoTagRulesPayload(BaseModel):
@@ -939,6 +962,31 @@ def update_gallery_tags(
     return _serialize_gallery_item(updated, services)
 
 
+@router.get("/favorites/insights", response_model=FavoriteInsightsResponse)
+def get_favorite_insights(
+    media_type: MediaType,
+    services: ApplicationServices = Depends(get_services),
+) -> FavoriteInsightsResponse:
+    insights = summarize_favorites(services.asset_repository.list_all(media_type=media_type))
+
+    def rows(counts: list[FavoriteCount]) -> list[FavoriteCountResponse]:
+        return [
+            FavoriteCountResponse(name=row.name, favorites=row.favorites, works=row.works)
+            for row in counts
+        ]
+
+    return FavoriteInsightsResponse(
+        favorite_total=insights.favorite_total,
+        work_total=insights.work_total,
+        models=rows(insights.models),
+        words=rows(insights.words),
+        prompts=[
+            FavoritePromptResponse(asset_id=item.id, prompt=item.prompt)
+            for item in insights.prompts
+        ],
+    )
+
+
 @router.put("/{asset_id}/favorite", response_model=GalleryItemResponse)
 def set_gallery_favorite(
     asset_id: str,
@@ -1016,6 +1064,30 @@ def get_gallery_asset(
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
     return _serialize_gallery_detail(asset, services)
+
+
+class RelatedWorkResponse(BaseModel):
+    item: GalleryItemResponse
+    reason: RelatedReason
+
+
+@router.get("/{asset_id}/related", response_model=list[RelatedWorkResponse])
+def get_related_works(
+    asset_id: str,
+    limit: int = Query(12, ge=1, le=48),
+    services: ApplicationServices = Depends(get_services),
+) -> list[RelatedWorkResponse]:
+    source = services.asset_repository.get(asset_id)
+    if source is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
+    lookup = _build_job_to_batch_map(services)
+    return [
+        RelatedWorkResponse(
+            item=_serialize_gallery_item(row.asset, services, batch_lookup=lookup),
+            reason=row.reason,
+        )
+        for row in find_related_works(source, services.asset_repository.list_all(), limit=limit)
+    ]
 
 
 @router.post(

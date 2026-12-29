@@ -44,7 +44,7 @@ it("likes a work from the library and narrows the list to favorites", async () =
   });
   const onFavoriteChange = vi.fn();
   render(<GalleryBrowser media="image" mediaLabel="画像" projectName={null} projectId="" recent={[]}
-    selectedAssetId={null} onSelect={vi.fn()} disabled={false} onSaved={vi.fn()} onFavoriteChange={onFavoriteChange} />);
+    selectedAssetId={null} onSelect={vi.fn()} disabled={false} onSaved={vi.fn()} onFavoriteChange={onFavoriteChange} onOpenWork={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "「夏の海辺」のお気に入り" }));
   await waitFor(() => expect(onFavoriteChange).toHaveBeenCalledWith("asset-1", true));
   const filter = await screen.findByRole("button", { name: "お気に入りのみ 1" });

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { useT } from "../i18n";
 import { bulkUpdateGalleryTags, type BulkTagMode, type TagOperationResponse } from "../lib/galleryApi";
 import "./GalleryBrowser.css";
@@ -18,6 +19,7 @@ export function GalleryBulkBar({ assetIds, clearSelection, done }: {
   const [add, setAdd] = useState("");
   const [remove, setRemove] = useState("");
   const [busy, setBusy] = useState(false);
+  const backdrop = useBackdropClose(() => { if (!busy) dialog.current?.close(); });
   const [error, setError] = useState("");
 
   const count = assetIds.length;
@@ -57,7 +59,7 @@ export function GalleryBulkBar({ assetIds, clearSelection, done }: {
       <button type="button" className="secondary-button" onClick={clearSelection}>{t("選択を解除")}</button>
     </div>
     <dialog ref={dialog} className="gallery-editor" aria-labelledby="bulk-heading"
-      onCancel={event => busy ? event.preventDefault() : dialog.current?.close()}>
+      onCancel={event => busy ? event.preventDefault() : dialog.current?.close()} {...backdrop}>
       <form onSubmit={event => { event.preventDefault(); void execute(); }}>
         <h2 id="bulk-heading">{t("タグを一括編集")}</h2>
         <label className="field-group">

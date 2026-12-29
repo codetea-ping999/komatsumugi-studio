@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { useT } from "../i18n";
 import {
   applyAutoTagRules, getAutoTagRules, putAutoTagRules,
@@ -29,6 +30,7 @@ export function AutoTagRulesPanel({ media, projectId, refresh }: {
   const [rules, setRules] = useState<AutoTagRule[]>([]);
   const [preview, setPreview] = useState<AutoTagApplyResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const backdrop = useBackdropClose(() => { if (!busy) dialog.current?.close(); });
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -93,7 +95,7 @@ export function AutoTagRulesPanel({ media, projectId, refresh }: {
       {t("自動タグのルール")} <strong>{rules.length}</strong>
     </button>
     <dialog ref={dialog} className="gallery-editor gallery-editor--wide" aria-labelledby="autotag-heading"
-      onCancel={event => busy ? event.preventDefault() : dialog.current?.close()}>
+      onCancel={event => busy ? event.preventDefault() : dialog.current?.close()} {...backdrop}>
       <form onSubmit={event => event.preventDefault()}>
         <div className="gallery-actions">
           <h2 id="autotag-heading">{t("自動タグのルール")}</h2>

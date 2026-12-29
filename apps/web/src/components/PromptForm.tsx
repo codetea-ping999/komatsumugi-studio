@@ -28,6 +28,7 @@ import type {
   VideoPreset,
 } from "./promptFormTypes";
 import { CharacterComposer } from "./CharacterComposer";
+import { FavoriteSuggestions } from "./FavoriteSuggestions";
 import { forgetReplaced } from "../lib/characters";
 import { PromptOrganizer } from "./PromptOrganizer";
 import { useT } from "../i18n";
@@ -1674,6 +1675,17 @@ export function PromptForm({
           />
         ) : null}
         {renderPromptSection()}
+        {isSpeech ? null : (
+          <FavoriteSuggestions
+            mediaType={mediaType}
+            prompt={formValues.prompt}
+            modelId={formValues.modelId}
+            modelOptions={modelOptions}
+            disabled={disabled}
+            onPrompt={(prompt) => setFieldValue("prompt", prompt)}
+            onModel={handleModelChange}
+          />
+        )}
         {renderPromptOrganizer()}
         {isSpeech
           ? null

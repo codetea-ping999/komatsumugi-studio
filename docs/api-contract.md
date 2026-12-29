@@ -787,6 +787,20 @@ export と download は、素材の記録はあるのにファイルが無いと
 一覧要素です。同じ値を送り直しても結果は変わりません。`updated_at` は変えないので、一覧の並びは動きません。
 `GET /gallery/browse` は `favorite=true` でお気に入りだけに絞り込み、`favorite_count` でその件数を返します。
 
+### GET /gallery/favorites/insights
+
+Query の `media_type`（必須）について、お気に入りに多いモデル（`models`）、言葉（`words`）、お気に入りのプロンプト
+（`prompts`、新しい順に最大 8 件）を返します。`models` と `words` の要素は `{"name", "favorites", "works"}` です。
+言葉は同じプロンプトの別テイクを 1 回として数え、2 件以上のお気に入りに出て、ほかの作品より多く使われたものだけです。
+読み上げ（`text-to-speech`）の文章は言葉とプロンプトに含めません。
+
+### GET /gallery/{asset_id}/related
+
+その作品に関連する作品を、種類（画像・動画・3D など）をまたいで近い順に返します。`limit` は 1〜48（既定 12）です。
+要素は `{"item": 一覧要素, "reason": "character" | "take" | "tag" | "words"}` で、`reason` は同じキャラクターのタグ、
+同じ元作品からの別テイク、同じタグ、似た言葉のうち最も強い理由です。画像の中身は見ていません。
+作品がなければ 404 です。
+
 ### PATCH /gallery/{asset_id}/project
 
 Request:

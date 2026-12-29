@@ -64,23 +64,6 @@ function stubBatch(items: BatchItem[]) {
   }));
 }
 
-function stubMotion(initial: boolean) {
-  const listeners = new Set<() => void>();
-  const query = {
-    matches: initial,
-    media: "(prefers-reduced-motion: reduce)",
-    addEventListener: vi.fn((_type: string, listener: () => void) => listeners.add(listener)),
-    removeEventListener: vi.fn((_type: string, listener: () => void) => listeners.delete(listener)),
-  };
-  vi.stubGlobal("matchMedia", vi.fn(() => query));
-  return (matches: boolean) => {
-    act(() => {
-      query.matches = matches;
-      listeners.forEach((listener) => listener());
-    });
-  };
-}
-
 class FakeImage {
   static instances: FakeImage[] = [];
   onload: (() => void) | null = null;
@@ -112,7 +95,6 @@ afterEach(() => {
 
 describe("MatrixPanel polling", () => {
   it("keeps updating a running batch after one failed read", async () => {
-    stubMotion(false);
     const running = { ...makeBatch([makeItem({ status: "running" })]), status: "running" };
     let reads = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -139,7 +121,6 @@ describe("MatrixPanel polling", () => {
   });
 
   it("stops asking for a batch the server says does not exist", async () => {
-    stubMotion(false);
     const running = { ...makeBatch([makeItem({ status: "running" })]), status: "running" };
     let reads = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -163,8 +144,7 @@ describe("MatrixPanel polling", () => {
 });
 
 describe("MatrixPanel GIF previews", () => {
-  it("shows static canvases in both surfaces under reduced motion, with no playback control", async () => {
-    stubMotion(true);
+  it("keeps GIFs still in both surfaces until the enlarged one is played", async () => {
     const { user, container } = await showBatch([makeItem()]);
     const thumb = screen.getByRole("button", { name: "Firstを拡大表示" });
     expect(within(thumb).getByRole("img", { name: "First" }).tagName).toBe("CANVAS");
@@ -173,26 +153,11 @@ describe("MatrixPanel GIF previews", () => {
     await user.click(thumb);
     expect(screen.getByRole("img", { name: "First の拡大プレビュー" }).tagName).toBe("CANVAS");
     expect(container.querySelector(".matrix-inspector__media img")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Play animation|Show still frame/ })).toBeNull();
-  });
-
-  it("keeps GIF animation and PNG previews as images at normal motion preference", async () => {
-    stubMotion(false);
-    const { user, container } = await showBatch([
-      makeItem(),
-      makeItem({ id: "png", index: 1, label: "PNG", output_path: "outputs/still.png" }),
-    ]);
-    expect(screen.getByRole("img", { name: "First" }).tagName).toBe("IMG");
-    await user.click(screen.getByRole("button", { name: "Firstを拡大表示" }));
+    await user.click(screen.getByRole("button", { name: "再生する" }));
     expect(screen.getByRole("img", { name: "First の拡大プレビュー" }).tagName).toBe("IMG");
-    await user.click(screen.getByRole("button", { name: "PNGを拡大表示" }));
-    expect(screen.getByRole("img", { name: "PNG" }).tagName).toBe("IMG");
-    expect(screen.getByRole("img", { name: "PNG の拡大プレビュー" }).tagName).toBe("IMG");
-    expect(container.querySelector("canvas")).toBeNull();
   });
 
   it("uses preview_path ahead of output_path when choosing image or GIF", async () => {
-    stubMotion(true);
     const { user } = await showBatch([
       makeItem({ preview_path: "outputs/still.png", output_path: "outputs/animated.gif" }),
       makeItem({
@@ -213,22 +178,7 @@ describe("MatrixPanel GIF previews", () => {
     expect(screen.getByRole("img", { name: "Second の拡大プレビュー" }).tagName).toBe("CANVAS");
   });
 
-  it("updates both surfaces when the motion preference changes live", async () => {
-    const setMotion = stubMotion(false);
-    const { user } = await showBatch([makeItem()]);
-    await user.click(screen.getByRole("button", { name: "Firstを拡大表示" }));
-    expect(screen.getByRole("img", { name: "First" }).tagName).toBe("IMG");
-    expect(screen.getByRole("img", { name: "First の拡大プレビュー" }).tagName).toBe("IMG");
-    setMotion(true);
-    expect(screen.getByRole("img", { name: "First" }).tagName).toBe("CANVAS");
-    expect(screen.getByRole("img", { name: "First の拡大プレビュー" }).tagName).toBe("CANVAS");
-    setMotion(false);
-    expect(screen.getByRole("img", { name: "First" }).tagName).toBe("IMG");
-    expect(screen.getByRole("img", { name: "First の拡大プレビュー" }).tagName).toBe("IMG");
-  });
-
   it("clears a failed still-frame load when selecting another GIF", async () => {
-    stubMotion(true);
     vi.stubGlobal("Image", FakeImage);
     vi.stubGlobal("IntersectionObserver", undefined);
     const { user } = await showBatch([
@@ -242,10 +192,10 @@ describe("MatrixPanel GIF previews", () => {
       .find((image) => image.src.endsWith("first.gif") && image.onerror);
     expect(firstInspectorImage).toBeTruthy();
     act(() => firstInspectorImage?.onerror?.());
-    expect(within(screen.getByRole("region", { name: "First" })).getByText("プレビューなし")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "First" })).getByRole("alert")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Secondを拡大表示" }));
-    expect(within(screen.getByRole("region", { name: "Second" })).queryByText("プレビューなし")).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Second" })).queryByRole("alert")).toBeNull();
     expect(screen.getByRole("img", { name: "Second の拡大プレビュー" }).tagName).toBe("CANVAS");
     expect(within(screen.getByRole("button", { name: "Secondを拡大表示" })).getByRole("img", { name: "Second" }).tagName).toBe("CANVAS");
   });

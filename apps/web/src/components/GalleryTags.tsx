@@ -1,21 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { useReturnFocus } from "../hooks/useReturnFocus";
 import { useT } from "../i18n";
+import { groupOf, groups, tagLabel } from "../lib/tagGroups";
 import "./GalleryBrowser.css";
-
-const groups = [
-  { prefix: "character:", title: "キャラクター" },
-  { prefix: "category:", title: "カテゴリ" },
-  { prefix: "", title: "自由タグ" },
-] as const;
-
-function groupOf(tag: string) {
-  return groups.find(group => tag.startsWith(group.prefix))!;
-}
-
-function label(tag: string) {
-  return tag.slice(groupOf(tag).prefix.length);
-}
 
 export function TagEditor({ tags: initial, title, counts, suggestions = [], close, persist }: {
   tags?: string[];
@@ -28,10 +16,17 @@ export function TagEditor({ tags: initial, title, counts, suggestions = [], clos
   const pending = useRef<AbortController | null>(null);
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [fields, setFields] = useState(() => groups.map(group =>
-    (initial ?? []).filter(tag => groupOf(tag) === group).map(label).join(", ")));
+  const [saved] = useState(() => groups.map(group =>
+    (initial ?? []).filter(tag => groupOf(tag) === group).map(tagLabel).join(", ")));
+  const [fields, setFields] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const backdrop = useBackdropClose(() => {
+    if (busy) return;
+    if (fields.every((field, i) => field === saved[i])) close();
+    // A stray press must not throw away typed tags.
+    else setError(t("変更したタグはまだ保存していません。「タグを保存」か「キャンセル」を押してください。"));
+  });
   useReturnFocus();
   useEffect(() => {
     const node = dialog.current!;
@@ -66,7 +61,7 @@ export function TagEditor({ tags: initial, title, counts, suggestions = [], clos
   }
 
   return <dialog ref={dialog} aria-labelledby="tag-heading" className="gallery-editor"
-    onCancel={event => busy ? event.preventDefault() : close()}>
+    onCancel={event => busy ? event.preventDefault() : close()} {...backdrop}>
     <form onSubmit={event => { event.preventDefault(); void save(); }}>
       <h2 id="tag-heading">{t("タグを編集")}</h2>
       <p>{title}</p>
@@ -78,10 +73,10 @@ export function TagEditor({ tags: initial, title, counts, suggestions = [], clos
         </label>
         <div className="gallery-chips">
           {[...new Set([...suggestions, ...Object.keys(counts)])]
-            .filter(tag => groupOf(tag) === group && !values[i].includes(label(tag)))
+            .filter(tag => groupOf(tag) === group && !values[i].includes(tagLabel(tag)))
             .slice(0, 8).map(tag => <button type="button" key={tag} disabled={busy}
               title={suggestions.includes(tag) ? t("最近使ったタグ") : undefined}
-              onClick={() => change(i, [...values[i], label(tag)].join(", "))}>+ {label(tag)}</button>)}
+              onClick={() => change(i, [...values[i], tagLabel(tag)].join(", "))}>+ {tagLabel(tag)}</button>)}
         </div>
       </div>)}
       {error && <p role="alert">{error}</p>}
@@ -102,10 +97,10 @@ export function TagChip({ tag, count, tags, filter }: {
     const t = useT();
     const active = tags.includes(tag);
     return <button key={tag} type="button" aria-pressed={active}
-      aria-label={t(groupOf(tag).title) + " · " + label(tag)}
-      title={t(groupOf(tag).title) + " · " + label(tag)}
+      aria-label={t(groupOf(tag).title) + " · " + tagLabel(tag)}
+      title={t(groupOf(tag).title) + " · " + tagLabel(tag)}
       onClick={() => filter(active ? tags.filter(value => value !== tag) : [...tags, tag])}>
-      {active ? "✓ " : "#"}{label(tag)} {count !== undefined && <small>{count}</small>}
+      {active ? "✓ " : "#"}{tagLabel(tag)} {count !== undefined && <small>{count}</small>}
     </button>;
   }
 
@@ -130,7 +125,7 @@ export function TagFilters({ data, tags, untagged, counts, filter, cover, childr
     {tags.length > 0 && <div className="gallery-topic">
       {cover}
       <div>
-        <h3>{tags.map(tag => "#" + label(tag)).join(" · ")}</h3>
+        <h3>{tags.map(tag => "#" + tagLabel(tag)).join(" · ")}</h3>
         {data && <strong>{t("{count} 件", { count: data.total })}</strong>}
       </div>
     </div>}

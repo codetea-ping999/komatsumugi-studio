@@ -8,7 +8,6 @@ import {
   isTextAsset,
   type GalleryMediaType,
 } from "../studio";
-import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
 import { excerptFromMarkdown, useTextAssetContent } from "../lib/textAssetPreview";
 import { renderMarkdownLite } from "../lib/markdownLite";
 import { useT } from "../i18n";
@@ -171,12 +170,9 @@ export function MotionSafeGif({
   allowPlayback?: boolean;
 }) {
   const t = useT();
-  const prefersReducedMotion = usePrefersReducedMotion();
+  // Never starts on its own, whatever the system setting: fast cuts between
+  // storyboard frames make some people feel sick.
   const [isPlaying, setIsPlaying] = useState(false);
-
-  if (!prefersReducedMotion) {
-    return <img src={src} alt={alt} loading="lazy" />;
-  }
 
   return (
     <>

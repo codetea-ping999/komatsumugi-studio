@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { StagePreview } from "./MediaPreview";
+import { CopyPromptButton } from "./CopyPromptButton";
 import { FavoriteButton, type FavoriteChange } from "./FavoriteButton";
 import { ImageTakeComparison } from "./ImageTakeComparison";
 import { Model3DFactsPanel } from "./Model3DFacts";
@@ -164,6 +165,7 @@ export function AssetDetailPanel({
           <ImageTakeComparison detail={detail} sourceId={detail.parent_asset_id} />
         )}
         <FavoriteButton item={detail} onChange={onFavoriteChange} />
+        <CopyPromptButton prompt={detail.prompt} />
         <div className="asset-actions">
           <button
             type="button"

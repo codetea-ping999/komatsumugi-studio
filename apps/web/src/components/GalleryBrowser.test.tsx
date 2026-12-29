@@ -7,10 +7,10 @@ vi.mock("../studioClient", () => ({ requestJson: vi.fn(), createOutputUrl: () =>
 const request = vi.mocked(requestJson);
 const item = { asset_id: "asset-1", prompt: "夏の海辺", media_type: "image", tags: ["character:アオ", "category:風景"] };
 const page = { items: [item], total: 25, tag_counts: { "character:アオ": 12, "category:風景": 20 }, untagged_count: 2 };
-function setup(disabled = false) {
+function setup(disabled = false, onOpenWork = vi.fn()) {
   const saved = vi.fn();
   render(<GalleryBrowser media="image" mediaLabel="画像" projectName="作品集" projectId="p"
-    recent={[]} selectedAssetId={null} onSelect={vi.fn()} disabled={disabled} onSaved={saved} onFavoriteChange={vi.fn()} />);
+    recent={[]} selectedAssetId={null} onSelect={vi.fn()} disabled={disabled} onSaved={saved} onFavoriteChange={vi.fn()} onOpenWork={onOpenWork} />);
   return saved;
 }
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -100,29 +100,35 @@ it("allows retry and disables editing during asset operations", async () => {
   expect((await screen.findByText("タグを編集")).hasAttribute("disabled")).toBe(true);
 });
 
-it("opens a viewer, navigates by keyboard and follows tags to related works", async () => {
+it("opens a picture as its own page with the works around it", async () => {
+  request.mockResolvedValue({ ...page, items: [item, { ...item, asset_id: "second", prompt: "夜の海" }] });
+  const open = vi.fn();
+  setup(false, open);
+  fireEvent.click(await screen.findByText("夜の海"));
+  expect(open).toHaveBeenCalledWith("second", ["asset-1", "second"]);
+});
+
+it("closes a dialog from outside, but keeps typed tags", async () => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
-  request.mockResolvedValueOnce({ ...page, items: [item, {
-    ...item, asset_id: "second", batch_label: "夜景案", project_name: "作品集",
-    model_id: "local-sdxl", prompt: "夜の海\n遠くの灯台",
-  }] })
-    .mockResolvedValue({ ...page, related_counts: { "category:風景": 3 } });
+  request.mockResolvedValue(page);
   setup();
-  fireEvent.click(await screen.findByText(item.prompt));
-  const dialog = screen.getByRole("dialog");
-  fireEvent.keyDown(dialog, { key: "ArrowRight" });
-  expect(within(dialog).getByRole("heading", { name: "夜景案" })).toBeTruthy();
-  expect(within(dialog).getByText("作品集")).toBeTruthy();
-  const provenance = within(dialog).getByText("生成情報").closest("details");
-  expect(provenance).toBeTruthy();
-  provenance!.open = true;
-  expect(within(dialog).getByText("local-sdxl")).toBeTruthy();
-  expect(within(dialog).getByText("夜の海 遠くの灯台")).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole("button", { name: "キャラクター · アオ" }));
+  const pressOutside = () => {
+    const dialog = screen.getByRole("dialog");
+    fireEvent.pointerDown(dialog, { clientX: 5, clientY: 5 });
+    fireEvent.click(dialog, { clientX: 5, clientY: 5 });
+  };
+  fireEvent.click(await screen.findByText("タグを編集"));
+  // A drag that starts in a field and ends outside is not a press outside.
+  fireEvent.pointerDown(screen.getByLabelText("自由タグ"));
+  fireEvent.click(screen.getByRole("dialog"), { clientX: 5, clientY: 5 });
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("自由タグ"), { target: { value: "海" } });
+  pressOutside();
+  expect(screen.getByRole("alert").textContent).toContain("まだ保存していません");
+  fireEvent.change(screen.getByLabelText("自由タグ"), { target: { value: "" } });
+  pressOutside();
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(await screen.findByText("関連タグ")).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "#アオ" })).toBeTruthy();
 });
 
 it("applies the search dialog only on submit", async () => {
