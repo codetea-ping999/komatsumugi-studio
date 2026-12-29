@@ -68,6 +68,8 @@ Python 3.15 以降（`torch~=2.10.0` の配布物がない）、Node.js 20.19 �
 [docs/release/install-from-artifact.md](docs/release/install-from-artifact.md) にあります。
 v1.0.0 から更新する場合は、別のフォルダに入れて作品をコピーで移します。手順は
 [docs/release/upgrade-from-v1.0.md](docs/release/upgrade-from-v1.0.md) にあります。
+v1.1.0 以降の更新、別の PC への引っ越し、アンインストールは
+[docs/release/manage-studio.md](docs/release/manage-studio.md) を参照してください。
 
 起動スクリプトはルートの `.env` にある `API_PORT` と `WEB_PORT` をそろえて
 利用し、ブラウザを開きます。失敗時は表示された API / Web ログを確認してください。
@@ -308,6 +310,7 @@ creative-ai-studio/
 - [Release Runbook](docs/release/runbook.md) - 版数の扱いとリリース手順
 - [Install from Artifact](docs/release/install-from-artifact.md) - 配布物からの導入手順
 - [Upgrade from v1.0](docs/release/upgrade-from-v1.0.md) - v1.0.0 から作品を移す手順
+- [Update, move or uninstall](docs/release/manage-studio.md) - 更新・引っ越し・アンインストール
 - [Install on WSL2](docs/release/install-wsl2.md) - Windows の WSL2 に配布物を入れる手順（試験的）
 - [Validation Window](docs/release/validation-window.md) - RC を実機で検証する手順と所見の記録
 - [CHANGELOG](CHANGELOG.md) - リリースごとの利用者向け変更点

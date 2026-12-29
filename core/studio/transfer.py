@@ -257,7 +257,7 @@ def _is_local_address(value: str) -> bool:
 
 
 def _is_machine_setting(name: str, value: str) -> bool:
-    if name in _NETWORK_SETTINGS or name.startswith("ALLOW_") or name.startswith(("OUTPUT_", "MODELS_")):
+    if name in _NETWORK_SETTINGS or name.startswith(("ALLOW_", "OUTPUT_", "MODELS_")):
         return True
     if name in {"DB_PATH", "LORA_ROOT"} or name.endswith(("_PATH", "_DIR", "_ROOT")):
         return True
