@@ -117,6 +117,7 @@ opt-in の機能です。動作の約束はありません。
 | Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です。v1.1.0 の最後の候補版 rc.10 を 1 台（RTX 3090 24GB）で確かめました。手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md) です |
 | SDXL Image | 画面の「ダウンロード…」から取得できます |
 | Anime SDXL（Animagine XL 4.0） | 画面の「ダウンロード…」から取得できます。本物の重みでの確認はまだです |
+| かんたん創作 | v1.1.1 で加えました。登録したキャラクターと画風などを選んで、画像のプロンプトを作ります。本物の重みでの生成は未確認です |
 | LoRA | 自分で `models/loras/` に置きます。必要な `peft` は `requirements.txt` に入っています |
 | FLUX.1-dev Image | 画面から取得できますが、先に Hugging Face での利用条件への同意とサインインが必要。非商用ライセンスです。negative prompt は使われません。Apple M1 Max での実測は未実施です |
 | MusicGen Melody / Medium / Long-form | Melody は画面から取得できます（非商用ライセンス）。Medium と Long-form は画面から取得できず、手動の配置が必要です |
