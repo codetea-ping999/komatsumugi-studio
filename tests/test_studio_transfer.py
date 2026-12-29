@@ -6,6 +6,7 @@ import hashlib
 import json
 import shutil
 import sqlite3
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -29,7 +30,7 @@ def make_studio(root: Path, *, version: str = "1.1.0", env: str = "") -> Path:
     (root / "scripts" / "run_studio.sh").write_text("")
     (root / "VERSION").write_text(version + "\n")
     (root / ".env.example").write_text(
-        "API_PORT=8000\nLOG_LEVEL=INFO\nDB_PATH=./data/jobs.db\nAPI_HOST=127.0.0.1\n"
+        "API_PORT=8000\nLOG_LEVEL=INFO\nMAX_CACHED_MODELS=1\nDB_PATH=./data/jobs.db\nAPI_HOST=127.0.0.1\n"
     )
     if env:
         (root / ".env").write_text(env)
@@ -262,6 +263,49 @@ def test_settings_follow_without_paths_or_network_exposure(old: Path, new: Path)
     plan = plan_import(old, studio_layout(new), [])
     assert plan.settings.kept == ("LOG_LEVEL",)
     assert "API_HOST" in plan.settings.skipped and "ALLOW_UNSAFE_API_BIND" in plan.settings.skipped
+
+
+def test_settings_from_someone_else_cannot_run_anything(
+    old: Path, new: Path, tmp_path: Path
+) -> None:
+    add_work(old, "job_a")
+    canary = tmp_path / "ran"
+    (old / ".env.example").write_text("PATH=\nWEB_TITLE=\n")  # the source's list is not trusted
+    hostile = {
+        "WEB_TITLE": f"x$(touch {canary})",
+        "WEB_B": f"x;touch {canary}",
+        "LOG_LEVEL": f"x;touch {canary}",
+        "MAX_CACHED_MODELS": f"`touch {canary}`",
+        "API_PORT": f"'8'$(touch {canary})'8'",
+        "PATH": "evil",
+        "PYTHONSTARTUP": "evil.py",
+        "BASH_ENV": "evil.sh",
+        "ALLOW_CLOUD_PROVIDERS": "true",
+        "ALLOW_REMOTE_TEXT_ENDPOINTS": "true",
+        "LOCAL_PROMPT_LLM_URL": "http://127.0.0.1@evil.example/v1",
+        "VOICEVOX_BASE_URL": '"http://127.0.0.1:50099"  ',
+    }
+    (old / ".env").write_text("".join(f"{key}={value}\n" for key, value in hostile.items()))
+    with (new / ".env.example").open("a") as example:
+        example.write("LOCAL_PROMPT_LLM_URL=\nALLOW_CLOUD_PROVIDERS=false\n")
+
+    result = run_import(old, new)
+
+    assert result.settings_applied == ("VOICEVOX_BASE_URL",)
+    assert (new / ".env").read_text() == "VOICEVOX_BASE_URL=http://127.0.0.1:50099\n"
+    skipped = plan_import(old, studio_layout(new), []).settings.skipped
+    assert set(skipped) == hostile.keys() - {"VOICEVOX_BASE_URL"}
+    subprocess.run(["bash", "-c", f"set -a; source '{new / '.env'}'"], check=True)
+    assert not canary.exists()
+
+
+def test_every_setting_that_can_be_carried_is_safe_to_source(old: Path, new: Path) -> None:
+    add_work(old, "job_a")
+    (old / ".env").write_text("LOG_LEVEL='DEBUG'\nAPI_PORT=8123 # mine\n")
+
+    run_import(old, new)
+
+    assert (new / ".env").read_text() == "LOG_LEVEL=DEBUG\nAPI_PORT=8123\n"
 
 
 def test_packed_folder_carries_works_to_another_computer(

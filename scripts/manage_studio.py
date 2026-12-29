@@ -210,7 +210,7 @@ def command_import(args: argparse.Namespace) -> int:
         if plan.settings.kept:
             print(f"  こちらの値を残す設定: {', '.join(plan.settings.kept)}")
         if plan.settings.skipped:
-            print(f"  引き継がない設定（場所と公開範囲）: {', '.join(plan.settings.skipped)}")
+            print(f"  引き継がない設定（必要なら .env に書いてください）: {', '.join(plan.settings.skipped)}")
     if not _confirm("取り込みますか？", args.yes):
         print("何も変えていません。")
         return 1
