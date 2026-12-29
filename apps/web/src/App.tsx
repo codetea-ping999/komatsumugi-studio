@@ -103,6 +103,7 @@ import {
 } from "./lib/composerSession";
 import { forgetReplaced, nothingAdded, readAdded, storeAdded, type Added } from "./lib/characters";
 import { friendlyError } from "./lib/friendlyError";
+import { availabilityText } from "./lib/modelAvailability";
 import { StudioNotices } from "./components/StudioNotices";
 import { creatorRank } from "./lib/creatorRank";
 import {
@@ -463,7 +464,7 @@ function App() {
       : !selectedAudioModel?.tags.includes("melody-conditioning")
         ? t("音声の入力欄で、メロディ参照に対応したモデルを選んでください。")
         : !selectedAudioModel.isAvailable
-          ? selectedAudioModel.availabilityMessage || t("選んだメロディ参照モデルは使えません。")
+          ? availabilityText(selectedAudioModel.availabilityMessage, t) || t("選んだメロディ参照モデルは使えません。")
           : t("メロディ参照にはライブラリの WAV が必要です。");
   const readinessState =
     apiReachable === null

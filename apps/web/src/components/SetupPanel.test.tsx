@@ -57,6 +57,9 @@ describe("SetupPanel local model install", () => {
       "https://huggingface.co/segmind/SSD-1B",
     );
     expect(screen.getByText("/Users/me/Studio/models/image/ssd-1b")).toBeTruthy();
+    expect(screen.getByText("models/image/ssd-1b").tagName).toBe("CODE");
+    expect(screen.getByText("足りないファイル: model_index.json")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("`");
   });
 
   it("links to FLUX.1-dev and says its terms must be accepted", () => {

@@ -110,7 +110,7 @@ describe("StudioManagePanel", () => {
   it("shows what would be added before importing, then reports the result", async () => {
     const done = task({
       status: "done",
-      result: { works_added: 3, settings_applied: ["VOICEVOX_URL"], models_added: ["ssd-1b"], models_failed: [] },
+      result: { works_added: 3, settings_applied: ["VOICEVOX_URL"], models_added: ["SSD-1B Local"], models_failed: [] },
     });
     const poll = vi.fn<() => Promise<StudioTask | null>>().mockResolvedValueOnce(null);
     poll.mockResolvedValue(done);
@@ -127,7 +127,7 @@ describe("StudioManagePanel", () => {
     );
     expect(await screen.findByRole("progressbar")).toBeTruthy();
     expect(await screen.findByText("作品 3 件を取り込みました。", undefined, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByText("コピーしたモデル: ssd-1b")).toBeTruthy();
+    expect(screen.getByText("コピーしたモデル: SSD-1B Local")).toBeTruthy();
     expect(screen.getByText(/起動し直すと使われます/)).toBeTruthy();
     expect(onImported).toHaveBeenCalledTimes(1);
   });

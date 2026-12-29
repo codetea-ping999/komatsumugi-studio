@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from apps.api.main import create_app  # noqa: E402
 from bootstrap import create_application_services  # noqa: E402
 from core.studio.layout import StudioManageError  # noqa: E402
+from core.studio.transfer import ImportResult  # noqa: E402
 from core.studio.update import Release  # noqa: E402
 from tests.test_studio_transfer import add_work, make_studio, snapshot  # noqa: E402
 
@@ -105,6 +106,16 @@ def test_import_shows_the_plan_first_and_then_adds_the_works(app: FastAPI, old: 
     [item] = api.get("/gallery").json()
     assert api.get(f"/gallery/{item['asset_id']}/download").content == b"pixels of job_a"
     assert snapshot(old) == before
+
+
+def test_import_names_the_models_as_the_plan_does(app: FastAPI, old: Path) -> None:
+    result = ImportResult(models_added=["ssd-1b"], models_failed={"sdxl": "disk full"})
+    with patch("apps.api.routes.studio.import_studio", return_value=result):
+        client(app).post("/studio/import", json={"source_path": str(old), "include_models": True})
+        app.state.studio_tasks.wait(30)
+    task = client(app).get("/studio/task").json()
+    assert task["result"]["models_added"] == ["SSD-1B Local"]
+    assert task["result"]["models_failed"] == ["SDXL Local"]
 
 
 def test_pack_then_import_elsewhere(app: FastAPI, old: Path, tmp_path: Path) -> None:

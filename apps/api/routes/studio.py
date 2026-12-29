@@ -250,6 +250,7 @@ def start_import(
     tasks: StudioTaskRunner = Depends(get_task_runner),
 ) -> StudioTaskResponse:
     manifests = services.model_service.list_models()
+    names = {manifest.public_model_id: manifest.display_name for manifest in manifests}
 
     def work(progress: Any, cancelled: Any) -> dict[str, Any]:
         result = import_studio(
@@ -267,8 +268,8 @@ def start_import(
             "unreadable_jobs": result.unreadable_jobs,
             "unsafe_records": result.unsafe_records,
             "settings_applied": list(result.settings_applied),
-            "models_added": result.models_added,
-            "models_failed": sorted(result.models_failed),
+            "models_added": [names.get(item, item) for item in result.models_added],
+            "models_failed": [names.get(item, item) for item in sorted(result.models_failed)],
         }
 
     try:

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useT } from "../i18n";
 import { friendlyError } from "../lib/friendlyError";
+import { availabilityText } from "../lib/modelAvailability";
 import { formatGiB, type ModelDownloadJob } from "../lib/modelDownloads";
 import type {
   LocalModelInstallOptions,
@@ -159,7 +160,7 @@ export function ModelInstallCard({
               </span>
             </p>
           ) : null}
-          {guide && !offer ? <p>{t(guide.note)}</p> : null}
+          {guide && !offer ? <p><GuideNote text={t(guide.note)} /></p> : null}
           <details className="setup-install__more">
             <summary>
               {offer && canInstall ? t("詳しく・手元のモデルを使う") : t("詳しく")}
@@ -176,7 +177,7 @@ export function ModelInstallCard({
             ) : null}
             {model.isAvailable ? null : (
               <p className="setup-missing__files">
-                {model.availabilityMessage || t("必要なモデルファイルが見つかりません。")}
+                {availabilityText(model.availabilityMessage, t) || t("必要なモデルファイルが見つかりません。")}
               </p>
             )}
             {offer ? placeButton : null}
@@ -311,7 +312,7 @@ export function ModelInstallCard({
               })
             : t("{name} を配置しましたが、まだ使えません: {reason}", {
                 name: model.displayName,
-                reason: job.message,
+                reason: availabilityText(job.message, t),
               })}
           {job.restartRequired
             ? ` ${t("このモデルは使用中だったため、新しいファイルは API を再起動すると使われます。")}`
@@ -400,6 +401,15 @@ export function ModelInstallCard({
         </p>
       ) : null}
     </li>
+  );
+}
+
+/** Guide notes mark folder names with backticks; show those as code. */
+function GuideNote({ text }: { text: string }) {
+  return (
+    <>
+      {text.split("`").map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part))}
+    </>
   );
 }
 
