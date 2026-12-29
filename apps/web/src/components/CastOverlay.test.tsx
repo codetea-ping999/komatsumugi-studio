@@ -31,6 +31,23 @@ describe("CastOverlay", () => {
     expect(container.textContent).toContain("Lv 2・駆け出しの演出家");
   });
 
+  it("keeps a limit break on screen longer", () => {
+    vi.useFakeTimers();
+    const onDone = vi.fn();
+    const { container } = render(
+      <CastOverlay cue={{ id: 4, kind: "limitbreak", level: 38, title: "伝説の創造主" }} onDone={onDone} />,
+    );
+    expect(container.textContent).toContain("上限解放！");
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(onDone).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
   it("stays hidden when the device asks for reduced motion", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
     const { container } = render(<CastOverlay cue={{ id: 3, kind: "start" }} onDone={() => {}} />);

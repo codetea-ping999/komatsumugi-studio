@@ -126,8 +126,9 @@
 
 .rank-badge__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   min-width: 0;
 }
 
@@ -146,7 +147,6 @@
   font-size: 0.86rem;
   font-weight: 650;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .rank-badge__bar {
@@ -170,6 +170,35 @@
   font-size: 0.75rem;
 }
 
+.rank-badge__cap {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.rank-badge__banked {
+  display: block;
+  color: var(--text-main);
+  font-weight: 650;
+}
+
+.rank-badge__details {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+}
+
+.rank-badge__details summary {
+  cursor: pointer;
+}
+
+.rank-badge__details p,
+.rank-badge__details ul {
+  margin: 6px 0 0;
+}
+
+.rank-badge__details ul {
+  padding-left: 1.2em;
+}
+
 .cast-circle {
   display: none;
 }
@@ -182,8 +211,15 @@
     padding: 8px 10px;
   }
 
-  .rank-badge__next {
+  .rank-badge__next,
+  .rank-badge__details {
     display: none;
+  }
+
+  /* At a cap the condition is the only way forward, so it stays on phones. */
+  .rank-badge.is-capped .rank-badge__next {
+    display: block;
+    grid-column: 1 / -1;
   }
 }
 
@@ -772,9 +808,43 @@
   box-shadow: 0 0 40px rgba(var(--hud-cta-rgb), 0.35);
 }
 
-.cast-overlay--levelup .cast-overlay__band {
+.cast-overlay--levelup .cast-overlay__band,
+.cast-overlay--title .cast-overlay__band {
   background: linear-gradient(180deg, transparent 16%, rgba(0, 0, 0, 0.58) 16% 84%, transparent 84%), var(--hud-cut-levelup);
   box-shadow: 0 0 40px rgba(var(--hud-cta-rgb), 0.4);
+}
+
+/* A limit break is rare: it stays longer and adds one expanding ring. */
+.cast-overlay--limitbreak {
+  animation-duration: 2.4s;
+}
+
+.cast-overlay--limitbreak .cast-overlay__band {
+  height: clamp(130px, 26vh, 230px);
+  margin-top: calc(clamp(130px, 26vh, 230px) / -2);
+  background: linear-gradient(180deg, transparent 10%, rgba(0, 0, 0, 0.62) 10% 90%, transparent 90%), var(--hud-cut-levelup);
+  box-shadow: 0 0 80px rgba(var(--hud-cta-rgb), 0.6);
+}
+
+.cast-overlay--limitbreak::before {
+  content: "";
+  position: absolute;
+  width: min(70vw, 70vh);
+  aspect-ratio: 1;
+  border: 6px double rgb(var(--hud-cta-rgb));
+  border-radius: 50%;
+  animation: cast-ring 1.6s 0.15s ease-out both;
+}
+
+@keyframes cast-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
 }
 
 .cast-overlay__text {

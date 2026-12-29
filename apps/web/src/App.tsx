@@ -3,6 +3,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useMemo,
   useLayoutEffect,
   useRef,
   useState,
@@ -102,7 +103,13 @@ import {
 import { forgetReplaced, nothingAdded, readAdded, storeAdded, type Added } from "./lib/characters";
 import { friendlyError } from "./lib/friendlyError";
 import { StudioNotices } from "./components/StudioNotices";
-import { creatorRank } from "./lib/creatorRank";
+import {
+  creatorRank,
+  rankNews,
+  readRankMark,
+  writeRankMark,
+  type RankMark,
+} from "./lib/creatorRank";
 import {
   DEFAULT_THEME,
   palettes,
@@ -177,7 +184,7 @@ function App() {
   const themeFlair = themeAttributes(themeMode).palette !== null;
   const [castCue, setCastCue] = useState<CastCue | null>(null);
   const castCueId = useRef(0);
-  const lastRankLevel = useRef<number | null>(null);
+  const lastRank = useRef<RankMark | null>(null);
   const cast = useCallback((kind: CastCue["kind"], extra: Partial<CastCue> = {}) => {
     castCueId.current += 1;
     setCastCue({ id: castCueId.current, kind, ...extra });
@@ -551,27 +558,46 @@ function App() {
     }
   }, [themeMode]);
 
-  // Celebrate a new creator level once the finished count crosses a threshold.
-  const finishedCount = metrics ? metrics.succeeded_jobs : null;
+  const rank = useMemo(
+    () =>
+      metrics
+        ? creatorRank(
+            metrics.succeeded_jobs,
+            Object.values(metrics.by_media).map((media) => media.succeeded_jobs),
+          )
+        : null,
+    [metrics],
+  );
+  // Celebrate a new level, title or limit break, including one earned while the
+  // Studio was closed.
   useEffect(() => {
-    if (finishedCount === null) {
+    if (!rank) {
       return;
     }
-    const rank = creatorRank(finishedCount);
-    const previous = lastRankLevel.current;
-    lastRankLevel.current = rank.level;
-    if (previous !== null && rank.level > previous) {
-      setStatusMessage(
-        t("創作レベルが {level} に上がりました。称号「{title}」を手に入れました。", {
-          level: rank.level,
-          title: t(rank.title),
-        }),
-      );
-      cast("levelup", { level: rank.level, title: rank.title });
+    const previous = lastRank.current ?? readRankMark();
+    const news = rankNews(previous, rank);
+    lastRank.current = rank;
+    const kept = writeRankMark(rank);
+    if (!news || (news === "opened" && !kept)) {
+      return;
     }
-    // Only a change in the finished count should trigger this.
+    const values = { level: rank.level, cap: rank.cap, title: t(rank.title) };
+    setStatusMessage(
+      news === "opened"
+        ? t("創作レベルの上限が 999 まで伸びました。いまは Lv {level} です。", values)
+        : news === "limitbreak"
+          ? t("上限解放！創作レベルが {level} になり、Lv {cap} まで上げられます。", values)
+          : news === "title"
+            ? t("生成が終わりました。称号「{title}」を手に入れました。創作レベルは {level} です。", values)
+            : t("生成が終わりました。創作レベルが {level} に上がりました。", values),
+    );
+    cast(news === "opened" ? "limitbreak" : news, {
+      level: rank.level,
+      title: rank.title,
+    });
+    // Only a change in the rank should trigger this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finishedCount]);
+  }, [rank]);
 
   useEffect(() => {
     void loadReadiness();
@@ -1503,7 +1529,7 @@ function App() {
             <p className="eyebrow">Creative AI Studio</p>
             <h1>{t("ローカル制作スタジオ")}</h1>
           </div>
-          <RankBadge finished={finishedCount} />
+          <RankBadge rank={rank} />
           <nav className="view-nav" aria-label={t("画面")}>
             {studioViews.map((option) => (
               <a

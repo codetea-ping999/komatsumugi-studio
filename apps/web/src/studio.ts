@@ -173,6 +173,7 @@ export type ExportAssetResponse = {
 
 export type MediaMetrics = {
   total_jobs: number;
+  succeeded_jobs: number;
   success_rate: number;
   average_quality_score: number | null;
   average_semantic_alignment_score: number | null;
