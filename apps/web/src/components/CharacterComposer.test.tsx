@@ -58,6 +58,8 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
+      // The style picker shares the form and the bible API; these tests are about characters.
+      if (url.includes("kind=style")) return new Response(JSON.stringify({ items: [] }));
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
       calls.push({ method, url, body });
       if (failing) return new Response(JSON.stringify({ detail: "disk error" }), { status: 500 });
@@ -92,8 +94,9 @@ async function open(props: Partial<Parameters<typeof PromptForm>[0]> = {}) {
       {...props}
     />,
   );
+  // Characters are read only once the pick tab is opened.
   expect(calls).toEqual([]);
-  await user.click(screen.getByText("かんたん創作"));
+  await user.click(screen.getByRole("tab", { name: "選んで作る" }));
   return { user, onSubmit };
 }
 
@@ -172,8 +175,7 @@ describe("CharacterComposer", () => {
     await user.click(button("ハナ"));
     await applyAndSend();
     await user.click(screen.getByRole("tab", { name: "詳細" }));
-    await user.click(screen.getByRole("tab", { name: "かんたん" }));
-    await user.click(screen.getByText("かんたん創作"));
+    await user.click(screen.getByRole("tab", { name: "選んで作る" }));
     await screen.findByRole("button", { name: "ハナ" });
     await applyAndSend();
     expect(onSubmit).toHaveBeenLastCalledWith(

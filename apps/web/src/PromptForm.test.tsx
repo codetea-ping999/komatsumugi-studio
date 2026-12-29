@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PromptForm, type ModelOption } from "./components/PromptForm";
+import { LocaleProvider } from "./i18n/LocaleProvider";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import { createDraftFromRequestSnapshot, isVideoAsset } from "./studio";
 import { createOutputUrl, formatApiErrorDetail } from "./studioClient";
@@ -43,6 +44,9 @@ afterEach(() => {
   cleanup();
 });
 
+const openPick = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("tab", { name: "選んで作る" }));
+
 describe("PromptForm", () => {
   it("points at the empty prompt instead of submitting it", async () => {
     const user = userEvent.setup();
@@ -69,7 +73,23 @@ describe("PromptForm", () => {
 
     await user.click(screen.getByRole("button", { name: "生成する" }));
     expect(handleSubmit).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByLabelText("1. 主役・内容"));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "プロンプト" }));
+    expect(screen.getByRole("alert").textContent).toBe("プロンプトを入力してください。");
+  });
+
+  it("keeps the subject question on the pick tab, and copies it into the prompt", async () => {
+    const user = userEvent.setup();
+    render(<PromptForm mediaType="image" />);
+
+    expect(screen.queryByLabelText("1. 主役・内容")).toBeNull();
+    expect(screen.getAllByLabelText("避けたい要素")).toHaveLength(1);
+
+    await openPick(user);
+    await user.type(screen.getByLabelText("1. 主役・内容"), "夕暮れの花束");
+    await user.click(screen.getByRole("button", { name: "プロンプトに反映" }));
+    expect(
+      (screen.getByRole("textbox", { name: "プロンプト" }) as HTMLTextAreaElement).value,
+    ).toContain("夕暮れの花束");
   });
 
   it("explains an empty prompt in advanced mode even with a quick-mode subject", async () => {
@@ -77,6 +97,7 @@ describe("PromptForm", () => {
     const handleSubmit = vi.fn();
     render(<PromptForm mediaType="image" onSubmit={handleSubmit} />);
 
+    await openPick(user);
     await user.type(screen.getByLabelText("1. 主役・内容"), "夕暮れの花束");
     await user.click(screen.getByRole("tab", { name: "詳細" }));
     await user.click(screen.getByRole("button", { name: "生成する" }));
@@ -119,7 +140,7 @@ describe("PromptForm", () => {
         initialValues={{ mediaType: "audio", modelId: "voicevox", prompt: "こんにちは" }}
       />,
     );
-    expect(screen.getByText("ナレーションの下書き")).toBeTruthy();
+    expect(screen.getByLabelText("プロンプト")).toBeTruthy();
     expect(screen.queryByLabelText("BPM")).toBeNull();
     expect(screen.queryByRole("tab", { name: "詳細" })).toBeNull();
   });
@@ -147,7 +168,7 @@ describe("PromptForm", () => {
 
     expect(screen.queryByLabelText("避けたい要素")).toBeNull();
     await user.type(screen.getByLabelText("プロンプト"), "青い結晶");
-    await user.selectOptions(screen.getByLabelText("形"), "crystal");
+    await user.click(screen.getByRole("button", { name: "結晶" }));
     await user.selectOptions(screen.getByLabelText("細かさ"), "high");
     await user.click(screen.getByRole("button", { name: "生成する" }));
 
@@ -165,6 +186,20 @@ describe("PromptForm", () => {
     });
   });
 
+  it("makes a 3D shape from the picture alone", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<PromptForm mediaType="3d" onSubmit={onSubmit} />);
+
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "球" }));
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ prompt: "球", meshShape: "sphere" }),
+    );
+  });
+
   it("submits the simple image brief without requiring a separate prompt action", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();
@@ -178,6 +213,7 @@ describe("PromptForm", () => {
       />,
     );
 
+    await openPick(user);
     await user.type(screen.getByLabelText("1. 主役・内容"), "夕暮れの花束");
     await user.click(screen.getByRole("button", { name: "生成する" }));
 
@@ -232,7 +268,7 @@ describe("PromptForm", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("1. 主役・内容"), "夕暮れの花束");
+    await user.type(screen.getByLabelText("プロンプト"), "夕暮れの花束");
     await user.click(screen.getByRole("button", { name: "ポートレート" }));
 
     expect(screen.getByRole("button", { name: "ポートレート" }).getAttribute("aria-pressed")).toBe(
@@ -256,7 +292,7 @@ describe("PromptForm", () => {
         height: 1024,
         steps: 12,
         guidanceScale: 6.5,
-        prompt: expect.stringMatching(/^夕暮れの花束, clear focal point, simple background, soft light, portrait photograph/),
+        prompt: expect.stringMatching(/^夕暮れの花束, portrait photograph/),
         negativePrompt: expect.stringContaining("deformed face"),
       }),
     );
@@ -316,6 +352,7 @@ describe("PromptForm", () => {
       />,
     );
 
+    await openPick(user);
     await user.click(screen.getByRole("button", { name: "自由入力" }));
     await user.type(screen.getByLabelText("1. 主役・内容"), "霧の森の小屋");
     await user.type(screen.getByLabelText("避けたい要素"), "文字");
@@ -334,13 +371,103 @@ describe("PromptForm", () => {
 
     render(<PromptForm mediaType="image" modelOptions={[storyboardModel]} />);
 
+    await openPick(user);
     await user.type(screen.getByLabelText("1. 主役・内容"), "夕暮れの花束");
     await user.click(screen.getByRole("button", { name: "プロンプトに反映" }));
 
     expect((screen.getByLabelText("プロンプト") as HTMLTextAreaElement).value).toContain(
       "夕暮れの花束",
     );
-    expect(screen.getByText("作られる内容の要約")).toBeTruthy();
+    expect(screen.getByText("送信するプロンプト")).toBeTruthy();
+  });
+
+  it("starts the image form at the prompt, then the styles, on both simple tabs", async () => {
+    const user = userEvent.setup();
+    render(<PromptForm mediaType="image" modelOptions={[storyboardModel]} />);
+    const follows = (first: Element, second: Element) =>
+      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING;
+
+    expect(
+      follows(screen.getByLabelText("プロンプト"), screen.getByRole("group", { name: "作風" })),
+    ).toBeTruthy();
+    await openPick(user);
+    expect(screen.getByLabelText("1. 主役・内容")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "詳細" }));
+    expect(screen.queryByLabelText("1. 主役・内容")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "文で書く" }));
+    expect(screen.queryByLabelText("1. 主役・内容")).toBeNull();
+  });
+
+  it("previews exactly the quick-image prompt sent, including unchanged and explicitly replaced drafts", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<PromptForm mediaType="image" modelOptions={[storyboardModel]} onSubmit={onSubmit} />);
+    await openPick(user);
+    const subject = screen.getByLabelText("1. 主役・内容");
+    const prompt = screen.getByLabelText("プロンプト");
+    const preview = () => screen.getByText("送信するプロンプト").parentElement;
+    const warning = /入力済みのプロンプトを送信します/;
+
+    await user.type(subject, "Forest cabin");
+    expect(preview()?.textContent).toContain("Forest cabin, clear focal point, simple background, soft light");
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({
+      prompt: "Forest cabin, clear focal point, simple background, soft light",
+    }));
+
+    await user.type(prompt, "Existing beach scene");
+    expect(preview()?.textContent).toContain("Existing beach scene");
+    expect(screen.getByText(warning)).toBeTruthy();
+    await user.clear(subject);
+    await user.type(subject, "Mountain sunrise");
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: "Existing beach scene" }));
+
+    await user.click(screen.getByRole("button", { name: "プロンプトに反映" }));
+    const applied = "Mountain sunrise, clear focal point, simple background, soft light";
+    expect((prompt as HTMLTextAreaElement).value).toBe(applied);
+    expect(preview()?.textContent).toContain(applied);
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: applied }));
+  });
+
+  it.each([
+    { locale: "ja" as const, pickLabel: "選んで作る", subjectLabel: "1. 主役・内容", applyLabel: "プロンプトに反映", submitLabel: "生成する", summaryLabel: "送信するプロンプト", emptyCopy: /主役・内容を入力すると/, filledCopy: /「プロンプトに反映」を押してください/ },
+    { locale: "en" as const, pickLabel: "Pick", subjectLabel: "1. Subject", applyLabel: "Use as prompt", submitLabel: "Generate", summaryLabel: "Prompt to send", emptyCopy: /Enter a subject above to enable/, filledCopy: /choose Use as prompt/ },
+  ])("shows actionable non-live guidance and preserves prompt whitespace ($locale)", async ({
+    locale, pickLabel, subjectLabel, applyLabel, submitLabel, summaryLabel, emptyCopy, filledCopy,
+  }) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const multiline = "Forest cabin\n  mist   and rain\n" + "LongToken".repeat(120);
+    render(
+      <LocaleProvider initialLocale={locale}>
+        <PromptForm mediaType="image" formId="qa-form" modelOptions={[sdxlModel]} initialValues={{ prompt: "  " + multiline + "  " }} onSubmit={onSubmit} />
+      </LocaleProvider>,
+    );
+    await user.click(screen.getByRole("tab", { name: pickLabel }));
+    const subject = screen.getByLabelText(subjectLabel);
+    const apply = screen.getByRole("button", { name: applyLabel });
+    const warning = screen.getByText(emptyCopy);
+    const preview = screen.getByText(summaryLabel).parentElement?.querySelector("strong");
+    expect(preview?.textContent).toBe(multiline);
+    expect(preview?.closest("[aria-live], [role=status]")).toBeNull();
+    expect(warning.id).toBe("qa-form-brief-prompt-warning");
+    expect(subject.getAttribute("aria-describedby")).toBe(warning.id);
+    expect((apply as HTMLButtonElement).disabled).toBe(true);
+    expect(warning.closest("[aria-live], [role=status]")).toBeNull();
+    await user.click(screen.getByRole("button", { name: submitLabel }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: multiline }));
+
+    await user.type(subject, "Mountain sunrise");
+    expect((apply as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText(filledCopy).id).toBe(warning.id);
+    expect(subject.getAttribute("aria-describedby")).toBe(warning.id);
+    await user.click(apply);
+    expect(subject.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText(filledCopy)).toBeNull();
   });
 
   it("offers lyrics only for models that can sing", async () => {

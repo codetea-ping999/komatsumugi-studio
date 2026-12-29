@@ -1,6 +1,6 @@
 # 画像プリセット（Portrait / Anime / Cinematic）
 
-画像の「つくる」画面には、本番用のプリセットが 3 つあります。定義は
+画像の「つくる」画面には、本番用のプリセットが 3 つあります。画面では「作風」として絵で選びます。定義は
 [`apps/web/src/lib/imagePresets.ts`](../apps/web/src/lib/imagePresets.ts) の
 `productionImagePresets` だけにあり、ここが唯一の正本です。
 
@@ -22,6 +22,18 @@
   その旨を表示します。
 - 適用後は「プリセット『…』の設定」に現在の値が表示されます。表示は欄の値そのものなので、
   欄を変更すると表示も変わり、送信される値と食い違うことはありません。
+
+## 作風を複製して自分用にする
+
+作風を選んで「複製して変える」を押すと、名前と足す言葉を変えて保存できます。避けたい要素、縦横比、モデル、
+ステップ数、CFG は、そのとき入力欄にある値を一緒に保存します。自分の作風は後から直すことも削除することもでき、
+削除しても作った画像は残ります。LoRA は保存しません。
+
+保存先は Creative Bible の `kind: "style"` です（`GET /bible?kind=style`）。`prompt_fragment` が足す言葉、
+`negative_fragment` が避けたい要素、`attributes` の `model_id`、`width`、`height`、`steps`、`guidance_scale`、
+`based_on`（元のプリセットの id。絵の表示に使う）が設定です。`data/` にあるので、データの引っ越しで一緒に移ります。
+読み書きは [`apps/web/src/lib/imageStyles.ts`](../apps/web/src/lib/imageStyles.ts) にまとめています。
+作風の絵は見本で、生成には使わず、外部にも送りません。
 
 ## プリセットは入力の補助だけ
 

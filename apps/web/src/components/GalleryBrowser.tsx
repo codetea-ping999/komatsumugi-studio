@@ -59,17 +59,21 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [scrollRequest, setScrollRequest] = useState(0);
-  const params = new URLSearchParams({ media_type: media, limit: String(size), offset: String(page * size) });
-  if (options.days) params.set("days", String(options.days));
-  if (options.order !== "newest") params.set("order", options.order);
-  if (options.target !== "all") params.set("target", options.target);
-  if (projectId) params.set("project_id", projectId);
-  if (batch) params.set("batch_id", batch);
-  if (search.trim()) params.set("q", search.trim());
-  if (untagged) params.set("untagged", "true");
-  if (favorite) params.set("favorite", "true");
-  tags.forEach(tag => params.append("tag", tag));
-  const query = params.toString();
+  /** One place turns filters into a query, so a shelf counts exactly what it opens. */
+  function browseQuery(state: GalleryViewState, limit: number, offset = 0): string {
+    const params = new URLSearchParams({ media_type: media, limit: String(limit), offset: String(offset) });
+    if (state.options.days) params.set("days", String(state.options.days));
+    if (state.options.order !== "newest") params.set("order", state.options.order);
+    if (state.options.target !== "all") params.set("target", state.options.target);
+    if (projectId) params.set("project_id", projectId);
+    if (state.batch) params.set("batch_id", state.batch);
+    if (state.search.trim()) params.set("q", state.search.trim());
+    if (state.untagged) params.set("untagged", "true");
+    if (state.favorite) params.set("favorite", "true");
+    state.tags.forEach(tag => params.append("tag", tag));
+    return params.toString();
+  }
+  const query = browseQuery(viewState(), size, page * size);
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -156,6 +160,7 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
 
   const controls = <>
     <div ref={top} />
+    <GalleryViewsPanel value={viewState()} apply={applyView} queryFor={browseQuery} />
     <TagFilters data={data} counts={counts} tags={tags} untagged={untagged} filter={filter}
       cover={media === "image" && data?.cover_path &&
         <OutputThumbnail mediaType="image" outputPath={data.cover_path} />}>
@@ -168,7 +173,6 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
           setSelecting(!selecting);
           setSelected([]);
         }}>{t("選択して一括操作")}</button>
-        <GalleryViewsPanel value={viewState()} apply={applyView} />
         <TagManager counts={counts} done={afterBulk} />
         <AutoTagRulesPanel media={media} projectId={projectId} refresh={() => refresh(n => n + 1)} />
       </div>

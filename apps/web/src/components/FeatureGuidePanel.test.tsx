@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { en } from "../i18n/en";
 import { availableFeatures, upcomingFeatures, upcomingStageLabels } from "../lib/featureGuide";
+import { slideVisuals, upcomingPictures } from "../lib/featureSlides";
 import { FeatureGuidePanel } from "./FeatureGuidePanel";
 
 describe("FeatureGuidePanel", () => {
@@ -12,9 +13,29 @@ describe("FeatureGuidePanel", () => {
     const onOpen = vi.fn();
     render(<FeatureGuidePanel onOpen={onOpen} />);
 
+    await userEvent.click(screen.getByRole("button", { name: "3D の基本の立体" }));
     await userEvent.click(screen.getByRole("button", { name: "3Dをつくる" }));
 
     expect(onOpen).toHaveBeenCalledWith("create", "3d");
+  });
+
+  it("turns slides only when asked, and wraps at both ends", async () => {
+    render(<FeatureGuidePanel onOpen={() => {}} />);
+    const last = availableFeatures.length;
+    const heading = () => document.querySelector("#feature-slide h3")!.textContent;
+
+    expect(heading()).toContain(availableFeatures[0].name);
+    await userEvent.click(screen.getByRole("button", { name: "次へ" }));
+    expect(heading()).toContain(availableFeatures[1].name);
+    await userEvent.click(screen.getByRole("button", { name: "前へ" }));
+    await userEvent.click(screen.getByRole("button", { name: "前へ" }));
+    expect(heading()).toContain(availableFeatures[last - 1].name);
+    expect(screen.getByText(`${last} / ${last}`)).toBeTruthy();
+  });
+
+  it("has a picture for every feature", () => {
+    expect(availableFeatures.filter(({ id }) => !(id in slideVisuals))).toEqual([]);
+    expect(upcomingFeatures.filter(({ id }) => !(id in upcomingPictures))).toEqual([]);
   });
 
   it("lists Live2D as a prototype that is not usable here, with no button", () => {
@@ -31,7 +52,7 @@ describe("FeatureGuidePanel", () => {
 
   it("has English copy for every entry", () => {
     const copy = [
-      ...availableFeatures.flatMap((feature) => [feature.name, feature.description, feature.action]),
+      ...availableFeatures.flatMap((feature) => [feature.name, feature.description, feature.action, ...feature.steps]),
       ...upcomingFeatures.flatMap((feature) => [
         feature.name,
         feature.description,

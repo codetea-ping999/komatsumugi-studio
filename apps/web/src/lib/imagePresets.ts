@@ -182,12 +182,20 @@ export const productionImagePresets: readonly ImagePresetSpec[] = [
 
 /**
  * Appends a preset's style words to the user's subject. Any style words from another
- * production preset at the end of the prompt are removed first, so switching presets
+ * `known` preset at the end of the prompt are removed first, so switching presets
  * does not stack them.
  */
-export function applyPresetPrompt(currentPrompt: string, preset: ImagePresetSpec): string {
+export function applyPresetPrompt(
+  currentPrompt: string,
+  preset: ImagePresetSpec,
+  known: readonly ImagePresetSpec[] = productionImagePresets,
+): string {
   let subject = currentPrompt.trim();
-  for (const candidate of productionImagePresets) {
+  // Longest first: a copy may end with the words of the style it came from.
+  const candidates = [...known].sort(
+    (left, right) => right.promptAdditions.length - left.promptAdditions.length,
+  );
+  for (const candidate of candidates) {
     const suffix = candidate.promptAdditions;
     if (subject === suffix) {
       subject = "";

@@ -83,6 +83,7 @@ describe("PromptOrganizer", () => {
   it("organizes the simple brief while the prompt is empty", async () => {
     const user = userEvent.setup();
     render(<PromptForm mediaType="image" initialValues={{ prompt: "" }} />);
+    await user.click(screen.getByRole("tab", { name: "選んで作る" }));
     await user.type(screen.getByLabelText("1. 主役・内容"), "ロボット");
     await user.click(organize());
     await screen.findByText(organized.prompt);
