@@ -2013,6 +2013,31 @@ pre,
   }
 }
 
+.studio-manage__part {
+  display: grid;
+  gap: 8px;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--border-soft);
+}
+.studio-manage__part h3,
+.studio-manage__part .section-footnote { margin: 0; }
+.studio-manage__part .setup-progress,
+.studio-manage__part .setup-consent { margin-top: 0; }
+.studio-manage__path { display: grid; gap: 8px; }
+.studio-manage .connection-note { display: grid; gap: 8px; }
+.studio-manage .connection-note p { margin: 0; }
+.studio-manage code { overflow-wrap: anywhere; }
+.studio-manage__command { display: grid; gap: 8px; }
+.studio-manage__command p { margin: 0; }
+.studio-manage__command code {
+  padding: 8px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+.studio-manage__command .secondary-button { justify-self: start; }
+
 .setup-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
