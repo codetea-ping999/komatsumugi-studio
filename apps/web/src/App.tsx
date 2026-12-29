@@ -31,6 +31,7 @@ import { FeatureGuidePanel } from "./components/FeatureGuidePanel";
 import { ModelInstallList } from "./components/ModelInstallList";
 import { SetupPanel } from "./components/SetupPanel";
 import { BackendConnectionPanel } from "./components/BackendConnectionPanel";
+import { StudioManagePanel } from "./components/StudioManagePanel";
 import { StoryPanel, type JobOutcome } from "./components/StoryPanel";
 import {
   getMediaReadiness,
@@ -41,6 +42,7 @@ import {
   type ModelLoadState,
 } from "./lib/mediaReadiness";
 import { learnedVideoSetup } from "./lib/modelInstallGuide";
+import { apiStudioTransferClient } from "./lib/studioTransfer";
 import { apiDownloadClient } from "./lib/modelDownloads";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import {
@@ -2085,6 +2087,15 @@ function App() {
               }}
               onModelsChanged={(media) => {
                 void loadModels(media);
+              }}
+            />
+
+            <StudioManagePanel
+              client={apiStudioTransferClient}
+              apiReachable={apiReachable}
+              onImported={() => {
+                void loadProjects();
+                void handleReadinessRetry();
               }}
             />
 
