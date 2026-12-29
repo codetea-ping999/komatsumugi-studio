@@ -7,8 +7,12 @@ import {
   fetchCharacters,
   fillPicks,
   mergeNegative,
+  readAdded,
+  removeNegative,
   saveCharacter,
+  storeAdded,
   USUAL_OUTFIT,
+  type Added,
   type Character,
   type EasyPicks,
 } from "../lib/characters";
@@ -48,7 +52,11 @@ export function CharacterComposer({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState("");
-  const [change, setChange] = useState<{ before: Applied; after: Applied } | null>(null);
+  const [change, setChange] = useState<{
+    before: Applied;
+    addedBefore: Added;
+    after: Applied;
+  } | null>(null);
   const isMounted = useRef(true);
 
   useEffect(() => {
@@ -94,15 +102,35 @@ export function CharacterComposer({
   const apply = (nextPicks: EasyPicks) => {
     setPicks(nextPicks);
     const { prompt, negativePrompt, loraPath, loraScale } = draft;
+    // The model may have changed since the user's own LoRA was taken off.
+    const restorable = (path: string) =>
+      loraOptions.some((option) => option.path === path && !loraFits(option)) ? "" : path;
+    // Start from what the user chose: take the last character's words and LoRA off first.
+    const added = readAdded();
+    const ownNegative = removeNegative(negativePrompt, added.negative);
+    const own =
+      added.lora && added.lora.path === loraPath
+        ? { path: restorable(added.lora.previousPath), scale: added.lora.previousScale }
+        : { path: loraPath, scale: loraScale };
+    const nextNegative = mergeNegative(ownNegative, character?.negative_fragment ?? "");
     const after: Applied = {
       prompt: buildCharacterPrompt(character, subject, nextPicks, note),
-      negativePrompt: mergeNegative(negativePrompt, character?.negative_fragment ?? ""),
-      // Another character's LoRA must not stay on; without a character the style LoRA does.
-      loraPath: character ? (usableLora?.path ?? "") : loraPath,
-      loraScale: usableLora ? String(character?.lora?.scale ?? DEFAULT_LORA_SCALE) : loraScale,
+      negativePrompt: nextNegative,
+      // No usable LoRA for the character: draw without one. No character: the user's own stays.
+      loraPath: character ? (usableLora?.path ?? "") : own.path,
+      loraScale: usableLora ? String(character?.lora?.scale ?? DEFAULT_LORA_SCALE) : own.scale,
     };
+    storeAdded({
+      negative: nextNegative === ownNegative ? "" : (character?.negative_fragment ?? ""),
+      // Also for a character without one, which took the user's own LoRA off.
+      lora: character
+        ? { path: after.loraPath, previousPath: own.path, previousScale: own.scale }
+        : null,
+    });
+    const isRepeat = isApplied && change !== null;
     setChange({
-      before: isApplied && change ? change.before : { prompt, negativePrompt, loraPath, loraScale },
+      before: isRepeat ? change.before : { prompt, negativePrompt, loraPath, loraScale },
+      addedBefore: isRepeat ? change.addedBefore : added,
       after,
     });
     onApply(after);
@@ -416,6 +444,7 @@ export function CharacterComposer({
                 disabled={isBusy}
                 onClick={() => {
                   onApply(change.before);
+                  storeAdded(change.addedBefore);
                   setChange(null);
                 }}
               >

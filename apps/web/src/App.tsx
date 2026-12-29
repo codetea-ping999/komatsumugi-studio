@@ -100,6 +100,7 @@ import {
   storeDrafts,
   storeProjectId,
 } from "./lib/composerSession";
+import { forgetReplaced, nothingAdded, readAdded, storeAdded, type Added } from "./lib/characters";
 import { friendlyError } from "./lib/friendlyError";
 import { StudioNotices } from "./components/StudioNotices";
 import { creatorRank } from "./lib/creatorRank";
@@ -267,6 +268,7 @@ function App() {
     message: string;
     media: MediaType;
     draft: Partial<PromptFormSubmitValues>;
+    added: Added;
     assetId: string | undefined;
   } | null>(null);
   const clearError = useCallback(() => setErrorMessage(null), []);
@@ -507,6 +509,7 @@ function App() {
   );
   const loadDraftIntoComposer = useCallback(
     (targetMedia: MediaType, nextDraft: Partial<PromptFormSubmitValues>) => {
+      if (targetMedia === "image") forgetReplaced(nextDraft);
       setDrafts((current) => ({
         ...current,
         [targetMedia]: {
@@ -1314,17 +1317,20 @@ function App() {
             message,
             media: composerMediaType,
             draft: previous,
+            added: readAdded(),
             assetId: composerAssetIds[composerMediaType],
           }
         : null,
     );
+    if (composerMediaType === "image") storeAdded(nothingAdded);
   }
 
   function restoreReplacedDraft(): void {
     if (!replacedDraft) {
       return;
     }
-    const { media, draft, assetId } = replacedDraft;
+    const { media, draft, added, assetId } = replacedDraft;
+    if (media === "image") storeAdded(added);
     setDrafts((current) => ({ ...current, [media]: draft }));
     setComposerAssetIds((current) => ({ ...current, [media]: assetId }));
     setMediaType(media);

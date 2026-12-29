@@ -134,6 +134,67 @@ export function buildCharacterPrompt(
     .join(", ");
 }
 
+/** What the last apply put into the draft, so that the next one can take it off again. */
+export type Added = {
+  negative: string;
+  lora: { path: string; previousPath: string; previousScale: string } | null;
+};
+
+export const nothingAdded: Added = { negative: "", lora: null };
+
+// Kept as long as the draft itself (lib/composerSession.ts), which outlives this panel.
+const ADDED_KEY = "creative-ai-studio.easy-creation-added";
+
+export function readAdded(): Added {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(ADDED_KEY) ?? "{}") as Partial<Added>;
+    const { negative, lora } = value;
+    return {
+      negative: typeof negative === "string" ? negative : "",
+      lora:
+        lora &&
+        [lora.path, lora.previousPath, lora.previousScale].every((item) => typeof item === "string")
+          ? lora
+          : null,
+    };
+  } catch {
+    return nothingAdded;
+  }
+}
+
+export function storeAdded(added: Added): void {
+  try {
+    window.localStorage.setItem(ADDED_KEY, JSON.stringify(added));
+  } catch {
+    // Without storage the draft is not kept either.
+  }
+}
+
+/** Call when a draft's fields are replaced: what is in them now was not added by a character. */
+export function forgetReplaced(replacement: { negativePrompt?: unknown; loraPath?: unknown }): void {
+  const added = readAdded();
+  storeAdded({
+    negative: replacement.negativePrompt === undefined ? added.negative : "",
+    lora: replacement.loraPath === undefined ? added.lora : null,
+  });
+}
+
+/** Removes exactly the words that were added; anything edited since stays as it is. */
+export function removeNegative(current: string, added: string): string {
+  const split = (value: string) => value.split(",").map((part) => part.trim());
+  if (!added.trim()) return current;
+  const words = split(current);
+  const target = split(added);
+  // They were added at the end, so the last match is the one to remove.
+  for (let start = words.length - target.length; start >= 0; start -= 1) {
+    if (target.every((word, index) => words[start + index] === word)) {
+      words.splice(start, target.length);
+      return words.join(", ");
+    }
+  }
+  return current;
+}
+
 export function mergeNegative(current: string, extra: string): string {
   const addition = extra.trim();
   if (!addition || current.includes(addition)) return current;
