@@ -109,11 +109,11 @@ class WebUiStaticServingTests(unittest.TestCase):
                 root,
                 {"index.html": "<!doctype html><title>Release UI</title>"},
             )
-            output_root = root / "outputs"
-            output_root.mkdir(parents=True, exist_ok=True)
-            (output_root / "probe.txt").write_text("output-probe", encoding="utf-8")
+            images = root / "outputs/images"
+            images.mkdir(parents=True, exist_ok=True)
+            (images / "probe.txt").write_text("output-probe", encoding="utf-8")
 
-            probe_response = client.get("/outputs/probe.txt")
+            probe_response = client.get("/outputs/images/probe.txt")
             self.assertEqual(probe_response.status_code, 200)
             self.assertEqual(probe_response.text, "output-probe")
 

@@ -157,13 +157,80 @@ def evaluate_manifest_availability(
 
     ``evaluate_manifest_readiness`` only checks files and configuration, so
     VOICEVOX counted as usable on every machine, installed or not. Asking the
-    engine takes one short request to the configured (loopback) address.
+    engine takes one short request to the configured address. A text endpoint
+    such as Ollama is asked the same way.
     """
 
     readiness = evaluate_manifest_readiness(manifest, repo_root=repo_root)
-    if manifest.runtime != "voicevox_http" or readiness.status != STATUS_CONFIGURED:
+    if readiness.status != STATUS_CONFIGURED:
         return readiness
-    return _probe_voicevox(getattr(manifest, "remote_ref", None))
+    if manifest.runtime == "voicevox_http":
+        return _probe_voicevox(getattr(manifest, "remote_ref", None))
+    if manifest.runtime == "openai_compatible":
+        return _probe_text_endpoint(
+            getattr(manifest, "remote_ref", None) or "", manifest.default_params
+        )
+    return readiness
+
+
+def _probe_text_endpoint(remote_ref: str, params: Mapping[str, Any]) -> ModelReadiness:
+    """Ask the endpoint which models it serves, without loading one."""
+
+    import httpx
+
+    from core.models.text_runtimes import resolve_text_endpoint, text_endpoint_origin
+
+    base_url = resolve_text_endpoint(remote_ref)
+    origin = text_endpoint_origin(base_url)
+    api_key_env = params.get("api_key_env")
+    api_key = os.getenv(str(api_key_env), "") if api_key_env else ""
+    try:
+        response = httpx.get(
+            f"{base_url}/models",
+            headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
+            timeout=_ENGINE_PROBE_TIMEOUT_SECONDS,
+        )
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return ModelReadiness(
+            STATUS_NOT_RUNNING,
+            f"The text endpoint is not running at {origin}. Start it, then check again.",
+        )
+
+    if response.status_code in {401, 403}:
+        hint = f" Check {api_key_env} in .env, then restart the Studio." if api_key_env else ""
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            f"The text endpoint at {origin} refused access "
+            f"(HTTP {response.status_code}).{hint}",
+        )
+    ready = ModelReadiness(STATUS_READY, f"The text endpoint is running at {origin}.")
+    # Listing models is optional for a compatible server, so a missing route
+    # only proves that the server is up.
+    if response.status_code in {404, 405, 501}:
+        return ready
+    if not response.is_success:
+        return ModelReadiness(
+            STATUS_NOT_RUNNING,
+            f"The text endpoint at {origin} is not available "
+            f"(HTTP {response.status_code}). Check the server, then check again.",
+        )
+
+    model_name = str(params.get("model_name") or "")
+    try:
+        served = {str(item["id"]) for item in response.json()["data"]}
+    except (ValueError, KeyError, TypeError):
+        return ready
+    if not model_name:
+        return ready
+    # Ollama lists an untagged name as "<name>:latest".
+    if served.isdisjoint({model_name, f"{model_name}:latest"}):
+        return ModelReadiness(
+            STATUS_MISSING_FILES,
+            f"The text endpoint at {origin} does not have the model {model_name!r}. "
+            "Add it there (for Ollama: ollama pull), then check again.",
+            (model_name,),
+        )
+    return ready
 
 
 def _probe_voicevox(remote_ref: str | None) -> ModelReadiness:
@@ -227,6 +294,8 @@ def evaluate_readiness(
         return _voicevox_readiness(remote_ref)
     if runtime == "cloud_http_tts":
         return _cloud_http_tts_readiness(remote_ref, params, manifest_id)
+    if runtime == "openai_compatible":
+        return _text_endpoint_readiness(remote_ref)
     if not local_path:
         return ModelReadiness(
             STATUS_MISSING_FILES,
@@ -359,6 +428,25 @@ def kokoro_model_readiness(model_root: Path) -> ModelReadiness:
             "More than one .pth weight file is in the Kokoro model folder; keep one.",
         )
     return ModelReadiness(STATUS_READY, "Kokoro model files are ready.")
+
+
+def _text_endpoint_readiness(remote_ref: str | None) -> ModelReadiness:
+    """Report endpoint configuration without contacting the server."""
+
+    from core.models.text_runtimes import resolve_text_endpoint, text_endpoint_origin
+
+    try:
+        origin = text_endpoint_origin(resolve_text_endpoint(remote_ref or ""))
+    except ValueError:
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            "Text endpoint configuration is missing, invalid, or disallowed.",
+        )
+    return ModelReadiness(
+        STATUS_CONFIGURED,
+        f"Text endpoint is configured at {origin}. A server that is not running "
+        "will fail the job.",
+    )
 
 
 def _voicevox_readiness(remote_ref: str | None) -> ModelReadiness:

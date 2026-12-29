@@ -302,11 +302,12 @@ def add_job_to_project(
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
 
-    if job.project_id and job.project_id != project_id:
-        repo.remove_job(job.project_id, job_id)
+    # Add before removing: an unknown target must leave the job where it was.
     project = repo.add_job(project_id, job_id)
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    if job.project_id and job.project_id != project_id:
+        repo.remove_job(job.project_id, job_id)
 
     services.job_repository.update_project(job_id, project.id)
     services.asset_repository.bind_job_assets(job_id, project.id)

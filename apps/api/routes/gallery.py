@@ -412,12 +412,12 @@ def _rebind_source_job_project(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source job not found")
 
     current_project_id = source_job.project_id
+    # Add before removing: an unknown target must leave the job where it was.
+    if project_id and project_id != current_project_id:
+        if services.project_repository.add_job(project_id, job_id) is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
     if current_project_id and current_project_id != project_id:
         services.project_repository.remove_job(current_project_id, job_id)
-    if project_id and project_id != current_project_id:
-        if services.project_repository.get(project_id) is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
-        services.project_repository.add_job(project_id, job_id)
     services.job_repository.update_project(job_id, project_id)
     services.asset_repository.bind_job_assets(job_id, project_id)
 

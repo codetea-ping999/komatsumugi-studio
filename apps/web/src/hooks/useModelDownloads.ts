@@ -8,6 +8,13 @@ import {
 
 const POLL_MS = 1000;
 
+/**
+ * The download this page last saw running. Every screen that follows downloads
+ * shares it, so a download that ends while the user is on another screen is
+ * still reported once a download screen is shown again.
+ */
+const lastRunningJob = new WeakMap<ModelDownloadClient, string>();
+
 export type ModelDownloads = {
   /** The newest job for each model this screen has seen, running or finished. */
   jobsByModel: Record<string, ModelDownloadJob>;
@@ -37,9 +44,17 @@ export function useModelDownloads(
   }, [onFinished]);
 
   const record = useCallback((job: ModelDownloadJob) => {
+    const running = activeDownloadStatuses.has(job.status);
+    if (client) {
+      if (running) {
+        lastRunningJob.set(client, job.id);
+      } else if (lastRunningJob.get(client) === job.id) {
+        lastRunningJob.delete(client);
+      }
+    }
     setJobs((current) => ({ ...current, [job.modelId]: job }));
-    setPolling(activeDownloadStatuses.has(job.status) ? job.id : null);
-  }, []);
+    setPolling(running ? job.id : null);
+  }, [client]);
 
   useEffect(() => {
     if (!client) {
@@ -48,9 +63,34 @@ export function useModelDownloads(
     let cancelled = false;
     client
       .active()
-      .then((job) => {
-        if (!cancelled && job) {
+      .then(async (job) => {
+        if (cancelled) {
+          return;
+        }
+        if (job) {
           record(job);
+          return;
+        }
+        // Nothing runs now. A download seen earlier may have ended while this
+        // screen was closed: report it so the model lists are read again.
+        const seen = lastRunningJob.get(client);
+        if (!seen) {
+          return;
+        }
+        let finished: ModelDownloadJob;
+        try {
+          finished = await client.get(seen);
+        } catch {
+          // The API no longer knows the job (it restarted): nothing to report.
+          lastRunningJob.delete(client);
+          return;
+        }
+        if (cancelled) {
+          return;
+        }
+        record(finished);
+        if (!activeDownloadStatuses.has(finished.status)) {
+          finishedRef.current(finished);
         }
       })
       .catch(() => {

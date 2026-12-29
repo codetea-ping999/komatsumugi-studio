@@ -45,7 +45,7 @@ tar -xzf creative-ai-studio-v<VERSION>.tar.gz
 cd creative-ai-studio-v<VERSION>
 python3 -m venv venv
 ./venv/bin/pip install --upgrade pip
-./venv/bin/pip install -r requirements.txt   # 所要時間を記録する
+./venv/bin/pip install -r requirements.txt -c constraints.txt   # 所要時間を記録する
 ./scripts/run_studio.sh
 ```
 

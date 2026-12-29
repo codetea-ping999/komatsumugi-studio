@@ -117,6 +117,16 @@ def resolve_audio_endpoint(base_url: str) -> str:
     )
 
 
+def _trust_proxy_environment(endpoint: str) -> bool:
+    """Say whether requests to ``endpoint`` may use the environment's proxy.
+
+    Narration text for an engine on this machine must not leave through a proxy.
+    An explicitly allowed remote engine may only be reachable through one.
+    """
+
+    return (urlparse(endpoint).hostname or "").lower() not in _LOOPBACK_HOSTS
+
+
 def audio_endpoint_origin(base_url: str) -> str:
     """Return a credential-free origin suitable for job metadata."""
 
@@ -377,6 +387,7 @@ def build_voicevox_runtime(
 
     resolved_base_url = resolve_audio_endpoint(base_url)
     endpoint_origin = audio_endpoint_origin(resolved_base_url)
+    trust_env = _trust_proxy_environment(resolved_base_url)
     timeout = float(timeout_seconds)
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError(
@@ -422,6 +433,7 @@ def build_voicevox_runtime(
                 f"{resolved_base_url}/audio_query",
                 params={"text": cleaned, "speaker": speaker_id},
                 timeout=timeout,
+                trust_env=trust_env,
             )
         except httpx.ConnectError as exc:
             # "[Errno 111] Connection refused" alone does not say what to start.
@@ -439,6 +451,7 @@ def build_voicevox_runtime(
             params={"speaker": speaker_id},
             json=query,
             timeout=timeout,
+            trust_env=trust_env,
         )
         synthesis_response.raise_for_status()
         return decode_wav_bytes(synthesis_response.content)
@@ -476,7 +489,11 @@ def _fetch_voicevox_speakers(
     """
 
     try:
-        response = httpx.get(f"{base_url}/speakers", timeout=timeout_seconds)
+        response = httpx.get(
+            f"{base_url}/speakers",
+            timeout=timeout_seconds,
+            trust_env=_trust_proxy_environment(base_url),
+        )
         response.raise_for_status()
         speakers = response.json()
     except Exception as exc:  # pragma: no cover - depends on a running engine

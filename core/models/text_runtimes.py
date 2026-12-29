@@ -614,11 +614,22 @@ def resolve_text_endpoint(base_url: str) -> str:
     )
 
 
+def text_endpoint_origin(base_url: str) -> str:
+    """Return scheme, host and port only, so messages never show credentials."""
+
+    parsed = urlparse(base_url)
+    host = parsed.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{parsed.scheme}://{host}" + (f":{parsed.port}" if parsed.port else "")
+
+
 def build_openai_compatible_runtime(
     base_url: str,
     *,
     model_name: str,
     api_key_env: str | None = None,
+    reasoning_effort: str | None = None,
     timeout_seconds: float = 300.0,
 ) -> TextGenerateCallable:
     """Call an OpenAI-compatible chat completions endpoint."""
@@ -659,19 +670,32 @@ def build_openai_compatible_runtime(
         }
         if seed is not None:
             payload["seed"] = seed
+        # Not every compatible server knows these, so they can be dropped below.
+        optional: dict[str, Any] = {}
         if json_schema is not None:
-            payload["response_format"] = {"type": "json_object"}
+            optional["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "story_output", "schema": json_schema},
+            }
+        if reasoning_effort:
+            # Thinking counts against max_tokens and can cut the answer short.
+            optional["reasoning_effort"] = reasoning_effort
 
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-        response = httpx.post(
-            f"{resolved_base_url}/chat/completions",
-            json=payload,
-            headers=headers,
-            timeout=timeout_seconds,
-        )
+        def post(body: dict[str, Any]) -> Any:
+            return httpx.post(
+                f"{resolved_base_url}/chat/completions",
+                json=body,
+                headers=headers,
+                timeout=timeout_seconds,
+            )
+
+        response = post({**payload, **optional})
+        if optional and response.status_code in {400, 422}:
+            response = post(payload)
         response.raise_for_status()
         body = response.json()
         return str(body["choices"][0]["message"]["content"] or "")

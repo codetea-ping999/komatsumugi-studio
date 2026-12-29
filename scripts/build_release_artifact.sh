@@ -70,16 +70,18 @@ git -C "${ROOT_DIR}" archive HEAD | tar -x -C "${STAGE_ROOT}"
 echo "=== Removing Desktop app from staging ==="
 rm -rf "${STAGE_ROOT}/apps/desktop"
 
-echo "=== Removing Claude Code project settings from staging ==="
-# .claude/ holds the repository's agent settings, skills and workflows. They
-# are development tooling, not part of the product, so users do not get them.
-rm -rf "${STAGE_ROOT}/.claude"
+echo "=== Removing coding-agent settings from staging ==="
+# .claude/, .codex/ and .agents/ hold the repository's agent settings, skills
+# and notes. They are development tooling, not part of the product, so users do
+# not get them. .agents/protocol stays: scripts/agent_broker.py reads it.
+rm -rf "${STAGE_ROOT}/.claude" "${STAGE_ROOT}/.codex"
+find "${STAGE_ROOT}/.agents" -mindepth 1 -maxdepth 1 ! -name protocol -exec rm -rf {} +
 
 echo "=== Copying prebuilt web dist ==="
 cp -R "${ROOT_DIR}/apps/web/dist" "${STAGE_ROOT}/apps/web/dist"
 
 echo "=== Verifying exclusions ==="
-for p in venv apps/web/node_modules data outputs .env apps/desktop .claude; do
+for p in venv apps/web/node_modules data outputs .env apps/desktop .claude .codex; do
   if [[ -e "${STAGE_ROOT}/${p}" ]]; then
     echo "ERROR: excluded path present: ${p}" >&2
     exit 1
@@ -106,8 +108,13 @@ tar -tzf "${OUT_DIR}/${ARTIFACT_NAME}.tar.gz" | sort > "${OUT_DIR}/artifact-mani
 tar -tvzf "${OUT_DIR}/${ARTIFACT_NAME}.tar.gz" > "${VERBOSE_LISTING}"
 
 echo "=== Exclusion assertions ==="
-if grep -Eq '(^|/)(venv|node_modules|data|outputs|\.claude)/|(^|/)\.env($|/)|apps/desktop' "${OUT_DIR}/artifact-manifest.txt"; then
+if grep -Eq '(^|/)(venv|node_modules|data|outputs|\.claude|\.codex)/|(^|/)\.env($|/)|apps/desktop' "${OUT_DIR}/artifact-manifest.txt"; then
   echo "ERROR: forbidden paths found in artifact" >&2
+  exit 1
+fi
+
+if awk '/\/\.agents\/./ && !/\/\.agents\/protocol\// { found = 1 } END { exit !found }' "${OUT_DIR}/artifact-manifest.txt"; then
+  echo "ERROR: agent notes found in artifact (only .agents/protocol may ship)" >&2
   exit 1
 fi
 
@@ -134,6 +141,14 @@ if ! grep -Fqx "${ARTIFACT_NAME}/VERSION" "${OUT_DIR}/artifact-manifest.txt"; th
   echo "ERROR: ${ARTIFACT_NAME}/VERSION missing; /version cannot report the release" >&2
   exit 1
 fi
+# The documented install is `pip install -r requirements.txt -c constraints.txt`;
+# without constraints.txt it fails, and without the pins it installs untested versions.
+for required in requirements.txt constraints.txt; do
+  if ! grep -Fqx "${ARTIFACT_NAME}/${required}" "${OUT_DIR}/artifact-manifest.txt"; then
+    echo "ERROR: ${ARTIFACT_NAME}/${required} missing; the documented pip install cannot run" >&2
+    exit 1
+  fi
+done
 
 echo "=== Build complete ==="
 echo "Artifact: ${OUT_DIR}/${ARTIFACT_NAME}.tar.gz"

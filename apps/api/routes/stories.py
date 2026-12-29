@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import get_services
+from apps.api.output_files import is_served_output
 from apps.api.routes.generate import resolve_timeline_assets
 from apps.api.routes.jobs import CreateJobResponse
 from bootstrap import ApplicationServices
@@ -774,6 +775,8 @@ def _public_output_url(services: ApplicationServices, asset_path: str) -> str | 
     try:
         relative = Path(asset_path).resolve().relative_to(output_root.resolve())
     except (OSError, ValueError):
+        return None
+    if not is_served_output(relative, services.output_dir):
         return None
     return f"/outputs/{relative.as_posix()}"
 

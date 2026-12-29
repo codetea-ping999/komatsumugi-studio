@@ -26,7 +26,7 @@ models/
 │  ├─ learned-runtime/
 │  └─ cogvideox-2b/
 ├─ loras/
-│  └─ mai.safetensors
+│  └─ my-character.safetensors
 └─ manifests/
    ├─ audio/
    │  └─ musicgen-small.json
@@ -41,10 +41,10 @@ models/
       └─ storyboard-local.json
 ```
 
-既定 image manifest は [sdxl-local.json](/Users/toyoharukohyama/Documents/Creative_AI_Studio/models/manifests/image/sdxl-local.json) です。
-既定 audio manifest は [musicgen-small.json](/Users/toyoharukohyama/Documents/Creative_AI_Studio/models/manifests/audio/musicgen-small.json) です。
-アニメ向け checkpoint 用 manifest は [anime-sdxl-local.json](/Users/toyoharukohyama/Documents/Creative_AI_Studio/models/manifests/image/anime-sdxl-local.json) です。
-既定 video manifest は [storyboard-local.json](/Users/toyoharukohyama/Documents/Creative_AI_Studio/models/manifests/video/storyboard-local.json) です。
+既定 image manifest は [sdxl-local.json](../models/manifests/image/sdxl-local.json) です。
+既定 audio manifest は [musicgen-small.json](../models/manifests/audio/musicgen-small.json) です。
+アニメ向け checkpoint 用 manifest は [anime-sdxl-local.json](../models/manifests/image/anime-sdxl-local.json) です。
+既定 video manifest は [storyboard-local.json](../models/manifests/video/storyboard-local.json) です。
 
 ## ダウンロード先
 
@@ -69,7 +69,14 @@ text（ストーリー執筆）の GGUF は `./models/text/<model>/` を想定�
 3. `models/manifests/text/qwen-writer-local.json` の `enabled` を `true` にする
 
 Ollama / LM Studio / vLLM をすでに動かしている場合は、weight を置かずに
-`models/manifests/text/local-endpoint.json` を有効化する方法もあります。
+`models/manifests/text/local-endpoint.json` を使う方法もあります。
+
+1. `default_params.model_name` のモデルを用意する（Ollama の初期設定なら `ollama pull qwen3:14b`）
+2. `local-endpoint.json` の `enabled` と `is_default` を `true` にする
+3. `template-writer-local.json` の `is_default` を `false` にして、Studio を再起動する
+
+ストーリー画面は既定の text モデルで書くため、手順 3 も必要です。endpoint が動いていないときや、
+モデルが endpoint にないときは、準備画面に理由が出ます。
 既定では loopback host のみ許可されます（`ALLOW_REMOTE_TEXT_ENDPOINTS` 参照）。
 
 ## ダウンロード方法
@@ -91,13 +98,14 @@ API を止めると途中のファイルは次の起動時に削除されます�
 ダウンロードできるのは、manifest の `download` に書かれた Hugging Face のリポジトリの、
 固定したコミットの、`allow_patterns` に合うファイルだけです。`safetensors` と設定ファイルだけを
 取得し、読み込み時にコードを実行できる形式（`.bin` / `.pt` / `.ckpt` など）は取得しません。
-そのため `.bin` でしか配られていないモデル（MusicGen Medium / Large）や、配布元が決まっていない
-モデル（Anime SDXL）には「ダウンロード…」は出ず、「取得先を開く」と「手元のモデルを配置…」を使います。
+そのため `.bin` でしか配られていないモデル（MusicGen Medium / Large）には「ダウンロード…」は出ず、
+「取得先を開く」と「手元のモデルを配置…」を使います。
 
 | モデル | 目安 | 利用条件 |
 |---|---|---|
 | SSD-1B | 約 4.2 GiB | Apache-2.0 |
 | SDXL Base 1.0（fp16） | 約 6.5 GiB | CreativeML Open RAIL++-M |
+| Anime SDXL（Animagine XL 4.0） | 約 6.5 GiB | CreativeML Open RAIL++-M |
 | CogVideoX-2B | 約 12.8 GiB | Apache-2.0 |
 | MusicGen Small | 約 2.2 GiB | CC BY-NC 4.0（商用利用不可） |
 | MusicGen Melody | 約 5.8 GiB | CC BY-NC 4.0（商用利用不可） |
@@ -147,6 +155,12 @@ make download-models                                        # 両方（約 15.1G
 
 信頼できる配布元から入手したモデルだけを配置してください。テンプレートや手続き型のように
 確認できるファイルがないモデルには、このボタンは出ません。
+
+> **注意:** 出どころの分からないモデルのフォルダは置かないでください。v1.1.0 が使う Diffusers 0.37 は、
+> モデルのフォルダに入っている Python のコードを実行することがあります（CVE-2026-44513。0.38.0 より前の版が対象）。
+> 「手元のモデルを配置…」はフォルダの中の `.py` ファイルをコピーしませんが、下の `hf download` や `git clone`、
+> `models/` への手でのコピーにはこの確認がありません。中に `.py` ファイルがないかを確かめてください。
+> 画面の「ダウンロード…」は、決まった配布元の決まった版だけを取得します。
 
 macOS のフォルダ選択はほかのアプリを操作しないため、オートメーションの許可は必要ありません。
 フォルダ選択は 10 分まで開いたままに
@@ -409,15 +423,15 @@ API 例:
 
 ```json
 {
-  "prompt": "anime style, Sakurajima Mai, solo, long straight black hair, purple eyes, small bunny hair clip, beige cardigan, red necktie, school hallway",
-  "negative_prompt": "bad anatomy, red eyes, blue hair, missing hair clip, text, watermark",
+  "prompt": "anime style, original character, solo, short silver hair, green eyes, star hair clip, navy coat, white scarf, snowy street at night",
+  "negative_prompt": "bad anatomy, extra fingers, missing hair clip, text, watermark",
   "model_id": "anime-sdxl",
   "params": {
     "width": 1024,
     "height": 1024,
     "steps": 28,
     "guidance_scale": 6.5,
-    "lora_path": "./models/loras/mai.safetensors",
+    "lora_path": "./models/loras/my-character.safetensors",
     "lora_scale": 0.8
   }
 }
@@ -450,4 +464,4 @@ python3 -m unittest tests.test_model_system
 - `template-writer` は weight 不要のため常に available です。文章の質を上げるには GGUF 配置が必要です
 - text の endpoint loader は既定で loopback のみを許可し、API key は環境変数からのみ解決します
 
-次の実装候補は [next-tasks.md](/Users/toyoharukohyama/Documents/Creative_AI_Studio/docs/next-tasks.md) にまとめています。
+次の実装候補は [next-tasks.md](../docs/next-tasks.md) にまとめています。

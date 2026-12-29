@@ -364,6 +364,31 @@ describe("StoryPanel", () => {
     expect(window.localStorage.getItem(pendingKey)).toBeNull();
   });
 
+  it("shows a stopped stage as a notice, not an error", async () => {
+    window.localStorage.setItem(
+      pendingKey,
+      JSON.stringify({ storyId: "story_1", task: "logline", jobId: "job_1" }),
+    );
+    stubFetch([
+      ["/stories/story_1", { story: makeStory({}), missing_assets: [] }],
+      ["/stories", { items: [{ id: "story_1", title: "Rewind", scene_count: 0 }] }],
+    ]);
+    let finish = (_outcome: { status: string }) => {};
+    const user = userEvent.setup();
+    render(
+      <StoryPanel
+        modelId=""
+        awaitJob={() => new Promise<{ status: string }>((resolve) => { finish = resolve; })}
+        onCancelJob={vi.fn(async () => {})}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "中断する" }));
+    finish({ status: "cancelled" });
+    expect(await screen.findByText(/の生成を中断しました。入力は保持されています。/)).toBeTruthy();
+    expect(screen.queryByText(/で終了しました/)).toBeNull();
+    expect(window.localStorage.getItem(pendingKey)).toBeNull();
+  });
+
   it("offers only what can work when no image model is installed", async () => {
     stubFetch([
       ["/stories/story_1", { story: makeStory({ scenes: [makeScene({})] }), missing_assets: [] }],

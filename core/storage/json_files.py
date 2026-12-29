@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 from typing import Any
 
@@ -54,6 +55,29 @@ def write_json_atomic(path: str | Path, payload: Any) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary_path, destination)
+    except BaseException:
+        temporary_path.unlink(missing_ok=True)
+        raise
+
+
+def copy_file_atomic(source: str | Path, destination: str | Path) -> None:
+    """Copy a file, replacing the destination only after the copy succeeds."""
+
+    target = Path(destination)
+    descriptor, temporary_name = tempfile.mkstemp(
+        dir=target.parent,
+        prefix=".export-",
+        suffix=".tmp",
+    )
+    os.close(descriptor)
+    temporary_path = Path(temporary_name)
+
+    try:
+        shutil.copyfile(source, temporary_path)
+        with temporary_path.open("rb+") as handle:
+            os.fsync(handle.fileno())
+        shutil.copystat(source, temporary_path)
+        os.replace(temporary_path, target)
     except BaseException:
         temporary_path.unlink(missing_ok=True)
         raise

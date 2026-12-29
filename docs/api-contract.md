@@ -81,7 +81,8 @@ http://127.0.0.1:8000
 - 生成単位は `Job`。
 - `/generate/*` は UI 用の media-specific endpoint。
 - 成功 job は `Asset` として `gallery` から参照される。
-- 出力ファイル本体は `/outputs/*` で静的配信される。
+- 出力ファイル本体は `/outputs/*` で静的配信される。対象は画像の出力先と、同じ階層の `images`・`audio`・`videos`・
+  `models3d`・`text`・`exports` の中だけで、それ以外は 404 になる。
 - datetime は FastAPI / Pydantic の ISO 8601 JSON 形式。
 
 ## Error Responses
@@ -164,8 +165,8 @@ runtime（GIF、モデル重み不要）を通常の job lifecycle で実行し�
 `visual` role にそのまま紐付けます。`model_id` を省略すると `storyboard-video` を明示的に
 選ぶため、後から学習済み video モデルを置いても Stable の既定は変わりません。seed 省略時は
 `story_id` / `scene_id` / prompt から決定的に導出し、サーバ再起動をまたいで同じクリップに
-なります。SDXL などの image 経路（`media_type` 省略 / `image`）は Preview のままで、Stable の
-依存にはなりません。`media_type` を `visual` 以外の role に付けると 400 です。
+なります。image 経路（`media_type` 省略 / `image`）はサポート対象ではなく（v1.1.0 では SSD-1B が
+プレビュー、SDXL などは試験的）、Stable の依存にはなりません。`media_type` を `visual` 以外の role に付けると 400 です。
 
 Assembly（`POST /stories/{id}/assemble`）が必須とするのは全 scene の `visual` だけです。
 narration / music が未生成の scene は無音で書き出されます。
@@ -383,8 +384,9 @@ Behavior:
 - transformers runtime は `config.json`、完全なweight set、processor設定、tokenizer設定と語彙が必要です
 - learned runtime はadapter entrypoint、`pipeline_path` の component設定、weight一式が揃った場合だけ`is_available=true`です
 - `runtime_status` は主に `ready | missing_files | not_running | scaffold` です。`not_running` は
-  VOICEVOX だけが返し、設定した loopback の engine が `GET /version` に 0.5 秒以内に応答しなかった
-  ことを表します（`is_available=false`）
+  VOICEVOX（`GET /version`）と text endpoint（`GET <base URL>/models`）が返し、0.5 秒以内に正常な応答が
+  なかったことを表します（`is_available=false`）。text endpoint が鍵を拒んだとき（401 / 403）は
+  `invalid_configuration` です
 - `availability_message` はUIへ表示可能なローカルfile readiness理由で、不足時は不足ファイルを列挙します
 - `supports_negative_prompt` は negative prompt が生成に使われるかどうかです。image で `pipeline_class` が
   `FluxPipeline` のモデルは `false`、それ以外は `true` です
