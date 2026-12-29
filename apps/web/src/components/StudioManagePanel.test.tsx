@@ -87,7 +87,7 @@ describe("StudioManagePanel", () => {
     const client = fakeClient({ info: vi.fn(async () => Promise.reject(new Error("403"))) });
     show(client);
     await waitFor(() => expect(client.info).toHaveBeenCalled());
-    expect(screen.queryByRole("heading", { name: "更新" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "新しい版に更新" })).toBeNull();
   });
 
   it("contacts GitHub only when asked, and then shows the command", async () => {
