@@ -317,7 +317,8 @@ describe("SetupPanel licence-gated download", () => {
     renderDownloadPanel(fakeClient());
 
     expect(screen.getByText("約 4.2 GiB")).toBeTruthy();
-    expect(screen.getByText(/Apache-2.0 · 商用利用可/)).toBeTruthy();
+    expect(screen.getByText("商用利用可")).toBeTruthy();
+    expect(screen.getByText(/segmind\/SSD-1B · Apache-2.0/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "ダウンロード…" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "手元のモデルを配置…" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "取得先を開く" })).toBeNull();
@@ -477,6 +478,56 @@ describe("SetupPanel licence-gated download", () => {
 
     expect(screen.queryByRole("button", { name: "ダウンロード…" })).toBeNull();
     expect(screen.getByRole("link", { name: "取得先を開く" })).toBeTruthy();
+  });
+});
+
+describe("SetupPanel first step", () => {
+  afterEach(cleanup);
+
+  const second: ModelOption = {
+    ...missingSsd,
+    id: "sdxl",
+    displayName: "SDXL Local",
+    download: { ...ssdOffer, approxSizeBytes: ssdOffer.approxSizeBytes * 2 },
+  };
+  const renderTwo = (client: ModelDownloadClient) =>
+    render(
+      <SetupPanel
+        modelsByMedia={{
+          image: [{ ...missingSsd, download: ssdOffer }, second],
+          audio: [],
+          video: [],
+          "3d": [],
+        }}
+        readinessByMedia={{ image: "missing", audio: "missing", video: "missing", "3d": "missing" }}
+        metrics={null}
+        galleryStats={null}
+        apiReachable
+        onRetry={() => {}}
+        onUseVideoModel={() => {}}
+        isRetrying={false}
+        onInstallLocalModel={vi.fn()}
+        downloadClient={client}
+      />,
+    );
+
+  it("shows the suggested model and folds the others", () => {
+    renderTwo(fakeClient());
+
+    const others = screen.getByText("ほかのモデルを見る（1 件）").closest("details");
+    expect(others?.open).toBe(false);
+    expect(others?.contains(screen.getByText("SDXL Local"))).toBe(true);
+    expect(others?.contains(screen.getByText("SSD-1B Local"))).toBe(false);
+  });
+
+  it("unfolds the others while one of them has a download to show", async () => {
+    renderTwo(
+      fakeClient({ active: vi.fn().mockResolvedValue(job({ modelId: "sdxl" })) }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("ほかのモデルを見る（1 件）").closest("details")?.open).toBe(true);
+    });
   });
 });
 

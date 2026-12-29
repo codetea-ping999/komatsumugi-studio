@@ -579,14 +579,14 @@ describe("Model readiness", () => {
     stubStudioApi(makeVideoAsset());
     render(<App />);
 
-    const list = await screen.findByRole("heading", { name: "この端末で使えるもの" });
+    const list = await screen.findByRole("heading", { name: "AI を用意する" });
     const section = list.closest("section") as HTMLElement;
     await waitFor(() => {
       expect(within(section).getByText("Storyboard Video")).toBeTruthy();
     });
     expect(within(section).getByText("Procedural Mesh (no weights)")).toBeTruthy();
     expect(within(section).getAllByText(/準備が必要/).length).toBe(2);
-    // Missing models are listed openly, not behind a collapsed section.
+    // With nothing to suggest first, missing models are listed openly.
     expect(document.querySelector("details.setup-row__details")).toBeNull();
     expect(within(section).getByText("SDXL Local")).toBeTruthy();
   });

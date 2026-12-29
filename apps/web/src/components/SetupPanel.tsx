@@ -110,6 +110,113 @@ export function SetupPanel({
   );
   return (
     <>
+      <section className="section-card" aria-labelledby="setup-models-heading">
+        <div className="section-card__header">
+          <div>
+            <p className="eyebrow">{t("モデル")}</p>
+            <h2 id="setup-models-heading">{t("AI を用意する")}</h2>
+            <p>
+              {t("モデルを入れると、その種類を AI で作れます。モデルなしで作れるのは、文章のひな形、絵コンテ、基本の立体だけです。")}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onRetry}
+            disabled={isRetrying}
+          >
+            {isRetrying ? t("確認中...") : t("再確認")}
+          </button>
+        </div>
+        <ul className="setup-list">
+          {setupOrder.map((media) => {
+            const readiness = readinessByMedia[media];
+            const models = modelsByMedia[media];
+            const available = models.filter((model) => model.isAvailable);
+            const placeholderOnly = readiness === "ready" && hasOnlyPlaceholderModels(models);
+            const recommendedId = recommendedModelId(models);
+            const missing = suggestedFirst(
+              models.filter((model) => needsCard(model) && model !== learnedVideo),
+              recommendedId,
+            );
+            // One clear first step; the rest stay one click away. Without a
+            // suggestion and nothing usable, every way forward is shown.
+            const shown = missing.filter(
+              (model) =>
+                model.id === recommendedId || (recommendedId === null && readiness === "missing"),
+            );
+            const others = missing.filter((model) => !shown.includes(model));
+            // Configured means "an engine you start yourself": it is only usable
+            // while that engine runs, which nothing checks ahead of time.
+            const needsEngine =
+              readiness === "ready" &&
+              !placeholderOnly &&
+              available.every((model) => model.runtimeStatus === "configured");
+            return (
+              <li key={media} className="setup-row">
+                <div className="setup-row__head">
+                  <strong>{t(mediaKindLabels[media])}</strong>
+                  <span
+                    className={`setup-status setup-status--${placeholderOnly ? "missing" : readiness}`}
+                  >
+                    <span aria-hidden="true">
+                      {placeholderOnly
+                        ? readinessMark.missing
+                        : needsEngine
+                          ? "▲"
+                          : readinessMark[readiness]}
+                    </span>{" "}
+                    {placeholderOnly
+                      ? t("AI なし（仮の出力のみ）")
+                      : needsEngine
+                        ? t("起動が必要")
+                        : t(readinessText[readiness])}
+                  </span>
+                  <span className="setup-row__summary">
+                    {readiness === "ready"
+                      ? available.map((model) => model.displayName).join(t("、"))
+                      : readiness === "missing"
+                        ? models.length > 0
+                          ? ""
+                          : t("モデルが登録されていません")
+                        : readiness === "error"
+                          ? t("モデル一覧を読み込めませんでした")
+                          : ""}
+                  </span>
+                </div>
+                {readiness === "ready" && available.some(isPlaceholderModel) ? (
+                  <p className="section-footnote">
+                    {/* The row already names it when it is the only one. */}
+                    {placeholderOnly
+                      ? null
+                      : `${available
+                          .filter(isPlaceholderModel)
+                          .map((model) => model.displayName)
+                          .join(t("、"))}: `}
+                    {t(placeholderNote(media))}
+                  </p>
+                ) : null}
+                {shown.length > 0 ? (
+                  <ul className="setup-missing">
+                    {shown.map((model) => cardFor(media, model, model.id === recommendedId))}
+                  </ul>
+                ) : null}
+                {others.length > 0 ? (
+                  <details
+                    className="setup-row__details"
+                    open={others.some((model) => model.id in downloads.jobsByModel) || undefined}
+                  >
+                    <summary>{t("ほかのモデルを見る（{count} 件）", { count: others.length })}</summary>
+                    <ul className="setup-missing">
+                      {others.map((model) => cardFor(media, model))}
+                    </ul>
+                  </details>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       {learnedVideo ? (
         <section className="section-card" aria-labelledby="setup-learned-video-heading">
           <div className="section-card__header">
@@ -144,96 +251,6 @@ export function SetupPanel({
           </div>
         </section>
       ) : null}
-      <section className="section-card" aria-labelledby="setup-models-heading">
-        <div className="section-card__header">
-          <div>
-            <p className="eyebrow">{t("モデル")}</p>
-            <h2 id="setup-models-heading">{t("この端末で使えるもの")}</h2>
-            <p>
-              {t("まだ使えないモデルは、「ダウンロード…」で利用条件を確認して取得するか、手元にあるフォルダを「手元のモデルを配置…」で置けます。")}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onRetry}
-            disabled={isRetrying}
-          >
-            {isRetrying ? t("確認中...") : t("再確認")}
-          </button>
-        </div>
-        <ul className="setup-list">
-          {setupOrder.map((media) => {
-            const readiness = readinessByMedia[media];
-            const models = modelsByMedia[media];
-            const available = models.filter((model) => model.isAvailable);
-            const placeholderOnly = readiness === "ready" && hasOnlyPlaceholderModels(models);
-            const recommendedId = recommendedModelId(models);
-            const missing = suggestedFirst(
-              models.filter((model) => needsCard(model) && model !== learnedVideo),
-              recommendedId,
-            );
-            // Configured means "an engine you start yourself": it is only usable
-            // while that engine runs, which nothing checks ahead of time.
-            const needsEngine =
-              readiness === "ready" &&
-              !placeholderOnly &&
-              available.every((model) => model.runtimeStatus === "configured");
-            return (
-              <li key={media} className="setup-row">
-                <div className="setup-row__head">
-                  <strong>{t(mediaKindLabels[media])}</strong>
-                  <span
-                    className={`setup-status setup-status--${placeholderOnly ? "missing" : readiness}`}
-                  >
-                    <span aria-hidden="true">
-                      {placeholderOnly
-                        ? readinessMark.missing
-                        : needsEngine
-                          ? "▲"
-                          : readinessMark[readiness]}
-                    </span>{" "}
-                    {placeholderOnly
-                      ? t("AI なし（仮の出力のみ）")
-                      : needsEngine
-                        ? t("起動が必要")
-                        : t(readinessText[readiness])}
-                  </span>
-                  <span className="setup-row__summary">
-                    {readiness === "ready"
-                      ? available.map((model) => model.displayName).join(t("、"))
-                      : readiness === "missing"
-                        ? models.length > 0
-                          ? t("{count} 件のモデルがすべて未配置です", { count: models.length })
-                          : t("モデルが登録されていません")
-                        : readiness === "error"
-                          ? t("モデル一覧を読み込めませんでした")
-                          : ""}
-                  </span>
-                </div>
-                {readiness === "ready" && available.some(isPlaceholderModel) ? (
-                  <p className="section-footnote">
-                    {available
-                      .filter(isPlaceholderModel)
-                      .map((model) => model.displayName)
-                      .join(t("、"))}
-                    {": "}
-                    {t(placeholderNote(media))}
-                  </p>
-                ) : null}
-                {missing.length > 0 ? (
-                  <ul className="setup-missing">
-                    {missing.map((model) => cardFor(media, model, model.id === recommendedId))}
-                  </ul>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-        <p className="section-footnote">
-          {t("モデルが無くても作れるのは、文章のひな形、絵コンテ、基本の立体だけです。AI で作るには、作りたい種類のモデルを用意してください。")}
-        </p>
-      </section>
 
       <section className="section-card" aria-labelledby="setup-usage-heading">
         <div className="section-card__header">
