@@ -10,7 +10,7 @@
 [docs/model-download-guide.md](../model-download-guide.md) を参照して配置してください。
 
 v1.0.0 から更新する場合は、新しい版を別のフォルダに入れ、作品と設定をコピーで移します。
-手順は [upgrade-from-v1.0.md](upgrade-from-v1.0.md) にあります。v1.1.0 より後の版に入れ替えるときは
+手順は [upgrade-from-v1.0.md](upgrade-from-v1.0.md) にあります。v1.1.0 以降から新しい版に入れ替えるときは
 [manage-studio.md](manage-studio.md)（更新・引っ越し・アンインストール）を使ってください。古いフォルダの上に展開しないでください。
 
 ## 前提

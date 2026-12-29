@@ -4,8 +4,8 @@
 アプリ内の表示名は引き続き「Creative AI Studio」です。
 
 ローカルで動作する Creative AI Studio。Story / Image / Video / Music を同じ Studio UI と
-ジョブ基盤で扱います。機能ごとに v1.1.0 で約束する範囲が異なるため、まず
-[v1.1.0 で約束する範囲](#v110-で約束する範囲) を確認してください。
+ジョブ基盤で扱います。機能ごとに v1.1 で約束する範囲が異なるため、まず
+[v1.1 で約束する範囲](#v11-で約束する範囲) を確認してください。
 
 サポートする主要ジャーニーはモデル weight を必要としません。
 
@@ -33,8 +33,8 @@ Project -> Template Story -> Procedural Visual / Storyboard -> Gallery / Reuse -
 
 ## すぐに起動
 
-v1.1.0 で対応する OS は macOS（Apple Silicon）です。Windows の WSL2 は試験的（候補版 rc.10 を 1 台で確認、動作の約束なし）で、
-Linux のパソコンは v1.1.0 では対象外です。CI は Ubuntu でテストを動かしていますが、これは Linux での動作の約束ではありません。
+v1.1 で対応する OS は macOS（Apple Silicon）です。Windows の WSL2 は試験的（v1.1.0 の候補版 rc.10 を 1 台で確認、動作の約束なし）で、
+Linux のパソコンは v1.1 では対象外です。CI は Ubuntu でテストを動かしていますが、これは Linux での動作の約束ではありません。
 Windows への直接の導入は未対応で、`./setup.sh` は Git Bash / MSYS2 / Cygwin 上では開始前に終了します。
 Windows で試す場合は WSL2 を使ってください（手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md)）。
 Mac は Apple Silicon だけが対象で、Intel Mac は対象外です（PyTorch 2.10 に Intel Mac 用の配布物がありません）。
@@ -68,7 +68,7 @@ Python 3.15 以降（`torch~=2.10.0` の配布物がない）、Node.js 20.19 �
 [docs/release/install-from-artifact.md](docs/release/install-from-artifact.md) にあります。
 v1.0.0 から更新する場合は、別のフォルダに入れて作品をコピーで移します。手順は
 [docs/release/upgrade-from-v1.0.md](docs/release/upgrade-from-v1.0.md) にあります。
-v1.1.0 以降の更新、別の PC への引っ越し、アンインストールは
+v1.1.0 からの更新、別の PC への引っ越し、アンインストールは
 [docs/release/manage-studio.md](docs/release/manage-studio.md) を参照してください。
 
 起動スクリプトはルートの `.env` にある `API_PORT` と `WEB_PORT` をそろえて
@@ -76,9 +76,9 @@ v1.1.0 以降の更新、別の PC への引っ越し、アンインストール
 すでに API または Vite を別の port / API URL で起動している場合は、先にそのプロセスを
 停止してから実行してください。起動スクリプトは設定不一致を検出して再起動方法を案内します。
 
-## v1.1.0 で約束する範囲
+## v1.1 で約束する範囲
 
-v1.1.0 は機能を「サポート」「プレビュー」「試験的」「対象外」の 4 つに分けます。
+v1.1 は機能を「サポート」「プレビュー」「試験的」「対象外」の 4 つに分けます。
 **コードが存在することはサポートを意味しません。**
 
 ### サポート（Stable）
@@ -114,7 +114,7 @@ opt-in の機能です。動作の約束はありません。
 
 | 機能 | 補足 |
 |---|---|
-| Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です。最後の候補版 rc.10 を 1 台（RTX 3090 24GB）で確かめました。手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md) です |
+| Windows での利用（WSL2） | WSL2 の Ubuntu で配布物を動かします。NVIDIA の GPU を積んだ PC が対象です。v1.1.0 の最後の候補版 rc.10 を 1 台（RTX 3090 24GB）で確かめました。手順は [docs/release/install-wsl2.md](docs/release/install-wsl2.md) です |
 | SDXL Image | 画面の「ダウンロード…」から取得できます |
 | Anime SDXL（Animagine XL 4.0） | 画面の「ダウンロード…」から取得できます。本物の重みでの確認はまだです |
 | LoRA | 自分で `models/loras/` に置きます。必要な `peft` は `requirements.txt` に入っています |
@@ -123,6 +123,7 @@ opt-in の機能です。動作の約束はありません。
 | CogVideoX / learned video | CogVideoX-2B は「準備」画面から取得できます。**learned runtime はモデルディレクトリ内の `runtime.py` / `adapter.py` を実行します。信頼できるバンドルのみ `MODELS_ROOT` に置いてください** |
 | 実 TTS（VOICEVOX / kokoro / cloud） | VOICEVOX は別アプリで、インストールして起動しておく必要があります。kokoro と cloud は画面から有効にできず、manifest の編集が必要です |
 | 実 LLM（GGUF / OpenAI 互換 endpoint）、「構図を整える」のローカル LLM | 既定の Story Engine は template runtime です。実 LLM は画面から有効にできず、manifest の編集とモデルの配置が必要です |
+| 更新・引っ越し・アンインストール | v1.1.1 で加えました。更新の取得は、次の版が公開されるまで本番では確かめられません。手順は [docs/release/manage-studio.md](docs/release/manage-studio.md) です |
 | 3D（基本形） | 重みは不要です。AI による 3D 生成ではありません |
 | Variation Matrix / Batch | 軸展開による多重生成。既知の問題は下記 [既知の問題](#既知の問題) を参照 |
 | Feedback / Calibration / metrics | 人手評価の記録と集計。較正用サンプルはまだ十分に蓄積されていません |
@@ -135,12 +136,12 @@ opt-in の機能です。動作の約束はありません。
 
 ### 対象外
 
-次の使い方は v1.1.0 の対象外です。
+次の使い方は v1.1 の対象外です。
 
 - Linux のパソコンでの利用（Windows 上の WSL2 は試験的）
 - Intel Mac（PyTorch 2.10 に Intel Mac 用の配布物がありません）
 - グラフィックボードのない Windows PC（ノート PC を含む）
-- NPU を使った生成（v1.1.0 には NPU を使う機能がありません）
+- NPU を使った生成（v1.1 には NPU を使う機能がありません）
 - Windows への直接の標準導入
 - インターネットなど外部に公開しての利用（API は未認証です）
 - 自分で改造した版
@@ -149,7 +150,7 @@ opt-in の機能です。動作の約束はありません。
 ### 手元のモデルを置くときの注意
 
 出どころの分からないモデルのフォルダを、「手元のモデルを配置…」や `models/` へのコピーで置かないでください。
-v1.1.0 が使う Diffusers 0.37 は、モデルのフォルダに入っている Python のコードを実行することがあります
+v1.1 が使う Diffusers 0.37 は、モデルのフォルダに入っている Python のコードを実行することがあります
 （CVE-2026-44513。0.38.0 より前の版が対象）。
 
 - 画面の「ダウンロード…」は、決まった配布元の決まった版（コミット）だけを取得します。`.bin` や `.ckpt` など、
@@ -185,16 +186,16 @@ curl -s http://127.0.0.1:8000/version
   中断を頼んでいたジョブは「中断」になります。まだ始まっていなかった（順番待ちの）ジョブは、
   再起動後に順に実行されます。保存済みの作品は残ります。
 - **永続データの引き継ぎ**は、main の `55c4127` が生成した永続データ形式からの更新を回帰テスト
-  しています。v1.0 と v1.1.0 は汎用的なマイグレーション基盤を導入しません。それより古い履歴上のスキーマは
+  しています。v1.0 と v1.1 は汎用的なマイグレーション基盤を導入しません。それより古い履歴上のスキーマは
   暗黙には保証しません。v1.0.0 からの移し方は [docs/release/upgrade-from-v1.0.md](docs/release/upgrade-from-v1.0.md) にあります。
 
 ### 検証済みプラットフォーム
 
 - macOS Apple Silicon: 手動検証
-- Windows（WSL2）: 試験的（候補版 rc.10 を 1 台で確認。公開版 v1.1.0 での画像と音楽の生成は未確認）
+- Windows（WSL2）: 試験的（v1.1.0 の候補版 rc.10 を 1 台で確認。公開版での画像と音楽の生成は未確認）
 - Ubuntu: CI でテストを動かしています。Linux のパソコンでの利用はサポートしません
 
-これらは検証状況の表明です。サポートする範囲は上の [v1.1.0 で約束する範囲](#v110-で約束する範囲) です。
+これらは検証状況の表明です。サポートする範囲は上の [v1.1 で約束する範囲](#v11-で約束する範囲) です。
 
 ### 既知の問題
 
