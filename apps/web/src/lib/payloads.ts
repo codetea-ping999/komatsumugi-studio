@@ -85,7 +85,6 @@ function buildGenerationPayload(
       width: values.width,
       height: values.height,
       duration_seconds: values.durationSeconds,
-      ...(values.outputFormat === "mp4" ? { num_frames: 49, fps: 8 } : {}),
       camera_motion: values.cameraMotion,
       visual_style: values.visualStyle,
     },

@@ -244,7 +244,10 @@ describe("generation payloads", () => {
     expect(payload).toMatchObject({
       model_id: "learned-video",
       output_format: "mp4",
-      params: { width: 720, height: 480, num_frames: 49, fps: 8 },
+      params: { width: 720, height: 480 },
     });
+    // Each model has its own frame count and rate; the manifest supplies them.
+    expect(payload.params).not.toHaveProperty("num_frames");
+    expect(payload.params).not.toHaveProperty("fps");
   });
 });

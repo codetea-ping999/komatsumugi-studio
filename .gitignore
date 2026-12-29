@@ -53,6 +53,7 @@ models/**/*.pth
 models/**/*.safetensors
 models/video/cogvideox-2b/*
 !models/video/cogvideox-2b/model_index.json
+models/video/wan2.2-ti2v-5b/
 models/audio/musicgen-small/*.bin
 models/audio/musicgen-small/*.json
 models/audio/musicgen-small/*.model

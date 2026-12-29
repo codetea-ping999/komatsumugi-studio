@@ -36,6 +36,14 @@ export const friendlyErrors: ReadonlyArray<{ pattern: RegExp; message: string }>
     message: "使うモデルがまだ入っていません。「準備」画面でダウンロードするか、モデルのフォルダを置いてください。",
   },
   {
+    pattern: /needs an NVIDIA GPU and a CUDA build of PyTorch/i,
+    message: "このモデルは NVIDIA の GPU がないと動きません。別の動画モデルを選んでください。",
+  },
+  {
+    pattern: /makes up to \d+ frames/i,
+    message: "このモデルで作れる長さを超えています。秒数を短くして、もう一度生成してください。",
+  },
+  {
     pattern: /VOICEVOX engine is not running/i,
     message: "VOICEVOX に接続できませんでした。VOICEVOX を起動してから、もう一度生成してください。",
   },

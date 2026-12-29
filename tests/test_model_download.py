@@ -159,7 +159,8 @@ class DownloadSpecTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             ModelDownloadSpec.model_validate(_spec(license_url="http://example.com/licence"))
 
-    def test_every_shipped_download_spec_is_valid_and_pinned(self) -> None:
+    @mock.patch("core.model_readiness._cuda_available", return_value=True)
+    def test_every_shipped_download_spec_is_valid_and_pinned(self, _cuda: Any) -> None:
         root = Path(__file__).resolve().parent.parent / "models" / "manifests"
         offered = []
         for path in sorted(root.glob("*/*.json")):
@@ -170,6 +171,7 @@ class DownloadSpecTests(unittest.TestCase):
         self.assertIn("ssd-1b", offered)
         self.assertIn("anime-sdxl", offered)
         self.assertIn("learned-video", offered)
+        self.assertIn("wan2.2-ti2v-5b", offered)
 
 
 class OfferedDownloadTests(unittest.TestCase):
@@ -177,6 +179,15 @@ class OfferedDownloadTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             manifest = _manifest(Path(tmp) / "m", runtime="procedural")
         self.assertIsNone(model_download.offered_download(manifest))
+
+    def test_a_model_this_machine_cannot_run_gets_no_download(self) -> None:
+        with TemporaryDirectory() as tmp:
+            manifest = _manifest(Path(tmp) / "m")
+        manifest.default_params["requires_cuda"] = True
+        with mock.patch("core.model_readiness._cuda_available", return_value=False):
+            self.assertIsNone(model_download.offered_download(manifest))
+        with mock.patch("core.model_readiness._cuda_available", return_value=True):
+            self.assertIsNotNone(model_download.offered_download(manifest))
 
 
 class ModelDownloadManagerTests(unittest.TestCase):

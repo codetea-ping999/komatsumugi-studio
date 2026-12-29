@@ -524,7 +524,10 @@ text runtime の `api_key_env` 規約（`core/models/text_runtimes.py`）と同�
 
 - `models/video/learned-runtime/runtime.py` は `load_runtime(manifest)` を公開します
 - 戻り値は `runtime_adapter`, `pipeline`, `renderer`, `device`, `dtype` を持ちます
-- 現行pilotはローカル`THUDM/CogVideoX-2b`とMP4出力だけを対象にします
+- `models/video/wan-runtime/runtime.py`（Wan 2.2 TI2V-5B）も同じ契約です。どちらもMP4出力だけを対象にします
+- フレーム数とfpsはmanifestかadapterが決めます。Web UIは`duration_seconds`だけを送ります
+- `default_params.requires_cuda: true`のmanifestは、CUDAが使えない端末ではファイルより先に
+  `invalid_configuration`になり、ダウンロードも提示しません
 - `/models`はheavy pipelineをloadせず、adapterと`pipeline_path`のcomponent設定・weight一式の存在だけを確認します
 - 確認ルールは `core/model_readiness.py` の共通実装で、adapter load時の事前checkと同一です
 - load/generation失敗はjob errorとして明示し、procedural storyboardへ自動fallbackしません

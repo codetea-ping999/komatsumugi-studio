@@ -810,6 +810,22 @@ def stable_audio_3_readiness(root: Path) -> ModelReadiness:
     return ModelReadiness(STATUS_READY, "Stable Audio 3 runtime files are ready.")
 
 
+def runs_on_this_machine(params: Mapping[str, Any]) -> bool:
+    """False when the manifest needs an NVIDIA GPU and this machine cannot use one."""
+
+    return params.get("requires_cuda") is not True or _cuda_available()
+
+
+def _cuda_available() -> bool:
+    if sys.platform == "darwin":
+        return False
+    try:
+        import torch
+    except (ImportError, OSError):
+        return False
+    return bool(torch.cuda.is_available())
+
+
 def _learned_runtime_readiness(
     adapter_root: Path,
     params: Mapping[str, Any],
@@ -825,6 +841,14 @@ def _learned_runtime_readiness(
             STATUS_MISSING_FILES,
             f"Learned runtime entrypoint is missing: {entrypoint_name}",
             (entrypoint_name,),
+        )
+
+    # Checked before the files: a machine that can never run the model should
+    # say so before it asks for a large download.
+    if not runs_on_this_machine(params):
+        return ModelReadiness(
+            STATUS_INVALID_CONFIGURATION,
+            "This model needs an NVIDIA GPU and a CUDA build of PyTorch.",
         )
 
     pipeline_value = params.get("pipeline_path")
@@ -1018,6 +1042,7 @@ __all__ = [
     "missing_diffusers_files",
     "missing_transformers_files",
     "resolve_repo_path",
+    "runs_on_this_machine",
     "supports_local_install",
     "transformers_model_readiness",
 ]
