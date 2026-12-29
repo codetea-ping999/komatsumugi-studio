@@ -161,7 +161,8 @@ signature motifs.
   palette needs every token the others define, a swatch class, and English
   entries for its name and keywords (a test checks this).
 - **Moments**: a short cut-in (`CastOverlay`) when a generation starts (展開！),
-  finishes (完成！) or raises the creator level (レベルアップ！). It is
+  finishes (完成！), raises the creator level (レベルアップ！), earns a title
+  (称号獲得！) or breaks the level cap (上限解放！, a little longer). It is
   decorative (`aria-hidden`, no pointer events); the band colours come from
   `--hud-cut-*` with a dark inner plate so the white word reads on any palette.
   The same news is always in the
@@ -169,7 +170,11 @@ signature motifs.
   progress ring. Neither appears in the plain light or dark theme, and both stop under
   `prefers-reduced-motion`.
 - **Creator rank**: `lib/creatorRank.ts` turns finished generations into a level
-  and a light-novel-style title, shown in the sidebar in every theme. New titles
+  (up to 999) and a light-novel-style title, shown in the sidebar in every theme.
+  The level waits at Lv 30, 60 and 90 until enough different media have been
+  made; works made meanwhile still count. It is derived from `/metrics/summary`,
+  so nothing is stored except the last rank shown, which decides what to
+  celebrate. Never raise a threshold that could lower an earned level. New titles
   need an English entry in `i18n/en.ts` (a test checks this).
 - Keep the playful layer to these places. Forms, model setup and error text stay
   plain so the studio remains quick to operate.
