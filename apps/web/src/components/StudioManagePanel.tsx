@@ -10,6 +10,7 @@ import {
   type StudioTransferClient,
   type UpdateCheck,
 } from "../lib/studioTransfer";
+import { MoveGuide } from "./MoveGuide";
 
 const POLL_MS = 1000;
 
@@ -209,12 +210,15 @@ export function StudioManagePanel({ client, apiReachable, onImported }: StudioMa
               {t("引っ越し用のフォルダを作りました。")} <code>{result.folder}</code>
             </p>
             <p>
-              {t("フォルダごと別の PC に移し、そちらの Studio のこの画面で取り込んでください。API キーは入っていないので、移した先で入れ直してください。")}
+              {t("取り出しの操作をしてから USB メモリを抜き、別の PC の Studio の「前の Studio・別の PC から取り込む」で、このフォルダを選んでください。API キーは入っていないので、移した先で入れ直してください。")}
             </p>
           </>
         ) : (
           <>
             <p>{t("作品 {count} 件を取り込みました。", { count: result.works_added ?? 0 })}</p>
+            {result.models_added?.length ? (
+              <p>{t("コピーしたモデル: {names}", { names: result.models_added.join(t("、")) })}</p>
+            ) : null}
             {result.settings_applied?.length ? (
               <p>{t("引き継いだ設定は、Studio を起動し直すと使われます。")}</p>
             ) : null}
@@ -295,8 +299,36 @@ export function StudioManagePanel({ client, apiReachable, onImported }: StudioMa
       <div className="studio-manage__part">
         <h3>{t("前の Studio・別の PC から取り込む")}</h3>
         <p className="section-footnote">
-          {t("前の Studio のフォルダか、別の PC で作った引っ越し用のフォルダを選びます。元のフォルダは変わりません。いまある作品も上書きしません。")}
+          {t("前に使っていた Studio の作品を、この Studio にコピーします。元のフォルダは変わりません。いまある作品も上書きしません。")}
         </p>
+        <div className="move-guides">
+          <MoveGuide
+            title="この PC にある前の版から"
+            stops={[
+              { icon: "folder", label: "前の Studio" },
+              { icon: "computer", label: "この Studio", isHere: true },
+            ]}
+            steps={[
+              "前の Studio を止めます。USB メモリは要りません。",
+              "下の「フォルダを選ぶ…」で、creative-ai-studio-v1.1.0 のような名前のフォルダを選びます。",
+              "件数を確かめて、「取り込む」を押します。",
+            ]}
+          />
+          <MoveGuide
+            title="別の PC から（USB メモリなどで運ぶ）"
+            stops={[
+              { icon: "computer", label: "前の PC" },
+              { icon: "drive", label: "USB メモリ" },
+              { icon: "computer", label: "この PC", isHere: true },
+            ]}
+            steps={[
+              "前の PC の「別の PC へ移す」で、USB メモリに引っ越し用フォルダを作ります。この欄がなければ、先に前の PC の Studio を新しい版にします。",
+              "USB メモリを、この PC に差します。",
+              "下の「フォルダを選ぶ…」で、USB メモリの中の creative-ai-studio-move-… を選びます。",
+              "件数を確かめて、「取り込む」を押します。",
+            ]}
+          />
+        </div>
         <form
           className="studio-manage__path"
           onSubmit={(event) => {
@@ -323,7 +355,12 @@ export function StudioManagePanel({ client, apiReachable, onImported }: StudioMa
             />
           </label>
           <div className="connection-form__actions">
-            <button type="button" className="secondary-button" disabled={locked} onClick={() => pick("import")}>
+            <button
+              type="button"
+              className={plan ? "secondary-button" : "primary-button"}
+              disabled={locked}
+              onClick={() => pick("import")}
+            >
               {t("フォルダを選ぶ…")}
             </button>
             <button type="submit" className="secondary-button" disabled={locked || !source.trim()}>
@@ -425,8 +462,21 @@ export function StudioManagePanel({ client, apiReachable, onImported }: StudioMa
       <div className="studio-manage__part">
         <h3>{t("別の PC へ移す")}</h3>
         <p className="section-footnote">
-          {t("作品・プロジェクト・物語・設定を、1 つのフォルダにまとめます。外付けディスクなどを選ぶとそのまま運べます。")}
+          {t("作品・プロジェクト・物語・設定を 1 つのフォルダにまとめて、USB メモリや外付けディスクで運びます。この PC の作品は、そのまま残ります。")}
         </p>
+        <MoveGuide
+          stops={[
+            { icon: "computer", label: "この PC", isHere: true },
+            { icon: "drive", label: "USB メモリ" },
+            { icon: "computer", label: "別の PC" },
+          ]}
+          steps={[
+            "USB メモリか外付けディスクを、この PC に差します。",
+            "下の「場所を選ぶ…」で USB メモリを選び、「引っ越し用フォルダを作る」を押します。",
+            "できたら、取り出しの操作をしてから USB メモリを抜きます。",
+            "別の PC にも Studio を入れて USB メモリを差し、その「準備」画面の「前の Studio・別の PC から取り込む」で取り込みます。",
+          ]}
+        />
         <form
           className="studio-manage__path"
           onSubmit={(event) => {
@@ -458,10 +508,19 @@ export function StudioManagePanel({ client, apiReachable, onImported }: StudioMa
             <span>{t("モデルも入れる（数 GB〜数十 GB）")}</span>
           </label>
           <div className="connection-form__actions">
-            <button type="button" className="secondary-button" disabled={locked} onClick={() => pick("pack")}>
+            <button
+              type="button"
+              className={destination.trim() ? "secondary-button" : "primary-button"}
+              disabled={locked}
+              onClick={() => pick("pack")}
+            >
               {t("場所を選ぶ…")}
             </button>
-            <button type="submit" className="secondary-button" disabled={locked || !destination.trim()}>
+            <button
+              type="submit"
+              className={destination.trim() ? "primary-button" : "secondary-button"}
+              disabled={locked || !destination.trim()}
+            >
               {t("引っ越し用フォルダを作る")}
             </button>
           </div>

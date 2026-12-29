@@ -110,7 +110,7 @@ describe("StudioManagePanel", () => {
   it("shows what would be added before importing, then reports the result", async () => {
     const done = task({
       status: "done",
-      result: { works_added: 3, settings_applied: ["VOICEVOX_URL"], models_failed: [] },
+      result: { works_added: 3, settings_applied: ["VOICEVOX_URL"], models_added: ["ssd-1b"], models_failed: [] },
     });
     const poll = vi.fn<() => Promise<StudioTask | null>>().mockResolvedValueOnce(null);
     poll.mockResolvedValue(done);
@@ -127,8 +127,30 @@ describe("StudioManagePanel", () => {
     );
     expect(await screen.findByRole("progressbar")).toBeTruthy();
     expect(await screen.findByText("作品 3 件を取り込みました。", undefined, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText("コピーしたモデル: ssd-1b")).toBeTruthy();
     expect(screen.getByText(/起動し直すと使われます/)).toBeTruthy();
     expect(onImported).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the way to go, and which button comes next", async () => {
+    show(fakeClient({ pickFolder: vi.fn(async () => "/Volumes/USB") }));
+    expect(await screen.findByRole("img", { name: "前の PC → USB メモリ → この PC (いまここ)" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "この PC (いまここ) → USB メモリ → 別の PC" })).toBeTruthy();
+    const make = screen.getByRole("button", { name: "引っ越し用フォルダを作る" });
+    expect(make.className).toBe("secondary-button");
+    fireEvent.click(screen.getByRole("button", { name: "場所を選ぶ…" }));
+    await waitFor(() => expect(make.className).toBe("primary-button"));
+    expect(screen.getByRole("button", { name: "場所を選ぶ…" }).className).toBe("secondary-button");
+  });
+
+  it("has English for the guides", async () => {
+    show(fakeClient());
+    await screen.findByRole("button", { name: "場所を選ぶ…" });
+    const texts = [...document.querySelectorAll(".move-guide h4, .move-guide li, .move-guide__stop > span")].map(
+      (item) => item.textContent ?? "",
+    );
+    expect(texts.length).toBeGreaterThan(15);
+    expect(texts.filter((text) => !(text in en))).toEqual([]);
   });
 
   it("forgets the plan when the folder is edited", async () => {
