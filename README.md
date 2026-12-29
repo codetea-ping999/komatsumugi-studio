@@ -10,11 +10,28 @@ A local-first creative workspace for drafting stories, building storyboards, org
 
 [![CI](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml) [MIT License](LICENSE) · [Releases](https://github.com/codetea-ping999/komatsumugi-studio/releases) · [日本語](README.ja.md)
 
-### Workspace example
+## Made with KomaTsumugi Studio
 
-![Actual Create workspace in Chrome](docs/assets/create-desktop.png)
+![Ten images generated in the Studio: a harbour town, a girl with a lantern, a sunrise above the clouds, a fox, a flying whale, a paper-cut lighthouse, a woodblock-style sea, a storm, a library in a tree and a lighthouse in a bottle](docs/assets/showcase-gallery.jpg)
 
-*Actual Chrome rendering of the rc.7 development candidate (Windows, synthetic API data; no generation performed). [Mobile-width view](docs/assets/create-mobile.png). This is not a released build or a guarantee of all features.*
+*Images: Animagine XL 4.0 and SDXL, re-drawn at about 2000 px with SDXL image-to-image.*
+
+![Short film: a girl in a yellow raincoat carries a lantern to a dark lighthouse](docs/assets/showcase-film.gif)
+
+*A 28-second short, shown here at double speed: generated images and one generated clip, joined into an MP4 by the Studio's assembly step.*
+
+| ![Waves below a lighthouse at sunset](docs/assets/showcase-lighthouse.gif) | ![A sea of clouds at sunrise](docs/assets/showcase-clouds.gif) |
+| --- | --- |
+
+*Text-to-video: CogVideoX-2B.*
+
+Everything above was generated locally with v1.1.0 on one Windows PC (WSL2, GeForce RTX 3090 24 GB). These are picks from several attempts, and results depend on the model, settings and hardware. The models used are [Experimental](#what-is-supported) in v1.1.0, are not bundled, and have their own licences.
+
+### The Studio itself
+
+![Library workspace in v1.1.0 showing the generated images](docs/assets/library-en.jpg)
+
+*The v1.1.0 Library in Chrome, showing the works above. Earlier rc.7 views with synthetic data: [Create](docs/assets/create-desktop.png), [mobile width](docs/assets/create-mobile.png).*
 
 ## Why KomaTsumugi?
 
@@ -45,7 +62,7 @@ cd komatsumugi-studio
 
 The first setup installs dependencies; network access may be needed. To use a release archive instead, follow [installation from an artifact](docs/release/install-from-artifact.md). Its built Web UI runs via `./scripts/run_studio.sh` without Node.js at runtime.
 
-**Platform notes:** v1.1.0 was checked on an Apple Silicon Mac. Windows is experimental and only through [WSL2](docs/release/install-wsl2.md); v1.1.0 has not been checked on a real Windows machine. Intel Macs, Linux desktops and native Windows are not supported (Ubuntu runs the tests in CI only). See [installer design](docs/release/installer.md) and the [detailed reference](docs/reference.md).
+**Platform notes:** v1.1.0 was checked on an Apple Silicon Mac. Windows is experimental and only through [WSL2](docs/release/install-wsl2.md); it has been checked on one Windows PC (GeForce RTX 3090), using the rc.10 checklist and parts of v1.1.0. Intel Macs, Linux desktops and native Windows are not supported (Ubuntu runs the tests in CI only). See [installer design](docs/release/installer.md) and the [detailed reference](docs/reference.md).
 
 ## What is supported?
 

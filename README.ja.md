@@ -10,11 +10,28 @@
 
 [![CI](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/codetea-ping999/komatsumugi-studio/actions/workflows/ci.yml) [MIT License](LICENSE) · [リリース](https://github.com/codetea-ping999/komatsumugi-studio/releases) · [English](README.md)
 
-### Studioの画面例
+## Studio で作った作品
 
-![実Chromeで表示した「つくる」画面](docs/assets/create-desktop.png)
+![Studio で生成した画像 10 点：港町、ランプを持つ少女、雲の上の朝日、キツネ、空を泳ぐクジラ、切り絵の灯台、浮世絵風の海、嵐、大樹の図書館、瓶の中の灯台](docs/assets/showcase-gallery.jpg)
 
-*rc.7の開発候補をWindowsの実Chromeで表示した画面例（合成APIデータ、生成処理なし）。[モバイル幅の画面](docs/assets/create-mobile.png)。公開版や全機能の動作保証を表すものではありません。*
+*画像：Animagine XL 4.0 と SDXL で生成し、SDXL の画像参照で約 2000px に描き直しました。*
+
+![短編「灯をともす人」：黄色いレインコートの少女が、消えた灯台へランプを運ぶ](docs/assets/showcase-film.gif)
+
+*28 秒の短編「灯をともす人」（ここでは 2 倍速）。生成した画像と動画 1 本を、Studio の書き出し機能で MP4 にまとめました。*
+
+| ![夕暮れの灯台に寄せる波](docs/assets/showcase-lighthouse.gif) | ![朝日と雲海](docs/assets/showcase-clouds.gif) |
+| --- | --- |
+
+*文章からの動画生成：CogVideoX-2B。*
+
+すべて v1.1.0 を使い、Windows の PC 1 台（WSL2、GeForce RTX 3090 24GB）の中で生成しました。何度か作った中から選んだもので、結果はモデル・設定・PC によって変わります。使ったモデルは v1.1.0 では[試験的](#機能と提供範囲)な扱いで、同梱していません。ライセンスはモデルごとに異なります。
+
+### Studio の画面
+
+![生成した作品が並ぶ v1.1.0 の「ライブラリ」画面](docs/assets/library-ja.jpg)
+
+*v1.1.0 の「ライブラリ」を Chrome で表示した画面です。rc.7 の画面例（合成データ）：[つくる](docs/assets/create-desktop.png)、[モバイル幅](docs/assets/create-mobile.png)。*
 
 ## KomaTsumugi の特徴
 
@@ -45,7 +62,7 @@ cd komatsumugi-studio
 
 初回セットアップでは依存関係を導入するため、ネット接続が必要になる場合があります。配布アーカイブを使う場合は [成果物からの導入](docs/release/install-from-artifact.md) を参照してください。ビルド済み UI は `./scripts/run_studio.sh` で起動でき、実行時の Node.js は不要です。
 
-**対応環境の注意：** v1.1.0 は Apple Silicon の Mac で確認しました。Windows は [WSL2](docs/release/install-wsl2.md) での試験的な利用だけで、v1.1.0 を実機では確かめていません。Intel Mac、Linux のパソコン、Windows への直接の導入は対象外です（Ubuntu は CI のテストだけに使っています）。[インストーラー設計](docs/release/installer.md) と [詳細リファレンス](docs/reference.md) を参照してください。
+**対応環境の注意：** v1.1.0 は Apple Silicon の Mac で確認しました。Windows は [WSL2](docs/release/install-wsl2.md) での試験的な利用だけで、1 台の PC（GeForce RTX 3090）で、候補版 rc.10 の確認項目と v1.1.0 の一部を確かめた段階です。Intel Mac、Linux のパソコン、Windows への直接の導入は対象外です（Ubuntu は CI のテストだけに使っています）。[インストーラー設計](docs/release/installer.md) と [詳細リファレンス](docs/reference.md) を参照してください。
 
 ## 機能と提供範囲
 
