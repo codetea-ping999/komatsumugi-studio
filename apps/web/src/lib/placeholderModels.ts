@@ -9,6 +9,20 @@ export function isPlaceholderModel(model: Pick<ModelOption, "tags"> | null | und
   return Boolean(model?.tags.includes("no-weights"));
 }
 
+/** The built-in runtimes above, for saved results that only record a model id. */
+const placeholderModelIds = new Set([
+  "storyboard-video",
+  "storyboard-local",
+  "procedural-mesh",
+  "procedural-mesh-local",
+  "template-writer",
+  "template-writer-local",
+]);
+
+export function isPlaceholderModelId(modelId: string | null | undefined): boolean {
+  return Boolean(modelId && placeholderModelIds.has(modelId));
+}
+
 /** True when a media type can only make placeholder output on this machine. */
 export function hasOnlyPlaceholderModels(models: ModelOption[]): boolean {
   const available = models.filter((model) => model.isAvailable);

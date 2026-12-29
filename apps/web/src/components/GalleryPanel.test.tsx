@@ -79,6 +79,30 @@ describe("GalleryPanel", () => {
     expect(screen.queryByText("tense")).toBeNull();
   });
 
+  it("marks results made without an AI model instead of scoring them", () => {
+    render(
+      <GalleryPanel
+        mediaLabel="Text"
+        items={[
+          { ...baseAsset, quality_score: 75.3 },
+          { ...baseAsset, asset_id: "asset-ai", model_id: "ssd-1b", quality_score: 61.2 },
+        ]}
+        projectName={null}
+        search=""
+        onSearchChange={noop}
+        selectedAssetId={null}
+        onSelect={noop}
+        disabled={false}
+        activeBatchId={null}
+        onFilterByBatch={noop}
+      />,
+    );
+
+    expect(screen.getByText("AI なし")).toBeTruthy();
+    expect(screen.queryByText("75.3")).toBeNull();
+    expect(screen.getByText("61.2")).toBeTruthy();
+  });
+
   it("expands a batch row to reveal its items and can filter to just that batch", async () => {
     const user = userEvent.setup();
     const onFilterByBatch = vi.fn();

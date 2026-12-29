@@ -44,7 +44,6 @@ _FIELD_PHRASES: dict[str, str] = {
     "image_negative": "blurry, low quality, distorted anatomy, watermark",
     "bgm_mood": "{mood}",
     "camera": "ken_burns_in",
-    "hook": "{subject}の選択が結末を変える",
     "tone": "{mood}",
     "act": "第{index}幕",
     "purpose": "場面{index}の役割を果たす",
@@ -80,6 +79,15 @@ _TEXT_PHRASES: tuple[str, ...] = (
     "{subject}。失敗すれば、二度と戻れない。",
     "{subject}。答えは、いちばん近くにあった。",
     "{subject}。最後に残るのは、{mood}だけだった。",
+)
+
+# Hooks vary with the candidates too. Past the end they repeat with a number.
+_HOOK_ANGLES: tuple[str, ...] = (
+    "{subject}の選択が結末を変える",
+    "取り戻すために、何を手放すのか",
+    "知ってしまった事実に、どう向き合うのか",
+    "出会いは救いか、それとも始まりか",
+    "時間切れの前に、何を選ぶのか",
 )
 
 _DEFAULT_SUBJECT = "主人公"
@@ -433,6 +441,10 @@ def _string_value(
         )
     if field_name == "text":
         template = _TEXT_PHRASES[(index - 1) % len(_TEXT_PHRASES)]
+    if field_name == "hook":
+        cycle, position = divmod(index - 1, len(_HOOK_ANGLES))
+        phrase = _HOOK_ANGLES[position].format(subject=subject)
+        return f"{phrase}（{cycle + 1}）" if cycle else phrase
     if template is not None:
         return template.format(subject=subject, mood=mood, index=index)
 

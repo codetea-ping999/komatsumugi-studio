@@ -19,6 +19,7 @@ import { jobStatusLabel } from "../lib/jobStatus";
 import { useStoredText } from "../hooks/useStoredText";
 import { useLocale, useT } from "../i18n";
 import { friendlyError } from "../lib/friendlyError";
+import { placeholderNote } from "../lib/placeholderModels";
 import { isGifAsset, isTextAsset } from "../studio";
 import { MotionSafeGif, OutputThumbnail, StagePreview } from "./MediaPreview";
 
@@ -32,6 +33,8 @@ export type MatrixPanelProps = {
   /** Media types with no usable model, so a sweep would only produce failures. */
   missingMedia?: Record<string, boolean>;
   onOpenSetup?: () => void;
+  /** Media types whose default runtime uses no AI model. */
+  noAiMedia?: Partial<Record<"text" | "video", boolean>>;
   /** Turning true reloads what could not be read while the API was away. */
   isApiReachable?: boolean | null;
 };
@@ -293,6 +296,7 @@ export function MatrixPanel({
   onInspectItem,
   missingMedia,
   onOpenSetup,
+  noAiMedia,
   isApiReachable,
 }: MatrixPanelProps) {
   const t = useT();
@@ -635,6 +639,12 @@ export function MatrixPanel({
                   ? t("{count} 件を生成", { count: plannedItems })
                   : t("生成")}
             </button>
+            {selectedTemplate?.media_type === "text" && noAiMedia?.text ? (
+              <p className="model-availability-note">{t(placeholderNote("text"))}</p>
+            ) : null}
+            {selectedTemplate?.media_type === "video" && noAiMedia?.video ? (
+              <p className="model-availability-note">{t(placeholderNote("video"))}</p>
+            ) : null}
             {isModelMissing ? (
               <>
                 <span role="status">

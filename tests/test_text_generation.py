@@ -119,6 +119,8 @@ class TemplateRuntimeTests(unittest.TestCase):
         )
         texts = [entry["text"] for entry in payload["loglines"]]
         self.assertEqual(len(set(texts)), 12)
+        hooks = [entry["hook"] for entry in payload["loglines"]]
+        self.assertEqual(len(set(hooks)), 12)
         self.assertTrue(all(text.startswith("少女が傘を探す。") for text in texts))
         self.assertFalse(any("。。" in text for text in texts))
 
