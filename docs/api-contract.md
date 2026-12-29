@@ -19,6 +19,14 @@ http://127.0.0.1:8000
 | Models | `GET` | `/models` | メディア別モデル一覧 |
 | Models | `POST` | `/models/pick-folder` | Finder / エクスプローラーでモデルのフォルダを選ぶ（API を動かしているマシンだけ） |
 | Models | `POST` | `/models/{model_id}/install` | 手元にあるモデルのフォルダを配置先へコピーして readiness を確認 |
+| Studio | `GET` | `/studio/info` | 版、フォルダ、更新とアンインストールのコマンド |
+| Studio | `POST` | `/studio/update-check` | GitHub の最新の正式版と比べる（押したときだけ接続） |
+| Studio | `POST` | `/studio/pick-folder` | OS 標準のフォルダ選択を開く |
+| Studio | `POST` | `/studio/import/inspect` | 別の Studio から取り込む内容を調べる（書き込まない） |
+| Studio | `POST` | `/studio/import` | 作品と設定の取り込みを始める |
+| Studio | `POST` | `/studio/pack` | 別の PC へ移すフォルダを作り始める |
+| Studio | `GET` | `/studio/task` | 取り込み・まとめの進み具合 |
+| Studio | `POST` | `/studio/task/cancel` | 取り込み・まとめを中止する |
 | Catalog | `GET` | `/catalog/loras` | LoRA 候補一覧 |
 | Projects | `GET` | `/projects` | プロジェクト一覧 / filter |
 | Projects | `POST` | `/projects` | プロジェクト作成 |
@@ -550,6 +558,47 @@ Behavior:
 | 422 | `not_supported` | endpoint で動くモデル、または中身を確認できない runtime |
 | 507 | `insufficient_space` | 空き容量が足りない |
 - `supports_negative_prompt`
+
+## Studio
+
+更新の確認と、Studio フォルダどうしの作品の引っ越しです。すべて `POST /models/pick-folder` と同じ
+条件（ループバック、`Host`、`Origin`）を満たすリクエストだけを受け付け、それ以外は `403` です。
+使う人向けの説明は [release/manage-studio.md](./release/manage-studio.md) にあります。
+
+- `GET /studio/info`: `version`、`folder`、`is_git_checkout`、`update_command`、`uninstall_command`。
+  更新とアンインストールは実行中の API からは行わず、コマンドだけを返します
+- `POST /studio/update-check`: `current`、`latest`、`is_newer`、`page_url`。GitHub に届かないと `502`
+  （`update_unreachable`）
+- `POST /studio/pick-folder`: 応答とエラーは `POST /models/pick-folder` と同じ
+- `POST /studio/import/inspect`: `{"source_path": "/絶対パス"}`。件数、コピー量と空き容量、モデル、
+  設定の名前を返します。設定の値は返しません
+- `POST /studio/import`: `source_path`、`include_settings`（既定 `true`）、`include_models`（既定 `false`）。
+  `202` で下の task を返します。取り込み元は変えず、既存の記録は上書きしません。失敗か中止のときは、
+  追加したものを消します
+- `POST /studio/pack`: `destination_path`（Studio の外にある既存のフォルダ）、`include_models`（既定 `false`）。
+  `202` で task を返します
+- `GET /studio/task` / `POST /studio/task/cancel`: 最後の task か `null`
+
+```json
+{
+  "id": "task_0123456789ab",
+  "kind": "import",
+  "status": "running",
+  "step": "files",
+  "done": 1048576,
+  "total": 4194304,
+  "error_code": null,
+  "message": "",
+  "result": {}
+}
+```
+
+- `kind` は `import` / `pack`、`status` は `running` / `done` / `failed` / `cancelled`、`step` は
+  `preparing` / `files` / `records` / `models` です。task はメモリ上だけにあり、API の再起動で消えます
+- 同時に動くのは 1 つだけで、動いている間に始めると `409`（`busy`）です
+- エラーは `{"detail": {"code": "...", "message": "..."}}` です。主な `code`: `invalid_source`、
+  `not_a_studio`、`no_works`、`same_studio`、`newer_version`、`source_running`、`unsupported_layout`、
+  `unreadable_database`、`insufficient_space`、`invalid_destination`
 
 ## Projects
 
