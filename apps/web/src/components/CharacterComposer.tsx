@@ -54,6 +54,7 @@ export function CharacterComposer({
     before: Applied;
     addedBefore: Added;
     after: Applied;
+    modelId: string;
   } | null>(null);
   const isMounted = useRef(true);
 
@@ -92,6 +93,8 @@ export function CharacterComposer({
   const isBusy = disabled || isWorking;
   const isApplied =
     change !== null &&
+    // Undoing after a model change would bring back a LoRA for the previous base.
+    change.modelId === draft.modelId &&
     (Object.keys(change.after) as Array<keyof Applied>).every(
       (key) => change.after[key] === draft[key],
     );
@@ -126,6 +129,7 @@ export function CharacterComposer({
       before: isRepeat ? change.before : { prompt, negativePrompt, loraPath, loraScale },
       addedBefore: isRepeat ? change.addedBefore : added,
       after,
+      modelId: draft.modelId,
     });
     onApply(after);
   };
