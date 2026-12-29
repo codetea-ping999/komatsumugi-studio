@@ -28,6 +28,7 @@ import type {
   VideoPreset,
 } from "./promptFormTypes";
 import { CharacterComposer } from "./CharacterComposer";
+import { forgetReplaced } from "../lib/characters";
 import { PromptOrganizer } from "./PromptOrganizer";
 import { useT } from "../i18n";
 import {
@@ -365,6 +366,7 @@ export function PromptForm({
     // Without a model list (tests, early render) the preset model is used as-is; with a list,
     // an unplaced preset model keeps the current model so the job can still run.
     const useCurrentModel = modelOptions.length > 0 && !presetModel;
+    forgetReplaced({ negativePrompt: preset.negativePrompt });
     setFormValues((current) => ({
       ...current,
       modelId: useCurrentModel ? current.modelId : preset.modelId,
@@ -389,6 +391,7 @@ export function PromptForm({
   };
 
   const applyImagePreset = (preset: ImagePreset) => {
+    forgetReplaced({ negativePrompt: preset.negativePrompt });
     setFormValues((current) => ({
       ...current,
       prompt: preset.prompt,
