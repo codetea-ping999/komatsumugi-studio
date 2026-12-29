@@ -25,7 +25,7 @@ A local-first creative workspace for drafting stories, building storyboards, org
 
 *Text-to-video: CogVideoX-2B.*
 
-Everything above was generated locally with v1.1.0 on one Windows PC (WSL2, GeForce RTX 3090 24 GB). These are picks from several attempts, and results depend on the model, settings and hardware. The models used are [Experimental](#what-is-supported) in v1.1.0, are not bundled, and have their own licences.
+Everything above was generated locally with v1.1.0 (plus the local-LLM fix from #621) on one Windows PC (WSL2, GeForce RTX 3090 24 GB). These are picks from several attempts, and results depend on the model, settings and hardware. The models used are [Experimental](#what-is-supported) in v1.1.0, are not bundled, and have their own licences.
 
 ### The Studio itself
 
@@ -62,7 +62,7 @@ cd komatsumugi-studio
 
 The first setup installs dependencies; network access may be needed. To use a release archive instead, follow [installation from an artifact](docs/release/install-from-artifact.md). Its built Web UI runs via `./scripts/run_studio.sh` without Node.js at runtime.
 
-**Platform notes:** v1.1.0 was checked on an Apple Silicon Mac. Windows is experimental and only through [WSL2](docs/release/install-wsl2.md); it has been checked on one Windows PC (GeForce RTX 3090), using the rc.10 checklist and parts of v1.1.0. Intel Macs, Linux desktops and native Windows are not supported (Ubuntu runs the tests in CI only). See [installer design](docs/release/installer.md) and the [detailed reference](docs/reference.md).
+**Platform notes:** v1.1.0 was checked on an Apple Silicon Mac. Windows is experimental and only through [WSL2](docs/release/install-wsl2.md); the final release candidate (rc.10) was checked on one Windows PC (RTX 3090 24GB). The showcase above was made later on the same PC. Intel Macs, Linux desktops and native Windows are not supported (Ubuntu runs the tests in CI only). See [installer design](docs/release/installer.md) and the [detailed reference](docs/reference.md).
 
 ## What is supported?
 

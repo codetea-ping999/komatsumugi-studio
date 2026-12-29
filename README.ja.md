@@ -25,7 +25,7 @@
 
 *文章からの動画生成：CogVideoX-2B。*
 
-すべて v1.1.0 を使い、Windows の PC 1 台（WSL2、GeForce RTX 3090 24GB）の中で生成しました。何度か作った中から選んだもので、結果はモデル・設定・PC によって変わります。使ったモデルは v1.1.0 では[試験的](#機能と提供範囲)な扱いで、同梱していません。ライセンスはモデルごとに異なります。
+すべて v1.1.0（ローカル LLM の修正 #621 入り）を使い、Windows の PC 1 台（WSL2、GeForce RTX 3090 24GB）の中で生成しました。何度か作った中から選んだもので、結果はモデル・設定・PC によって変わります。使ったモデルは v1.1.0 では[試験的](#機能と提供範囲)な扱いで、同梱していません。ライセンスはモデルごとに異なります。
 
 ### Studio の画面
 
@@ -62,7 +62,7 @@ cd komatsumugi-studio
 
 初回セットアップでは依存関係を導入するため、ネット接続が必要になる場合があります。配布アーカイブを使う場合は [成果物からの導入](docs/release/install-from-artifact.md) を参照してください。ビルド済み UI は `./scripts/run_studio.sh` で起動でき、実行時の Node.js は不要です。
 
-**対応環境の注意：** v1.1.0 は Apple Silicon の Mac で確認しました。Windows は [WSL2](docs/release/install-wsl2.md) での試験的な利用だけで、1 台の PC（GeForce RTX 3090）で、候補版 rc.10 の確認項目と v1.1.0 の一部を確かめた段階です。Intel Mac、Linux のパソコン、Windows への直接の導入は対象外です（Ubuntu は CI のテストだけに使っています）。[インストーラー設計](docs/release/installer.md) と [詳細リファレンス](docs/reference.md) を参照してください。
+**対応環境の注意：** v1.1.0 は Apple Silicon の Mac で確認しました。Windows は [WSL2](docs/release/install-wsl2.md) での試験的な利用だけです。最後の候補版 rc.10 を Windows 機 1 台（RTX 3090 24GB）で確かめました。上の作品は、その後に同じ PC で作ったものです。Intel Mac、Linux のパソコン、Windows への直接の導入は対象外です（Ubuntu は CI のテストだけに使っています）。[インストーラー設計](docs/release/installer.md) と [詳細リファレンス](docs/reference.md) を参照してください。
 
 ## 機能と提供範囲
 
