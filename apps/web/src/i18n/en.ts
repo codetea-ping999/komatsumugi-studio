@@ -1195,4 +1195,5 @@ export const en: Record<string, string> = {
   "フォルダ選択の画面が開いたままでした。もう一度押してください。": "The folder chooser was left open. Try again.",
   "コピーの途中で失敗しました。途中までのコピーは消しました。": "The copy failed partway. The partial copy was removed.",
   "別のコピーが動いています。終わってから押してください。": "Another copy is running. Try again when it finishes.",
+  "取り込めない記録 {count} 件は外します（保存先の外を指すものや、中身がそろわないもの）。": "Records left out: {count} (they point outside the storage folder or are incomplete).",
 };

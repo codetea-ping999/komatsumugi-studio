@@ -350,6 +350,11 @@ export function StudioManagePanel({ client, apiReachable, onImported }: StudioMa
             {plan.unfinished_jobs > 0 ? (
               <p>{t("終わっていない生成 {count} 件は取り込みません。", { count: plan.unfinished_jobs })}</p>
             ) : null}
+            {plan.unsafe_records > 0 ? (
+              <p className="setup-consent__warning">
+                {t("取り込めない記録 {count} 件は外します（保存先の外を指すものや、中身がそろわないもの）。", { count: plan.unsafe_records })}
+              </p>
+            ) : null}
             {plan.missing_files > 0 ? (
               <p className="setup-consent__warning">
                 {t("{count} 件の作品は、元のファイルがすでにありません。記録だけ取り込みます。", { count: plan.missing_files })}

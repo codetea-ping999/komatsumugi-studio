@@ -121,6 +121,9 @@ class ImportPlanResponse(BaseModel):
     stories: int
     loras: int
     unfinished_jobs: int = Field(description="Waiting or interrupted jobs; they stay behind.")
+    unsafe_records: int = Field(
+        description="Left out: they point outside the outputs folder or do not fit together."
+    )
     missing_files: int = Field(description="Works whose file is already gone in the source.")
     copy_bytes: int
     free_bytes: int
@@ -221,6 +224,7 @@ def inspect_import(
         stories=plan.stories,
         loras=plan.loras,
         unfinished_jobs=plan.unfinished_jobs,
+        unsafe_records=plan.unsafe_records,
         missing_files=plan.missing_files,
         copy_bytes=plan.copy_bytes,
         free_bytes=plan.free_bytes,
@@ -261,6 +265,7 @@ def start_import(
             "works_added": result.works_added,
             "unfinished_jobs": result.unfinished_jobs,
             "unreadable_jobs": result.unreadable_jobs,
+            "unsafe_records": result.unsafe_records,
             "settings_applied": list(result.settings_applied),
             "models_added": result.models_added,
             "models_failed": sorted(result.models_failed),

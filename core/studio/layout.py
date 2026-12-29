@@ -206,6 +206,7 @@ def split_recorded_path(value: str, prefixes: tuple[str, ...]) -> tuple[str, ...
             parts = flavour(value).relative_to(flavour(prefix)).parts
         except ValueError:
             continue
-        if parts and ".." not in parts:
+        # A backslash or colon left in a part would be a separator or drive on Windows.
+        if parts and not any(part == ".." or "\\" in part or ":" in part for part in parts):
             return parts
     return None

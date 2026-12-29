@@ -63,7 +63,7 @@ def add_work(
     asset_id = _stable_asset_id(job_id, path)
     stories = root / "data" / "stories"
     stories.mkdir(exist_ok=True)
-    (stories / f"story_{job_id}.json").write_text(json.dumps({"asset_ids": [asset_id]}))
+    (stories / f"story_{job_id}.json").write_text(json.dumps({"id": f"story_{job_id}", "asset_ids": [asset_id]}))
     return asset_id
 
 

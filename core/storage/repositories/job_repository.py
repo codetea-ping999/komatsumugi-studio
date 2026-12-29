@@ -223,11 +223,14 @@ class JobRepository:
             return False
         return True
 
-    def insert_raw_rows(self, rows: "builtins.list[dict[str, Any]]") -> int:
-        """Add rows from another Studio in one transaction; existing ids are kept."""
+    def insert_raw_rows(self, rows: "builtins.list[dict[str, Any]]") -> "builtins.list[str]":
+        """Add rows from another Studio in one transaction; existing ids are kept.
+
+        Returns the ids that were added.
+        """
 
         names = [name.strip() for name in _SELECT_COLUMNS.split(",")]
-        added = 0
+        added = []
         with self._connection() as connection:
             for row in rows:
                 cursor = connection.execute(
@@ -235,8 +238,17 @@ class JobRepository:
                     f"VALUES ({', '.join('?' for _ in names)})",
                     [row[name] for name in names],
                 )
-                added += cursor.rowcount
+                if cursor.rowcount:
+                    added.append(row["id"])
         return added
+
+    def delete_rows(self, job_ids: "builtins.list[str]") -> None:
+        """Take back rows that `insert_raw_rows()` added."""
+
+        with self._connection() as connection:
+            connection.executemany(
+                "DELETE FROM jobs WHERE id = ?", [(job_id,) for job_id in job_ids]
+            )
 
     def list_terminal_pending_completion(self) -> "builtins.list[JobRecord]":
         """Terminal jobs whose completion convergence has not committed yet.
