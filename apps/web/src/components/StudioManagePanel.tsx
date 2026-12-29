@@ -253,7 +253,7 @@ export function StudioManagePanel({ client, apiReachable, onImported }: StudioMa
       </div>
 
       <div className="studio-manage__part">
-        <h3>{t("更新")}</h3>
+        <h3>{t("新しい版に更新")}</h3>
         <p className="section-footnote">
           {t("新しい版は隣の新しいフォルダに入り、いまのフォルダは残ります。確認するときだけ GitHub に接続します。")}
         </p>

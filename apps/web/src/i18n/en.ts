@@ -1107,6 +1107,7 @@ export const en: Record<string, string> = {
   "更新・引っ越し・アンインストール": "Update, move and uninstall",
   "いまの版": "Current version",
   "新しい版は隣の新しいフォルダに入り、いまのフォルダは残ります。確認するときだけ GitHub に接続します。": "The new version goes into a new folder next to this one, and this folder stays. GitHub is contacted only when you check.",
+  "新しい版に更新": "Update to a new version",
   "新しい版を確認": "Check for a new version",
   "新しい版 v{version} があります。": "Version v{version} is available.",
   "変更点を見る": "See what changed",
