@@ -374,7 +374,7 @@ export function StudioManagePanel({ client, apiReachable, onImported }: StudioMa
             ) : null}
             {plan.settings_skipped.length > 0 ? (
               <p>
-                {t("引き継がない設定（保存場所と公開範囲）")}: <code>{plan.settings_skipped.join(", ")}</code>
+                {t("引き継がない設定（必要なら .env に書いてください）")}: <code>{plan.settings_skipped.join(", ")}</code>
               </p>
             ) : null}
             {plan.models.length > 0 ? (

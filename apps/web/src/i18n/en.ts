@@ -1078,7 +1078,7 @@ export const en: Record<string, string> = {
   "{count} 件の作品は、元のファイルがすでにありません。記録だけ取り込みます。": "Works whose original file is already gone: {count}. Only their records are brought in.",
   "設定も引き継ぐ": "Bring settings too",
   "この Studio の値を残す設定": "Settings that keep this Studio's value",
-  "引き継がない設定（保存場所と公開範囲）": "Settings left out (storage locations and network access)",
+  "引き継がない設定（必要なら .env に書いてください）": "Settings left out (add them to .env yourself if you need them)",
   "モデルもコピーする": "Copy models too",
   "取り込む": "Bring in",
   "別の PC へ移す": "Move to another computer",

@@ -24,6 +24,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from core.assets import _stable_asset_id
 from core.jobs.statuses import TERMINAL_JOB_STATUSES
@@ -58,8 +59,14 @@ _DATA_ENTRIES = (
     "stories",
 )
 _OUTPUT_FOLDERS = ("audio", "exports", "images", "models3d", "text", "videos")
-#: Settings that open the API to the network are decided per computer.
-_NETWORK_SETTINGS = frozenset({"API_HOST", "ALLOW_UNSAFE_API_BIND", "API_ALLOWED_HOSTS"})
+#: Settings that open the API to the network, or let it contact others, are decided
+#: per computer.
+_NETWORK_SETTINGS = frozenset({"API_HOST", "API_ALLOWED_HOSTS", "QUALITY_SEMANTIC_LOCAL_ONLY"})
+#: Read by the Studio but not listed in ``.env.example``.
+_UNLISTED_SETTINGS = frozenset({"VOICEVOX_BASE_URL"})
+#: The start scripts ``source`` the ``.env``, so a value must mean itself to a shell.
+_LITERAL_VALUE = re.compile(r"[A-Za-z0-9_./:,@%+=-]*")
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD")
 #: v1.0's helper script put a different kind of model into these folders.
 _WRONG_MODEL_BEFORE_1_1 = frozenset({"anime-sdxl"})
@@ -232,26 +239,55 @@ def _job_outputs(row: dict[str, Any]) -> object:
     return result.get("outputs") if isinstance(result, dict) else None
 
 
+def _unquoted(value: str) -> str:
+    """``value`` without its quotes or trailing comment; unchanged when it is neither."""
+
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return re.sub(r"(^|\s+)#.*$", "", value)
+
+
+def _is_local_address(value: str) -> bool:
+    if "://" not in value:
+        return True
+    try:
+        return urlsplit(value).hostname in _LOOPBACK_HOSTS
+    except ValueError:
+        return False
+
+
 def _is_machine_setting(name: str, value: str) -> bool:
-    if name in _NETWORK_SETTINGS or name.startswith(("OUTPUT_", "MODELS_")):
+    if name in _NETWORK_SETTINGS or name.startswith("ALLOW_") or name.startswith(("OUTPUT_", "MODELS_")):
         return True
     if name in {"DB_PATH", "LORA_ROOT"} or name.endswith(("_PATH", "_DIR", "_ROOT")):
         return True
-    plain = value.strip("\"'")
-    return bool(re.match(r"\.{0,2}/|[~$]|[A-Za-z]:[\\/]", plain))
+    return bool(re.match(r"\.{0,2}/|[A-Za-z]:[\\/]", value))
+
+
+def _read_settings(path: Path) -> dict[str, str]:
+    return {name: _unquoted(value) for name, value in read_env(path).items()}
 
 
 def _plan_settings(source: StudioLayout, target: StudioLayout) -> SettingsPlan:
-    defaults = read_env(target.root / ".env.example")
-    source_defaults = {**defaults, **read_env(source.root / ".env.example")}
-    current = read_env(target.settings_file)
+    """Choose what to carry. The source may come from someone else, so only names this
+    Studio knows are taken, and only with values that cannot run anything."""
+
+    defaults = _read_settings(target.root / ".env.example")
+    source_defaults = {**defaults, **_read_settings(source.root / ".env.example")}
+    current = _read_settings(target.settings_file)
+    known = defaults.keys() | _UNLISTED_SETTINGS
     carried: dict[str, str] = {}
     kept: list[str] = []
     skipped: list[str] = []
-    for name, value in read_env(source.settings_file).items():
+    for name, value in _read_settings(source.settings_file).items():
         if value == source_defaults.get(name, "") or value == current.get(name):
             continue
-        if _is_machine_setting(name, value):
+        if (
+            name not in known
+            or not _LITERAL_VALUE.fullmatch(value)
+            or not _is_local_address(value)
+            or _is_machine_setting(name, value)
+        ):
             skipped.append(name)
         elif name in current and current[name] != defaults.get(name, ""):
             kept.append(name)
