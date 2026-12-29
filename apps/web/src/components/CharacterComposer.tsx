@@ -102,12 +102,15 @@ export function CharacterComposer({
   const apply = (nextPicks: EasyPicks) => {
     setPicks(nextPicks);
     const { prompt, negativePrompt, loraPath, loraScale } = draft;
+    // The model may have changed since the user's own LoRA was taken off.
+    const restorable = (path: string) =>
+      loraOptions.some((option) => option.path === path && !loraFits(option)) ? "" : path;
     // Start from what the user chose: take the last character's words and LoRA off first.
     const added = readAdded();
     const ownNegative = removeNegative(negativePrompt, added.negative);
     const own =
       added.lora && added.lora.path === loraPath
-        ? { path: added.lora.previousPath, scale: added.lora.previousScale }
+        ? { path: restorable(added.lora.previousPath), scale: added.lora.previousScale }
         : { path: loraPath, scale: loraScale };
     const nextNegative = mergeNegative(ownNegative, character?.negative_fragment ?? "");
     const after: Applied = {

@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "../i18n/en";
-import { easyChoices, fillPicks, type Character } from "../lib/characters";
+import { easyChoices, fillPicks, forgetReplaced, readAdded, storeAdded, type Character } from "../lib/characters";
 import { PromptForm } from "./PromptForm";
 
 const hana: Character = {
@@ -198,6 +198,48 @@ describe("CharacterComposer", () => {
     // "hat" was the user's own, so it was never the character's to remove.
     expect(onSubmit).toHaveBeenLastCalledWith(
       expect.objectContaining({ negativePrompt: "hat", loraPath: "" }),
+    );
+  });
+
+  it("keeps the words of a preset that replaced the character's", async () => {
+    stored = [{ ...hana, negative_fragment: "watermark" }];
+    const { user, onSubmit } = await open();
+    await user.type(screen.getByLabelText("1. 主役・内容"), "a small robot");
+    await user.click(await screen.findByRole("button", { name: "ハナ" }));
+    await user.click(button("選んだ内容を反映"));
+    await user.click(button("キービジュアル"));
+    await user.click(button("ハナ"));
+    await user.click(button("選んだ内容を反映"));
+    await user.click(button("生成する"));
+    expect(onSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ negativePrompt: expect.stringMatching(/, watermark$/) }),
+    );
+  });
+
+  it("forgets only what a loaded scene replaces", () => {
+    const lora = { path: "/loras/hana.safetensors", previousPath: "", previousScale: "0.75" };
+    storeAdded({ negative: "hat", lora });
+    // A story scene brings its own negative words; the character's LoRA is still in the draft.
+    forgetReplaced({ negativePrompt: "hat" });
+    expect(readAdded()).toEqual({ negative: "", lora });
+  });
+
+  it("does not bring back the user's LoRA for a model it does not fit", async () => {
+    stored = [{ ...hana, lora: null }];
+    const { user, onSubmit } = await open({
+      modelOptions: [...models, { ...models[0], id: "flux", displayName: "FLUX", isDefault: false, loraBaseModel: "FLUX" }],
+      loraOptions: lora("SDXL").map((option) => ({ ...option, baseModel: "SDXL" })),
+      initialValues: { modelId: "sdxl", loraPath: "/loras/style.safetensors" },
+    });
+    await user.type(screen.getByLabelText("1. 主役・内容"), "a small robot");
+    await user.click(await screen.findByRole("button", { name: "ハナ" }));
+    await user.click(button("選んだ内容を反映"));
+    await user.selectOptions(document.querySelector("select[name=modelId]") as HTMLSelectElement, "flux");
+    await user.click(button("ハナ"));
+    await user.click(button("選んだ内容を反映"));
+    await user.click(button("生成する"));
+    expect(onSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ modelId: "flux", loraPath: "" }),
     );
   });
 

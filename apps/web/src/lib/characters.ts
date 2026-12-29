@@ -170,6 +170,15 @@ export function storeAdded(added: Added): void {
   }
 }
 
+/** Call when a draft's fields are replaced: what is in them now was not added by a character. */
+export function forgetReplaced(replacement: { negativePrompt?: unknown; loraPath?: unknown }): void {
+  const added = readAdded();
+  storeAdded({
+    negative: replacement.negativePrompt === undefined ? added.negative : "",
+    lora: replacement.loraPath === undefined ? added.lora : null,
+  });
+}
+
 /** Removes exactly the words that were added; anything edited since stays as it is. */
 export function removeNegative(current: string, added: string): string {
   const split = (value: string) => value.split(",").map((part) => part.trim());
