@@ -107,6 +107,7 @@ API を止めると途中のファイルは次の起動時に削除されます�
 | SDXL Base 1.0（fp16） | 約 6.5 GiB | CreativeML Open RAIL++-M |
 | Anime SDXL（Animagine XL 4.0） | 約 6.5 GiB | CreativeML Open RAIL++-M |
 | CogVideoX-2B | 約 12.8 GiB | Apache-2.0 |
+| Wan 2.2 5B（NVIDIA の GPU が必要） | 約 31.9 GiB | Apache-2.0 |
 | MusicGen Small | 約 2.2 GiB | CC BY-NC 4.0（商用利用不可） |
 | MusicGen Melody | 約 5.8 GiB | CC BY-NC 4.0（商用利用不可） |
 | FLUX.1 [dev] | 約 31.4 GiB | FLUX.1 [dev] Non-Commercial License（商用利用不可） |
@@ -310,6 +311,20 @@ CogVideoX の推論中 step callback は接続済みです（#209）。ロード
 境界で反映されます。受け付けないカスタム entrypoint（`renderer`/`pipeline`）を使う場合は、
 生成処理の前後の境界での反映に留まります。Diffusers image job も step 単位の協調 cancel に
 対応しています。
+
+### Wan 2.2 5B（文章から動画、NVIDIA の GPU が必要）
+
+「準備」画面から `models/video/wan2.2-ti2v-5b` に取得します。NVIDIA の GPU と CUDA 版の PyTorch がない
+端末（Mac を含む）では、使えない理由だけを表示し、ダウンロードは出しません。
+
+```bash
+make wan-smoke   # ゆっくりした海の動画を 1 本作り、時間と GPU メモリの最大値を表示する
+```
+
+標準は 832x480、24 fps、3 秒（73 フレーム）、30 steps、MP4 です。幅と高さは 32 の倍数、長さは
+121 フレーム（24 fps で約 5 秒）までです。文章を読む部分と動画を作る部分を交互に GPU へ載せるため、
+本体メモリも約 24GB 使います。速度と必要メモリは、まだ実機で確かめていません。画像からの動画には
+まだ対応していません。
 
 ### Semantic judge model
 

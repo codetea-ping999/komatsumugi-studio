@@ -40,7 +40,7 @@ from core.model_install import (
     occupied_entries,
     write_owner,
 )
-from core.model_readiness import supports_local_install
+from core.model_readiness import runs_on_this_machine, supports_local_install
 from core.models.manifest import DOWNLOAD_BLOCKED_PATTERNS, ModelDownloadSpec, ModelManifest
 
 #: Hidden folder next to the model directory: ``models/image/.ssd-1b.download-ab12cd34``.
@@ -139,6 +139,8 @@ def offered_download(manifest: ModelManifest) -> ModelDownloadSpec | None:
     if manifest.download is None or not supports_local_install(manifest.runtime):
         return None
     if install_destination(manifest.runtime, manifest.local_path, manifest.default_params) is None:
+        return None
+    if not runs_on_this_machine(manifest.default_params):
         return None
     return manifest.download
 

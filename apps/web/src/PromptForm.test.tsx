@@ -770,6 +770,33 @@ describe("PromptForm", () => {
     );
   });
 
+  it("limits the length to what the chosen video model can make", async () => {
+    const user = userEvent.setup();
+    render(
+      <PromptForm
+        mediaType="video"
+        modelOptions={[
+          storyboardModel,
+          {
+            ...storyboardModel,
+            id: "wan2.2-ti2v-5b",
+            displayName: "Wan 2.2 5B",
+            isDefault: false,
+            defaultParams: { duration_seconds: 3, max_duration_seconds: 5, output_format: "mp4" },
+          },
+        ]}
+        initialValues={{ modelId: "storyboard-video", outputFormat: "gif" }}
+      />,
+    );
+    const length = screen.getByRole("spinbutton", { name: /長さ（秒）/ }) as HTMLInputElement;
+    expect(length.max).toBe("60");
+
+    await user.selectOptions(screen.getByLabelText("モデル"), "wan2.2-ti2v-5b");
+    expect(length.max).toBe("5");
+    expect(length.value).toBe("3");
+    expect(screen.getByText("2〜5 秒")).toBeTruthy();
+  });
+
   it("names an unavailable runtime and points to the setup screen", () => {
     render(
       <PromptForm

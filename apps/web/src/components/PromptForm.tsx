@@ -252,6 +252,10 @@ export function PromptForm({
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
   const isSongModel =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("song"));
+  const maximumVideoSeconds =
+    typeof selectedModel?.defaultParams.max_duration_seconds === "number"
+      ? selectedModel.defaultParams.max_duration_seconds
+      : 60;
   const [minimumDuration, maximumDuration] = audioDurationRange(selectedModel?.tags ?? []);
   const isSpeech = mediaType === "audio" && selectedModel?.taskType === "text-to-speech";
   const canMakeSoundEffects =
@@ -1138,14 +1142,14 @@ export function PromptForm({
               type="number"
               inputMode="numeric"
               min="2"
-              max="60"
+              max={maximumVideoSeconds}
               step="1"
               name="durationSeconds"
               value={formValues.durationSeconds}
               onChange={(event) => setFieldValue("durationSeconds", event.target.value)}
               disabled={disabled}
             />
-            <small className="field-help">{t("2〜60 秒")}</small>
+            <small className="field-help">{t("2〜{max} 秒", { max: maximumVideoSeconds })}</small>
           </label>
           <label className="field-group">
             <span>{t("カメラの動き")}</span>

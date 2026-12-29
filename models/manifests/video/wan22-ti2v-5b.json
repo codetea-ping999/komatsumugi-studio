@@ -1,0 +1,46 @@
+{
+  "id": "wan22-ti2v-5b-local",
+  "public_id": "wan2.2-ti2v-5b",
+  "display_name": "Wan 2.2 5B Local",
+  "media_type": "video",
+  "task_type": "text-to-video",
+  "provider": "local",
+  "runtime": "learned",
+  "local_path": "./models/video/wan-runtime",
+  "loader": "learned_video_loader",
+  "default_params": {
+    "entrypoint": "runtime.py",
+    "runtime_status": "pilot",
+    "requires_cuda": true,
+    "pipeline_path": "./models/video/wan2.2-ti2v-5b",
+    "pipeline_id": "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+    "output_format": "mp4",
+    "width": 832,
+    "height": 480,
+    "fps": 24,
+    "duration_seconds": 3,
+    "max_duration_seconds": 5,
+    "num_inference_steps": 30,
+    "guidance_scale": 5.0
+  },
+  "tags": ["video", "learned", "experimental", "cuda", "wan"],
+  "enabled": true,
+  "download": {
+    "source": "huggingface",
+    "repo_id": "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+    "revision": "b8fff7315c768468a5333511427288870b2e9635",
+    "allow_patterns": [
+      "model_index.json",
+      "scheduler/*",
+      "tokenizer/*",
+      "text_encoder/*",
+      "transformer/*",
+      "vae/*"
+    ],
+    "approx_size_bytes": 34201418400,
+    "license_name": "Apache-2.0",
+    "license_url": "https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+    "commercial_use": true,
+    "requires_login": false
+  }
+}

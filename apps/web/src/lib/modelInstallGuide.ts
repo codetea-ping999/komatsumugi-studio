@@ -92,6 +92,14 @@ export function getInstallGuide(
     }
   }
 
+  if (mediaType === "video" && normalizedId.includes("wan2.2-ti2v-5b")) {
+    return {
+      label: "Wan 2.2 5B",
+      url: "https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+      note: "NVIDIA の GPU がある Windows / Linux 用です。Mac では使えません。",
+    };
+  }
+
   if (mediaType === "video" && normalizedId.includes("learned-video")) {
     return {
       label: learnedVideoSetup.name,
