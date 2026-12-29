@@ -35,6 +35,12 @@ const loras = [
     path: "/loras/hana.safetensors",
     relativePath: "hana.safetensors",
   },
+  {
+    id: "style",
+    displayName: "Style LoRA",
+    path: "/loras/style.safetensors",
+    relativePath: "style.safetensors",
+  },
 ];
 
 let stored: Character[];
@@ -138,6 +144,59 @@ describe("CharacterComposer", () => {
     await user.click(button("選んだ内容を反映"));
     await user.click(button("生成する"));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ loraPath: "" }));
+  });
+
+  it("takes the last character's negative words and LoRA off again", async () => {
+    stored = [hana, { ...hana, id: "bible_2", name: "ソラ", negative_fragment: "glasses", lora: null }];
+    const { user, onSubmit } = await open({
+      initialValues: { negativePrompt: "text", loraPath: "/loras/style.safetensors", loraScale: 0.4 },
+    });
+    await user.type(screen.getByLabelText("1. 主役・内容"), "a small robot");
+    const applyAndSend = async () => {
+      await user.click(button("選んだ内容を反映"));
+      await user.click(button("生成する"));
+    };
+    await user.click(await screen.findByRole("button", { name: "ハナ" }));
+    await applyAndSend();
+
+    // Another character: only that character's words, and not the first one's LoRA.
+    await user.click(button("ソラ"));
+    await applyAndSend();
+    expect(onSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ negativePrompt: "text, glasses", loraPath: "" }),
+    );
+
+    // No character, after leaving the form in between: the user's own LoRA is back.
+    await user.click(button("ハナ"));
+    await applyAndSend();
+    await user.click(screen.getByRole("tab", { name: "詳細" }));
+    await user.click(screen.getByRole("tab", { name: "かんたん" }));
+    await user.click(screen.getByText("かんたん創作"));
+    await screen.findByRole("button", { name: "ハナ" });
+    await applyAndSend();
+    expect(onSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        negativePrompt: "text",
+        loraPath: "/loras/style.safetensors",
+        loraScale: 0.4,
+      }),
+    );
+  });
+
+  it("keeps negative words that were the user's own", async () => {
+    const { user, onSubmit } = await open({
+      initialValues: { negativePrompt: "hat" },
+    });
+    await user.type(screen.getByLabelText("1. 主役・内容"), "a small robot");
+    await user.click(await screen.findByRole("button", { name: "ハナ" }));
+    await user.click(button("選んだ内容を反映"));
+    await user.click(button("ハナ"));
+    await user.click(button("選んだ内容を反映"));
+    await user.click(button("生成する"));
+    // "hat" was the user's own, so it was never the character's to remove.
+    expect(onSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ negativePrompt: "hat", loraPath: "" }),
+    );
   });
 
   it("works from the subject alone when nothing is registered", async () => {
