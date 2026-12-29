@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Top-level screens of the studio. Each one owns a single task so the page
@@ -71,4 +71,53 @@ export function useStudioView(): [StudioView, (view: StudioView) => void] {
   }, []);
 
   return [view, setView];
+}
+
+/** One work of the library as its own screen: `#/library/work/<asset id>`. */
+export function workHref(assetId: string): string {
+  return `${viewHref("library")}/work/${encodeURIComponent(assetId)}`;
+}
+
+export function parseWorkHash(hash: string): string | null {
+  const match = /^#\/?library\/work\/([^/?]+)/.exec(hash);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The open work, kept in the URL so the browser's back button returns to the
+ * list, at the place where it was left.
+ */
+export function useLibraryWork() {
+  const [workId, setWorkId] = useState(() => parseWorkHash(window.location.hash));
+  const listScroll = useRef(0);
+  const shown = useRef(workId);
+
+  useEffect(() => {
+    const read = () => setWorkId(parseWorkHash(window.location.hash));
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  useLayoutEffect(() => {
+    if (shown.current === workId) return;
+    shown.current = workId;
+    // jsdom has no scrolling.
+    if (!navigator.userAgent.includes("jsdom")) window.scrollTo({ top: workId ? 0 : listScroll.current });
+  }, [workId]);
+
+  const openWork = useCallback((assetId: string, options: { replace?: boolean } = {}) => {
+    if (!parseWorkHash(window.location.hash)) listScroll.current = window.scrollY;
+    if (options.replace) window.location.replace(workHref(assetId));
+    else window.location.hash = workHref(assetId);
+    setWorkId(assetId);
+  }, []);
+  const closeWork = useCallback(() => {
+    window.location.hash = viewHref("library");
+    setWorkId(null);
+  }, []);
+  return { workId, openWork, closeWork };
 }

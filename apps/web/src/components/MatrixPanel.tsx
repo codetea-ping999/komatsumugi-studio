@@ -124,6 +124,7 @@ function MatrixInspector({
                 key={previewUrl}
                 src={previewUrl}
                 alt={t("{label} の拡大プレビュー", { label: item.label })}
+                allowPlayback
               />
             ) : isTextAsset(previewPath) ? (
               <StagePreview

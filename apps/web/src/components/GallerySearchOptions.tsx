@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { useT } from "../i18n";
 
 import { defaultOptions, orders, targets, type GroupMode, type SearchOptions } from "../lib/galleryOptions";
@@ -13,6 +14,7 @@ export function GallerySearchOptions({ value, keyword, apply, tagsOnly = false, 
 }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
+  const backdrop = useBackdropClose(() => dialog.current?.close());
   const [draft, setDraft] = useState(value);
   const [text, setText] = useState(keyword ?? "");
   const count = Number(!!value.days) + Number(value.order !== "newest") + Number(value.target !== (tagsOnly ? "tag" : "all"));
@@ -22,7 +24,7 @@ export function GallerySearchOptions({ value, keyword, apply, tagsOnly = false, 
       setText(keyword ?? "");
       dialog.current?.showModal();
     }}>{t("検索オプション")}{count > 0 && <strong> {count}</strong>}</button>
-    <dialog ref={dialog} className="gallery-editor" aria-label={t("検索オプション")}>
+    <dialog ref={dialog} className="gallery-editor" aria-label={t("検索オプション")} {...backdrop}>
       <form onSubmit={event => {
         event.preventDefault();
         dialog.current?.close();

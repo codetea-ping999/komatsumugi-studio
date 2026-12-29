@@ -6,9 +6,8 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useT } from "../i18n";
 import { requestJson } from "../studioClient";
 import type { GalleryItemResponse } from "../studio";
-import type { TagOperationResponse } from "../lib/galleryApi";
+import { saveWorkTags, type TagOperationResponse } from "../lib/galleryApi";
 import { GalleryPanel } from "./GalleryPanel";
-import { GalleryViewer } from "./GalleryViewer";
 import { OutputThumbnail } from "./MediaPreview";
 import { FavoriteButton, type FavoriteChange } from "./FavoriteButton";
 import { GalleryBulkBar } from "./GalleryBulkBar";
@@ -36,11 +35,13 @@ type Props = Pick<ComponentProps<typeof GalleryPanel>,
   recent: GalleryItemResponse[];
   onSaved: (item: GalleryItemResponse) => void;
   onFavoriteChange: FavoriteChange;
+  /** Opens one picture as its own screen; the ids are the works on this page, in order. */
+  onOpenWork: (assetId: string, pageIds: string[]) => void;
 };
 
 const size = 24;
 
-export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteChange, ...panel }: Props) {
+export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteChange, onOpenWork, ...panel }: Props) {
   const t = useT();
   const top = useRef<HTMLDivElement>(null);
   const [grid, setGrid] = useState(media === "image");
@@ -52,7 +53,6 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
   const [favorite, setFavorite] = useState(false);
   const [group, setGroup] = useState<GroupMode>("batch");
   const [page, setPage] = useState(0);
-  const [viewer, setViewer] = useState<{ items: GalleryItemResponse[]; initial: number }>();
   const [editing, setEditing] = useState<GalleryItemResponse>();
   const [revision, refresh] = useState(0);
   const [result, setResult] = useState<{ query: string; data: Page | null }>();
@@ -95,7 +95,6 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
   }
   function filter(next: string[], onlyUntagged = false) {
     goToPage(0);
-    setViewer(undefined);
     setTags(next);
     setUntagged(onlyUntagged);
   }
@@ -111,7 +110,6 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
     setFavorite(state.favorite);
     setBatch(state.batch);
     setGroup(state.group);
-    setViewer(undefined);
     setSelected([]);
     goToPage(0);
   }
@@ -135,7 +133,6 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
       items.map(item => item.asset_id === assetId ? { ...item, favorite: next } : item);
     setResult(current => current?.data
       ? { ...current, data: { ...current.data, items: update(current.data.items) } } : current);
-    setViewer(current => current && { ...current, items: update(current.items) });
     onFavoriteChange(assetId, next);
     refresh(n => n + 1);
   }
@@ -182,14 +179,9 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
     </div>}
     {selecting && selected.length > 0 && <GalleryBulkBar assetIds={selected}
       clearSelection={() => setSelected([])} done={afterBulk} />}
-    {viewer && <GalleryViewer {...viewer} close={() => setViewer(undefined)}
-      inspect={panel.onSelect} disabled={panel.disabled} renderTag={tag => chip(tag)}
-      onFavoriteChange={favoriteChanged} />}
     {editing && <TagEditor tags={editing.tags} title={editing.batch_label || editing.prompt}
       counts={counts} suggestions={readRecentTags()} close={() => setEditing(undefined)} persist={async (tags, signal) => {
-        const item = await requestJson<GalleryItemResponse>(`/gallery/${encodeURIComponent(editing.asset_id)}/tags`, {
-          method: "PATCH", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tags }),
-        });
+        const item = await saveWorkTags(editing.asset_id, tags, signal);
         if (signal.aborted) return;
         rememberRecentTags(tags);
         setEditing(undefined);
@@ -203,8 +195,7 @@ export function GalleryBrowser({ media, projectId, recent, onSaved, onFavoriteCh
     group={group}
     onSelect={id => {
       if (!grid || media !== "image" || !data) return panel.onSelect(id);
-      const initial = data.items.findIndex(item => item.asset_id === id);
-      if (initial >= 0) setViewer({ items: data.items, initial });
+      onOpenWork(id, data.items.map(item => item.asset_id));
     }}
     options={<>
       <GallerySearchOptions value={options} keyword={search} group={group}

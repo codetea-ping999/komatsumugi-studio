@@ -25,6 +25,7 @@ import { CastOverlay, type CastCue } from "./components/CastOverlay";
 import { RankBadge } from "./components/RankBadge";
 import { AssetDetailPanel, type FeedbackFormValues } from "./components/AssetDetailPanel";
 import { GalleryBrowser } from "./components/GalleryBrowser";
+import { WorkPage } from "./components/WorkPage";
 import { LatestJobPanel } from "./components/LatestJobPanel";
 import { MatrixPanel } from "./components/MatrixPanel";
 import { FeatureGuidePanel } from "./components/FeatureGuidePanel";
@@ -55,13 +56,13 @@ import {
   mergeDraftWithDefaults,
   normalizeLoraOption,
   normalizeModelOption,
+  toComposerMediaType,
   terminalStatuses,
   type CreateJobResponse,
   type ExportAssetResponse,
   type FeedbackResponse,
   type GalleryAssetDetailResponse,
   type GalleryItemResponse,
-  type GalleryMediaType,
   type GalleryStatsResponse,
   type JobResponse,
   type LoraCatalogResponse,
@@ -87,7 +88,7 @@ import {
   studioViewDescriptions,
   studioViewLabels,
   studioViews,
-  useStudioView,
+  useLibraryWork, useStudioView,
   viewHref,
 } from "./hooks/useStudioView";
 import { jobStatusLabel } from "./lib/jobStatus";
@@ -141,17 +142,6 @@ function storeMediaType(mediaType: MediaType): void {
   }
 }
 
-/**
- * Gallery assets can be `media_type: "text"` (Story surface output), but the
- * composer's reuse/quick-review/feedback flows below predate that and have no
- * text branch (no `defaultSubmitValues.text`, no text tab). Reusing a text
- * asset through the composer is out of scope here — this narrows back to the
- * type those flows already assumed.
- */
-function toComposerMediaType(mediaType: GalleryMediaType): MediaType {
-  return mediaType as MediaType;
-}
-
 type AssetReuseOptions = {
   action?: "rerun" | "variation" | "melody";
   sameSeed?: boolean;
@@ -172,6 +162,8 @@ function App() {
   const t = useT();
   const { locale, setLocale } = useLocale();
   const [view, setView] = useStudioView();
+  const { workId, openWork, closeWork } = useLibraryWork();
+  const [workSiblings, setWorkSiblings] = useState<string[]>([]);
   const [themeMode, setThemeMode] = useState<ThemeChoice>(readStoredTheme);
   const themeFlair = themeAttributes(themeMode).palette !== null;
   const [castCue, setCastCue] = useState<CastCue | null>(null);
@@ -1154,6 +1146,25 @@ function App() {
     );
   }
 
+  function handleTagsSaved(item: GalleryItemResponse): void {
+    const tags = item.tags ?? [];
+    setSelectedAssetDetail((detail) =>
+      detail?.asset_id === item.asset_id ? { ...detail, tags } : detail,
+    );
+    // A new list also tells the library, open or not, to load again.
+    setGalleryItems((items) =>
+      items.map((entry) => (entry.asset_id === item.asset_id ? { ...entry, tags } : entry)),
+    );
+  }
+
+  function showInLibrary(assetId: string): void {
+    void loadAssetDetail(assetId).then(() => {
+      const panel = document.getElementById("selected-asset");
+      panel?.scrollIntoView?.({ block: "start" });
+      panel?.querySelector("h2")?.focus({ preventScroll: true });
+    });
+  }
+
   async function handleFeedbackSubmit(values: FeedbackFormValues): Promise<boolean> {
     if (!selectedAssetDetail) {
       return false;
@@ -1531,7 +1542,7 @@ function App() {
       />
 
       <main className="studio-main">
-        <header className="studio-topbar">
+        {view === "library" && workId ? null : <header className="studio-topbar">
           <div className="studio-topbar__identity">
             <h1>{t(studioViewLabels[view])}</h1>
             <p>{t(studioViewDescriptions[view])}</p>
@@ -1552,7 +1563,7 @@ function App() {
               ))}
             </select>
           </label>
-        </header>
+        </header>}
 
         {apiReachable === false && view !== "create" && view !== "setup" ? (
           <p className="readiness-banner is-warning" role="status">
@@ -1836,6 +1847,22 @@ function App() {
 
         {view === "library" ? (
           <>
+            {workId ? (
+              <WorkPage
+                workId={workId}
+                siblings={workSiblings}
+                open={openWork}
+                close={closeWork}
+                inspect={(assetId) => {
+                  closeWork();
+                  showInLibrary(assetId);
+                }}
+                onFavoriteChange={handleFavoriteChange}
+                onSaved={handleTagsSaved}
+                disabled={isAssetBusy || isFeedbackBusy}
+              />
+            ) : null}
+            <div className="library-list" hidden={workId !== null}>
             <div className="view-toolbar">
               <span className="view-toolbar__label" id="library-media-label">{t("種類")}</span>
               <div className="mode-toggle media-switch" role="group" aria-labelledby="library-media-label">
@@ -1860,18 +1887,14 @@ function App() {
               projectId={selectedProjectId}
               recent={galleryItems}
               onFavoriteChange={handleFavoriteChange}
-              onSaved={item => setSelectedAssetDetail(detail =>
-                detail?.asset_id === item.asset_id ? { ...detail, tags: item.tags ?? [] } : detail
-              )}
+              onSaved={handleTagsSaved}
+              onOpenWork={(assetId, pageIds) => {
+                setWorkSiblings(pageIds);
+                openWork(assetId);
+              }}
               projectName={selectedProject?.name ?? null}
               selectedAssetId={selectedAssetId}
-              onSelect={(assetId) => {
-                void loadAssetDetail(assetId).then(() => {
-                  const panel = document.getElementById("selected-asset");
-                  panel?.scrollIntoView?.({ block: "start" });
-                  panel?.querySelector("h2")?.focus({ preventScroll: true });
-                });
-              }}
+              onSelect={showInLibrary}
               disabled={isAssetBusy || isFeedbackBusy}
             />
 
@@ -1929,6 +1952,7 @@ function App() {
                 </div>
               )}
             </section>
+            </div>
           </>
         ) : null}
 

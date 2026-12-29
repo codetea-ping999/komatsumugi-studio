@@ -371,6 +371,17 @@ export const mediaTypeLabels: Record<MediaType, string> = {
   "3d": "3D",
 };
 
+/**
+ * Gallery assets can be `media_type: "text"` (Story surface output), but the
+ * composer's reuse/quick-review/feedback flows below predate that and have no
+ * text branch (no `defaultSubmitValues.text`, no text tab). Reusing a text
+ * asset through the composer is out of scope here — this narrows back to the
+ * type those flows already assumed.
+ */
+export function toComposerMediaType(mediaType: GalleryMediaType): MediaType {
+  return mediaType as MediaType;
+}
+
 export function normalizeModelOption(item: ModelSummary): ModelOption {
   return {
     id: item.id,

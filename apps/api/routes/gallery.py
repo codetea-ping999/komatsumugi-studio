@@ -42,6 +42,7 @@ from core.audio_conditioning import inspect_wav_reference
 from core.jobs import JobRecord
 from core.quality import calibrate_quality_report
 from core.reference_capabilities import MissingReferenceAssetError, UnsupportedReferenceError
+from core.related_works import RelatedReason, find_related_works
 from core.schemas import GenerationRequest, MediaType
 from core.storage.repositories.job_repository import JobRecordDecodeError
 
@@ -1063,6 +1064,30 @@ def get_gallery_asset(
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
     return _serialize_gallery_detail(asset, services)
+
+
+class RelatedWorkResponse(BaseModel):
+    item: GalleryItemResponse
+    reason: RelatedReason
+
+
+@router.get("/{asset_id}/related", response_model=list[RelatedWorkResponse])
+def get_related_works(
+    asset_id: str,
+    limit: int = Query(12, ge=1, le=48),
+    services: ApplicationServices = Depends(get_services),
+) -> list[RelatedWorkResponse]:
+    source = services.asset_repository.get(asset_id)
+    if source is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gallery asset not found")
+    lookup = _build_job_to_batch_map(services)
+    return [
+        RelatedWorkResponse(
+            item=_serialize_gallery_item(row.asset, services, batch_lookup=lookup),
+            reason=row.reason,
+        )
+        for row in find_related_works(source, services.asset_repository.list_all(), limit=limit)
+    ]
 
 
 @router.post(

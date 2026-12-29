@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { useT } from "../i18n";
 import {
   deleteGalleryTags, mergeGalleryTags, renameGalleryTag, type TagOperationResponse,
@@ -27,6 +28,7 @@ export function TagManager({ counts, done }: {
   const [mergeTo, setMergeTo] = useState("");
   const [preview, setPreview] = useState<TagOperationResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const backdrop = useBackdropClose(() => { if (!busy) dialog.current?.close(); });
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -83,7 +85,7 @@ export function TagManager({ counts, done }: {
     <button type="button" className="secondary-button" aria-haspopup="dialog"
       onClick={() => dialog.current?.showModal()}>{t("タグを管理")}</button>
     <dialog ref={dialog} className="gallery-editor gallery-editor--wide" aria-labelledby="tag-manager-heading"
-      onCancel={event => busy ? event.preventDefault() : dialog.current?.close()}>
+      onCancel={event => busy ? event.preventDefault() : dialog.current?.close()} {...backdrop}>
       <form onSubmit={event => event.preventDefault()}>
         <div className="gallery-actions">
           <h2 id="tag-manager-heading">{t("タグを管理")}</h2>

@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GalleryAssetDetailResponse } from "../studio";
 import { AssetDetailPanel } from "./AssetDetailPanel";
@@ -94,14 +94,15 @@ describe("AssetDetailPanel stage preview", () => {
     expect(container.querySelector(".stage-surface img")).toBeNull();
   });
 
-  it("keeps a storyboard GIF as an image", () => {
+  it("shows a storyboard GIF still until it is played", () => {
     const { container } = renderPanel({
       ...assemblyDetail,
       output_path: "outputs/videos/storyboard_scene_1.gif",
       preview_path: "outputs/videos/storyboard_scene_1.gif",
     });
 
-    expect(container.querySelector(".stage-surface video")).toBeNull();
+    expect(container.querySelector(".stage-surface video, .stage-surface img")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "再生する" }));
     expect(container.querySelector(".stage-surface img")?.getAttribute("src")).toMatch(
       /storyboard_scene_1\.gif$/,
     );

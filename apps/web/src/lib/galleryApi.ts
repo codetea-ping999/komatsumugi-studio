@@ -1,3 +1,4 @@
+import type { GalleryItemResponse } from "../studio";
 import { requestJson } from "../studioClient";
 
 /** Tag operation result shared by bulk update, rename, merge and delete. */
@@ -113,4 +114,17 @@ export function applyAutoTagRules(
   signal?: AbortSignal,
 ): Promise<AutoTagApplyResponse> {
   return post("/gallery/auto-tags/apply", payload, signal);
+}
+
+export function saveWorkTags(
+  assetId: string,
+  tags: string[],
+  signal: AbortSignal,
+): Promise<GalleryItemResponse> {
+  return requestJson<GalleryItemResponse>(`/gallery/${encodeURIComponent(assetId)}/tags`, {
+    method: "PATCH",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tags }),
+  });
 }
