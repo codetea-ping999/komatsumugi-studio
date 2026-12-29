@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from apps.api.dependencies import get_services
 from bootstrap import ApplicationServices
 from core.folder_picker import (
+    DEFAULT_PROMPT,
     FolderPickerFailedError,
     FolderPickerTimeoutError,
     FolderPickerUnavailableError,
@@ -73,18 +74,18 @@ def require_local_request(request: Request) -> None:
     client = request.client
     if client is None or not _is_loopback_address(client.host):
         raise _forbidden(
-            "Placing local model files is only available from the machine running the API."
+            "This is only available from the machine running the API."
         )
     host_header = request.headers.get("host", "")
     if _host_name(host_header) not in _LOOPBACK_HOST_NAMES:
-        raise _forbidden("Placing local model files needs the API to be addressed as localhost.")
+        raise _forbidden("This needs the API to be addressed as localhost.")
     origin = request.headers.get("origin")
     if origin is None:
         return
     allowed = set(getattr(request.app.state, "allowed_origins", ()))
     allowed.add(f"{request.url.scheme}://{host_header}")
     if origin not in allowed:
-        raise _forbidden("Placing local model files is only available from the Studio UI.")
+        raise _forbidden("This is only available from the Studio UI.")
 
 
 class PickFolderResponse(BaseModel):
@@ -137,8 +138,12 @@ class InstallModelResponse(BaseModel):
 def pick_model_folder() -> PickFolderResponse:
     """Show the native folder chooser on the machine running the API."""
 
+    return open_folder_picker(DEFAULT_PROMPT)
+
+
+def open_folder_picker(prompt: str) -> PickFolderResponse:
     try:
-        return PickFolderResponse(path=pick_folder())
+        return PickFolderResponse(path=pick_folder(prompt))
     except FolderPickerUnavailableError as exc:
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
