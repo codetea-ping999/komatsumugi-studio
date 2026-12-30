@@ -19,6 +19,8 @@ dependencies, download weights).
 
 When changing the web UI, follow:
 
+- `DESIGN.md` (current UI/token contract)
+- `.agents/skills/studio-frontend-design/SKILL.md` (shared procedure)
 - `docs/design-system.md`
 - `docs/ui-principles.md`
 - `docs/design-directions.md`
