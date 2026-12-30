@@ -75,8 +75,14 @@ Ollama / LM Studio / vLLM をすでに動かしている場合は、weight を�
 2. `local-endpoint.json` の `enabled` と `is_default` を `true` にする
 3. `template-writer-local.json` の `is_default` を `false` にして、Studio を再起動する
 
-ストーリー画面は既定の text モデルで書くため、手順 3 も必要です。endpoint が動いていないときや、
-モデルが endpoint にないときは、準備画面に理由が出ます。
+ストーリー画面は既定の text モデルで書くため、手順 3 も必要です。endpoint の状態は
+「準備」画面には出ません。Studio を動かしたまま、別のターミナルで次を実行すると、使えるか（`True` / `False`）と、
+動いていない、モデルがないなどの理由が出ます（ポートを変えたときは `8000` をその番号にします）。
+
+```bash
+curl -s "http://127.0.0.1:8000/models?media_type=text" | python3 -c "import json,sys; [print(m['id'], m['is_available'], m['availability_message']) for m in json.load(sys.stdin)['models']]"
+```
+
 既定では loopback host のみ許可されます（`ALLOW_REMOTE_TEXT_ENDPOINTS` 参照）。
 
 ## ダウンロード方法
