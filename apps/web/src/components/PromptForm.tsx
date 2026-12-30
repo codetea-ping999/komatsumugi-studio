@@ -23,6 +23,8 @@ import type {
   PromptFormSubmitValues,
   VideoPreset,
 } from "./promptFormTypes";
+import { CharacterComposer } from "./CharacterComposer";
+import { forgetReplaced } from "../lib/characters";
 import { PromptOrganizer } from "./PromptOrganizer";
 import { useT } from "../i18n";
 import {
@@ -329,6 +331,7 @@ export function PromptForm({
     // Without a model list (tests, early render) the preset model is used as-is; with a list,
     // an unplaced preset model keeps the current model so the job can still run.
     const useCurrentModel = modelOptions.length > 0 && !presetModel;
+    forgetReplaced({ negativePrompt: preset.negativePrompt });
     setFormValues((current) => ({
       ...current,
       modelId: useCurrentModel ? current.modelId : preset.modelId,
@@ -353,6 +356,7 @@ export function PromptForm({
   };
 
   const applyImagePreset = (preset: ImagePreset) => {
+    forgetReplaced({ negativePrompt: preset.negativePrompt });
     setFormValues((current) => ({
       ...current,
       prompt: preset.prompt,
@@ -393,6 +397,8 @@ export function PromptForm({
     setActiveImagePreset((current) =>
       current ? { ...current, modelFallback: false } : current,
     );
+    // The LoRA goes off below, so easy creation must not bring an earlier one back either.
+    if (mediaType === "image" && modelId !== formValues.modelId) forgetReplaced({ loraPath: "" });
     setFormValues((current) => ({
       ...current,
       modelId,
@@ -1515,6 +1521,14 @@ export function PromptForm({
 
       <div className="form-grid">
         {renderSimpleImageBrief()}
+        {mediaType === "image" && controlMode === "quick" ? (
+          <CharacterComposer
+            draft={formValues}
+            loraOptions={loraOptions}
+            disabled={disabled}
+            onApply={(patch) => setFormValues((current) => ({ ...current, ...patch }))}
+          />
+        ) : null}
         {renderPromptSection()}
         {renderPromptOrganizer()}
         {isSpeech

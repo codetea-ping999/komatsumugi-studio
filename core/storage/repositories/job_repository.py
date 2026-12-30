@@ -64,6 +64,10 @@ class JobRepository:
 
         return self._db_path.resolve().parent
 
+    @property
+    def database_path(self) -> Path:
+        return self._db_path.resolve()
+
     def create(self, job: JobRecord) -> JobRecord:
         with self._connection() as connection:
             connection.execute(
@@ -200,6 +204,51 @@ class JobRepository:
             except JobRecordDecodeError as exc:
                 failures.append((row["id"], exc))
         return records, failures
+
+    def raw_rows(self) -> "builtins.list[dict[str, Any]]":
+        """Every row as stored, for copying jobs into another Studio."""
+
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"SELECT {_SELECT_COLUMNS} FROM jobs ORDER BY created_at ASC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def is_readable_row(self, row: dict[str, Any]) -> bool:
+        """Whether a raw row can be rebuilt; one that cannot would break `list()`."""
+
+        try:
+            self._row_to_record(row)
+        except JobRecordDecodeError:
+            return False
+        return True
+
+    def insert_raw_rows(self, rows: "builtins.list[dict[str, Any]]") -> "builtins.list[str]":
+        """Add rows from another Studio in one transaction; existing ids are kept.
+
+        Returns the ids that were added.
+        """
+
+        names = [name.strip() for name in _SELECT_COLUMNS.split(",")]
+        added = []
+        with self._connection() as connection:
+            for row in rows:
+                cursor = connection.execute(
+                    f"INSERT OR IGNORE INTO jobs ({', '.join(names)}) "
+                    f"VALUES ({', '.join('?' for _ in names)})",
+                    [row[name] for name in names],
+                )
+                if cursor.rowcount:
+                    added.append(row["id"])
+        return added
+
+    def delete_rows(self, job_ids: "builtins.list[str]") -> None:
+        """Take back rows that `insert_raw_rows()` added."""
+
+        with self._connection() as connection:
+            connection.executemany(
+                "DELETE FROM jobs WHERE id = ?", [(job_id,) for job_id in job_ids]
+            )
 
     def list_terminal_pending_completion(self) -> "builtins.list[JobRecord]":
         """Terminal jobs whose completion convergence has not committed yet.
@@ -726,7 +775,7 @@ class JobRepository:
         with closing(self._connect()) as connection, connection:
             yield connection
 
-    def _row_to_record(self, row: sqlite3.Row) -> JobRecord:
+    def _row_to_record(self, row: sqlite3.Row | dict[str, Any]) -> JobRecord:
         # The entire reconstruction -- payload JSON decode, request/result
         # model validation, timestamp parsing, and the final JobRecord
         # construction (itself a Pydantic validation of status/media_type/

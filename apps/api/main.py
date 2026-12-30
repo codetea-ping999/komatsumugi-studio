@@ -33,8 +33,10 @@ from apps.api.routes.models import router as models_router
 from apps.api.routes.projects import router as projects_router
 from apps.api.routes.prompts import router as prompts_router
 from apps.api.routes.stories import router as stories_router
+from apps.api.routes.studio import router as studio_router
 from core.remote import AgentProtocol
 from core.storage.ownership import DataDirectoryOwnership
+from core.studio.tasks import StudioTaskRunner
 from core.version import get_version
 
 logger = logging.getLogger(__name__)
@@ -275,6 +277,7 @@ def create_app(
             downloads = getattr(app.state, "model_downloads", None)
             if downloads is not None:
                 downloads.shutdown()
+            app.state.studio_tasks.shutdown()
             if retry_thread is not None and retry_thread.ident is not None:
                 retry_thread.join(timeout=2.0)
             if worker is not None and worker.ident is not None:
@@ -311,6 +314,7 @@ def create_app(
     if resolved_services is not None:
         app.state.services = resolved_services
     app.state.agent_protocol = AgentProtocol()
+    app.state.studio_tasks = StudioTaskRunner()
 
     @app.middleware("http")
     async def answer_unhandled_errors(
@@ -357,6 +361,7 @@ def create_app(
     app.include_router(bible_router)
     app.include_router(batches_router)
     app.include_router(stories_router)
+    app.include_router(studio_router)
 
     # Serve the prebuilt web UI from the same origin as the API once a release
     # build exists, so the frozen artifact needs no Node and no Vite at

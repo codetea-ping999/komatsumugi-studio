@@ -10,11 +10,12 @@
 [docs/model-download-guide.md](../model-download-guide.md) を参照して配置してください。
 
 v1.0.0 から更新する場合は、新しい版を別のフォルダに入れ、作品と設定をコピーで移します。
-手順は [upgrade-from-v1.0.md](upgrade-from-v1.0.md) にあります。古いフォルダの上に展開しないでください。
+手順は [upgrade-from-v1.0.md](upgrade-from-v1.0.md) にあります。v1.1.0 以降から新しい版に入れ替えるときは
+[manage-studio.md](manage-studio.md)（更新・引っ越し・アンインストール）を使ってください。古いフォルダの上に展開しないでください。
 
 ## 前提
 
-- 対応するのは macOS（Apple Silicon）です。Windows は WSL2 での試験的な利用だけで、実機では確かめていません。
+- 対応するのは macOS（Apple Silicon）です。Windows は WSL2 での試験的な利用だけです（候補版 rc.10 を 1 台で確認）。
   WSL2 の入れ方から起動までは [install-wsl2.md](install-wsl2.md) にあります。
 - 対象外: Linux 機での利用、Intel Mac、グラフィックボードのない Windows PC（ノート PC を含む）、NPU を使った生成、
   Windows への直接の標準導入、メモリ 8GB の Mac での画像・音楽モデル

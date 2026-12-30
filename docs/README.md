@@ -52,6 +52,10 @@ Creative AI Studio のドキュメント案内です。
 - [setup-guide.md](./setup-guide.md)
 - [model-download-guide.md](./model-download-guide.md)
 
+### 更新したい、別の PC へ移したい、消したい
+
+- [release/manage-studio.md](./release/manage-studio.md)
+
 ### コードの入口を知りたい
 
 - [codebase-guide.md](./codebase-guide.md)

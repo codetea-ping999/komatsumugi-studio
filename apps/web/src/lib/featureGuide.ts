@@ -49,6 +49,14 @@ export const availableFeatures: readonly AvailableFeature[] = [
     action: "画像をつくる",
   },
   {
+    id: "easy-creation",
+    name: "かんたん創作",
+    description: "自分のキャラクターを登録し、画風・衣装・表情・構図・背景をボタンで選んで、画像の指示文を作ります。",
+    view: "create",
+    media: "image",
+    action: "画像をつくる",
+  },
+  {
     id: "3d",
     name: "3D の基本の立体",
     description: "箱や球などの立体を作り、画面上で回して見られます。AI は使いません。",

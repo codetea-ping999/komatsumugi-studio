@@ -245,6 +245,15 @@ pre,
 .simple-brief__summary div { display: grid; gap: 2px; min-width: 0; }
 .simple-brief__summary span { color: var(--text-dim); font-size: 0.75rem; font-weight: 600; }
 .simple-brief__summary strong { overflow-wrap: anywhere; }
+.character-composer { grid-column: 1 / -1; }
+.character-composer > summary { cursor: pointer; }
+.character-composer > summary strong { font-size: 0.88rem; font-weight: 650; }
+.character-composer > summary span { display: block; margin-top: 4px; color: var(--text-soft); font-size: 0.78rem; }
+.character-composer__body, .character-composer__editor { display: grid; gap: 12px; min-width: 0; }
+.character-composer__editor { padding: 12px; border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
+.character-composer__choice { display: grid; gap: 6px; }
+.character-composer__choice > span { color: var(--text-soft); font-size: 0.78rem; font-weight: 600; }
+.character-composer .preset-row .secondary-button { max-width: 100%; overflow-wrap: anywhere; }
 .secondary-button.is-selected { border-color: var(--accent); color: var(--accent); background: var(--surface-accent); }
 .quick-review-panel {
   display: grid;
@@ -317,6 +326,11 @@ pre,
   align-items: start;
   gap: 16px;
   margin-bottom: 16px;
+}
+
+.section-card__header > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .section-card__header h2,
@@ -1847,10 +1861,23 @@ pre,
   gap: 6px 12px;
 }
 
-.setup-missing .setup-install__recommended {
-  padding-left: 8px;
-  border-left: 3px solid var(--accent);
-  color: var(--text-primary);
+.setup-install__recommended {
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.setup-install__more summary {
+  color: var(--text-soft);
+  font-size: 0.82rem;
+}
+
+.setup-install__more .secondary-button {
+  margin-top: 8px;
 }
 
 .feature-list {
@@ -2012,6 +2039,76 @@ pre,
     flex-direction: column;
   }
 }
+
+.studio-manage__part {
+  display: grid;
+  gap: 8px;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--border-soft);
+}
+.studio-manage__part h3,
+.studio-manage__part .section-footnote { margin: 0; }
+.studio-manage__part .setup-progress,
+.studio-manage__part .setup-consent { margin-top: 0; }
+.studio-manage__path { display: grid; gap: 8px; }
+.move-guides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+.move-guide {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+.move-guide h4 { margin: 0; font-size: 0.95rem; }
+.move-guide__picture { display: flex; align-items: flex-start; }
+.move-guide__stop {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  text-align: center;
+}
+.move-guide__stop.is-here {
+  border-color: var(--accent);
+  background: var(--surface-accent);
+  color: var(--text-primary);
+  font-weight: 650;
+}
+.move-guide__stop small { font-size: 0.75rem; }
+.move-guide__picture svg {
+  width: 56px;
+  height: 48px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.move-guide__picture .move-guide__arrow { flex: none; width: 28px; margin: 9px 4px 0; color: var(--text-dim); }
+.move-guide ol { display: grid; gap: 4px; margin: 0; padding-left: 1.5em; line-height: 1.6; }
+.studio-manage .connection-note { display: grid; gap: 8px; }
+.studio-manage .connection-note p { margin: 0; }
+.studio-manage code { overflow-wrap: anywhere; }
+.studio-manage__command { display: grid; gap: 8px; }
+.studio-manage__command p { margin: 0; }
+.studio-manage__command code {
+  padding: 8px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+.studio-manage__command .secondary-button { justify-self: start; }
 
 .setup-stats {
   display: grid;

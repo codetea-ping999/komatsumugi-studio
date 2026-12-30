@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useT } from "../i18n";
 import { friendlyError } from "../lib/friendlyError";
+import { availabilityText } from "../lib/modelAvailability";
 import { formatGiB, type ModelDownloadJob } from "../lib/modelDownloads";
 import type {
   LocalModelInstallOptions,
@@ -128,43 +129,59 @@ export function ModelInstallCard({
     </ol>
   ) : null;
 
+  const placeButton = canInstall ? (
+    <button
+      type="button"
+      className="secondary-button"
+      disabled={isWorking}
+      onClick={() => {
+        void run();
+      }}
+    >
+      {isPlacing ? t("配置中…") : t("手元のモデルを配置…")}
+    </button>
+  ) : null;
+
   return (
     <li className="setup-install" aria-busy={isWorking}>
       <div className="setup-install__row">
         <div>
           <strong>{model.displayName}</strong>
           {recommended ? (
-            <p className="setup-install__recommended">
-              <strong>{t("まずはこれ")}</strong> {t("迷ったらこのモデルから。ログインなしでダウンロードできます。")}
-            </p>
+            <span className="setup-install__recommended">{t("まずはこれ")}</span>
           ) : null}
           {offer ? (
             <p className="setup-install__facts">
-              <span>{offer.repoId}</span>
               <span>{t("約 {size} GiB", { size: formatGiB(offer.approxSizeBytes) })}</span>
               <span
                 className={`setup-install__license setup-install__license--${offer.commercialUse ? "commercial" : "noncommercial"}`}
               >
-                {offer.licenseName}
-                {" · "}
                 {offer.commercialUse ? t("商用利用可") : t("商用利用不可")}
               </span>
             </p>
           ) : null}
-          {guide && !offer ? <p>{t(guide.note)}</p> : null}
-          {model.installPath ? (
-            <p className="setup-missing__files">
-              {t("配置先")}: <code>{model.installPath}</code>
-            </p>
-          ) : null}
-          {model.isAvailable ? null : model.availabilityMessage ? (
-            <details className="setup-missing__files">
-              <summary>{t("使えない理由の詳細")}</summary>
-              {model.availabilityMessage}
-            </details>
-          ) : (
-            <p className="setup-missing__files">{t("必要なモデルファイルが見つかりません。")}</p>
-          )}
+          {guide && !offer ? <p><GuideNote text={t(guide.note)} /></p> : null}
+          <details className="setup-install__more">
+            <summary>
+              {offer && canInstall ? t("詳しく・手元のモデルを使う") : t("詳しく")}
+            </summary>
+            {offer ? (
+              <p className="setup-missing__files">
+                {offer.repoId} · {offer.licenseName}
+              </p>
+            ) : null}
+            {model.installPath ? (
+              <p className="setup-missing__files">
+                {t("配置先")}: <code>{model.installPath}</code>
+              </p>
+            ) : null}
+            {model.isAvailable ? null : (
+              <p className="setup-missing__files">
+                {availabilityText(model.availabilityMessage, t) || t("必要なモデルファイルが見つかりません。")}
+              </p>
+            )}
+            {offer ? placeButton : null}
+          </details>
         </div>
         <div className="setup-install__actions">
           {offer ? (
@@ -181,18 +198,7 @@ export function ModelInstallCard({
               {t("取得先を開く")}
             </a>
           ) : null}
-          {canInstall ? (
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={isWorking}
-              onClick={() => {
-                void run();
-              }}
-            >
-              {isPlacing ? t("配置中…") : t("手元のモデルを配置…")}
-            </button>
-          ) : null}
+          {offer ? null : placeButton}
         </div>
       </div>
 
@@ -306,7 +312,7 @@ export function ModelInstallCard({
               })
             : t("{name} を配置しましたが、まだ使えません: {reason}", {
                 name: model.displayName,
-                reason: job.message,
+                reason: availabilityText(job.message, t),
               })}
           {job.restartRequired
             ? ` ${t("このモデルは使用中だったため、新しいファイルは API を再起動すると使われます。")}`
@@ -395,6 +401,15 @@ export function ModelInstallCard({
         </p>
       ) : null}
     </li>
+  );
+}
+
+/** Guide notes mark folder names with backticks; show those as code. */
+function GuideNote({ text }: { text: string }) {
+  return (
+    <>
+      {text.split("`").map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part))}
+    </>
   );
 }
 

@@ -31,6 +31,7 @@ import { FeatureGuidePanel } from "./components/FeatureGuidePanel";
 import { ModelInstallList } from "./components/ModelInstallList";
 import { SetupPanel } from "./components/SetupPanel";
 import { BackendConnectionPanel } from "./components/BackendConnectionPanel";
+import { StudioManagePanel } from "./components/StudioManagePanel";
 import { StoryPanel, type JobOutcome } from "./components/StoryPanel";
 import {
   getMediaReadiness,
@@ -41,6 +42,7 @@ import {
   type ModelLoadState,
 } from "./lib/mediaReadiness";
 import { learnedVideoSetup } from "./lib/modelInstallGuide";
+import { apiStudioTransferClient } from "./lib/studioTransfer";
 import { apiDownloadClient } from "./lib/modelDownloads";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import {
@@ -99,7 +101,9 @@ import {
   storeDrafts,
   storeProjectId,
 } from "./lib/composerSession";
+import { forgetReplaced, nothingAdded, readAdded, storeAdded, type Added } from "./lib/characters";
 import { friendlyError } from "./lib/friendlyError";
+import { availabilityText } from "./lib/modelAvailability";
 import { StudioNotices } from "./components/StudioNotices";
 import { creatorRank } from "./lib/creatorRank";
 import {
@@ -275,6 +279,7 @@ function App() {
     message: string;
     media: MediaType;
     draft: Partial<PromptFormSubmitValues>;
+    added: Added;
     assetId: string | undefined;
   } | null>(null);
   const clearError = useCallback(() => setErrorMessage(null), []);
@@ -459,7 +464,7 @@ function App() {
       : !selectedAudioModel?.tags.includes("melody-conditioning")
         ? t("音声の入力欄で、メロディ参照に対応したモデルを選んでください。")
         : !selectedAudioModel.isAvailable
-          ? selectedAudioModel.availabilityMessage || t("選んだメロディ参照モデルは使えません。")
+          ? availabilityText(selectedAudioModel.availabilityMessage, t) || t("選んだメロディ参照モデルは使えません。")
           : t("メロディ参照にはライブラリの WAV が必要です。");
   const readinessState =
     apiReachable === null
@@ -515,6 +520,7 @@ function App() {
   );
   const loadDraftIntoComposer = useCallback(
     (targetMedia: MediaType, nextDraft: Partial<PromptFormSubmitValues>) => {
+      if (targetMedia === "image") forgetReplaced(nextDraft);
       setDrafts((current) => ({
         ...current,
         [targetMedia]: {
@@ -1303,17 +1309,20 @@ function App() {
             message,
             media: composerMediaType,
             draft: previous,
+            added: readAdded(),
             assetId: composerAssetIds[composerMediaType],
           }
         : null,
     );
+    if (composerMediaType === "image") storeAdded(nothingAdded);
   }
 
   function restoreReplacedDraft(): void {
     if (!replacedDraft) {
       return;
     }
-    const { media, draft, assetId } = replacedDraft;
+    const { media, draft, added, assetId } = replacedDraft;
+    if (media === "image") storeAdded(added);
     setDrafts((current) => ({ ...current, [media]: draft }));
     setComposerAssetIds((current) => ({ ...current, [media]: assetId }));
     setMediaType(media);
@@ -2085,6 +2094,15 @@ function App() {
               }}
               onModelsChanged={(media) => {
                 void loadModels(media);
+              }}
+            />
+
+            <StudioManagePanel
+              client={apiStudioTransferClient}
+              apiReachable={apiReachable}
+              onImported={() => {
+                void loadProjects();
+                void handleReadinessRetry();
               }}
             />
 

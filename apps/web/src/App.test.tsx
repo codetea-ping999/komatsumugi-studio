@@ -391,6 +391,24 @@ describe("Gallery Reuse and rerun", () => {
       .toBe(false);
   });
 
+  it("forgets a character's additions when an image replaces the draft, and undo brings them back", async () => {
+    const ADDED_KEY = "creative-ai-studio.easy-creation-added";
+    const added = { negative: "hat", lora: { path: "", previousPath: "/loras/style.safetensors", previousScale: "0.4" } };
+    window.localStorage.setItem(ADDED_KEY, JSON.stringify(added));
+    window.localStorage.setItem("creative-ai-studio.composer-drafts.v1", JSON.stringify({ image: { prompt: "before", negativePrompt: "hat" } }));
+    const source = makeVideoAsset();
+    stubStudioApi({ ...source, media_type: "image", request_snapshot: { ...source.request_snapshot!, media_type: "image", negative_prompt: "hat", model_id: "sdxl", output_format: "png" } }, undefined, undefined, true);
+    const user = userEvent.setup();
+    render(<App />);
+    const stored = () => JSON.parse(window.localStorage.getItem(ADDED_KEY) ?? "null") as unknown;
+
+    await user.click(await screen.findByRole("button", { name: "画像" }));
+    await user.click(await screen.findByRole("button", { name: "入力欄に読み込む" }));
+    expect(stored()).toEqual({ negative: "", lora: null });
+    await user.click(await screen.findByRole("button", { name: "元に戻す" }));
+    expect(stored()).toEqual(added);
+  });
+
   it("sends composer edits as a variation once the asset was loaded into the composer", async () => {
     const asset = makeVideoAsset();
     const requests = stubStudioApi(asset);
@@ -579,14 +597,14 @@ describe("Model readiness", () => {
     stubStudioApi(makeVideoAsset());
     render(<App />);
 
-    const list = await screen.findByRole("heading", { name: "この端末で使えるもの" });
+    const list = await screen.findByRole("heading", { name: "AI を用意する" });
     const section = list.closest("section") as HTMLElement;
     await waitFor(() => {
       expect(within(section).getByText("Storyboard Video")).toBeTruthy();
     });
     expect(within(section).getByText("Procedural Mesh (no weights)")).toBeTruthy();
     expect(within(section).getAllByText(/準備が必要/).length).toBe(2);
-    // Missing models are listed openly, not behind a collapsed section.
+    // With nothing to suggest first, missing models are listed openly.
     expect(document.querySelector("details.setup-row__details")).toBeNull();
     expect(within(section).getByText("SDXL Local")).toBeTruthy();
   });

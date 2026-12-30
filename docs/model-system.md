@@ -568,6 +568,13 @@ runtime["supports_json_schema"]: bool
 3. `pip install llama-cpp-python`（Apple silicon は
    `CMAKE_ARGS="-DGGML_METAL=on" pip install --no-cache-dir llama-cpp-python`）
 
+### endpoint loader の構造化出力
+
+`openai_compatible_text_loader` は task の JSON Schema を `response_format`（`json_schema`）で渡します。
+manifest の `default_params.reasoning_effort` があれば一緒に渡します。考える過程を出すモデルでは、
+それが `max_tokens` を使い切って答えが途中で切れるため、同梱の manifest は `none` です。
+endpoint が 400 か 422 を返したときは、この 2 つを外して 1 回だけ送り直します。
+
 ### endpoint loader の egress ガード
 
 `openai_compatible_text_loader` は既定で loopback（`127.0.0.1` / `localhost` / `::1`）のみ
