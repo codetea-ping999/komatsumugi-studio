@@ -1,0 +1,78 @@
+name: 不具合の報告 / Bug report
+description: 動かない、エラーが出る、結果がおかしいときに / Something does not work as expected
+body:
+  - type: markdown
+    attributes:
+      value: |
+        報告ありがとうございます。個人で開発しているため、返事には数日かかることがあります。修正の時期は約束できません。
+        Thank you for the report. This is a personal project, so a reply may take several days.
+
+        - 脆弱性はここに書かず、[非公開の報告](https://github.com/codetea-ping999/komatsumugi-studio/security/advisories/new)を使ってください / Please report vulnerabilities privately
+        - この issue は誰でも読めます。名前、フォルダー名、token、公開したくない指示文や画像は消してから貼ってください / This issue is public, so remove personal details and tokens first
+  - type: input
+    id: version
+    attributes:
+      label: Studio の版 / Version
+      description: 展開したフォルダーの `VERSION` ファイルに書いてあります / See the `VERSION` file
+      placeholder: 1.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 使っている環境 / Environment
+      options:
+        - macOS（Apple Silicon）
+        - Windows 11 + WSL2（NVIDIA）
+        - 対象外の環境 / Unsupported（Linux, Intel Mac, no graphics card, etc.）
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: 機種、メモリ、GPU、OS の版 / Machine, memory, GPU, OS version
+      placeholder: MacBook Pro M1 Max、64GB、macOS 15.2
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: どこで起きましたか / Where did it happen
+      options:
+        - 導入、起動 / Install or start
+        - モデルのダウンロード / Model download
+        - 画像 / Images
+        - 音楽、音声 / Music or voice
+        - 動画、物語 / Video or stories
+        - 保存、ギャラリー / Saving or gallery
+        - その他 / Other
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: 使ったモデル / Model
+      description: モデルを使っていなければ空欄で構いません / Leave empty if none
+      placeholder: SSD-1B
+  - type: textarea
+    id: what
+    attributes:
+      label: 起きたことと、期待したこと / What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 同じことを起こす手順 / Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: ログ、エラーの文 / Logs
+      description: 起動した画面（ターミナル）に出た文を貼ってください。個人の情報は消してください / Paste the terminal output, without personal details
+      render: text
