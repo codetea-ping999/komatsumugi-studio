@@ -57,6 +57,9 @@ _CANCELLATION_POLL_SECONDS = 0.1
 # Added to every batch child. The axis text is already part of the prompt, and
 # MusicGen rejects keyword arguments it does not know.
 _BATCH_PARAM_KEYS = ("axis_values", "batch_axis_labels", "batch_stage")
+# Controls for song and sound-effect models. The Web UI sends them cleared on
+# reuse, and validate_request() rejects set values for MusicGen.
+_SONG_PARAM_KEYS = ("lyrics", "sound_effect")
 
 ProgressCallback = Callable[[float, int, int], None]
 CancelRequested = Callable[[], bool]
@@ -323,7 +326,7 @@ class AudioGenerator(BaseGenerator):
     ) -> GenerationResult:
         effective_params = {**manifest.default_params, **request.params}
         lineage_metadata = _extract_lineage_metadata(effective_params)
-        for internal_key in (*lineage_metadata, *_BATCH_PARAM_KEYS):
+        for internal_key in (*lineage_metadata, *_BATCH_PARAM_KEYS, *_SONG_PARAM_KEYS):
             effective_params.pop(internal_key, None)
         reuse_action = str(lineage_metadata.get("reuse_action") or "")
         min_reference_duration_value = effective_params.pop(
@@ -773,7 +776,7 @@ class AudioGenerator(BaseGenerator):
 
         effective_params = {**manifest.default_params, **request.params}
         lineage_metadata = _extract_lineage_metadata(effective_params)
-        for internal_key in (*lineage_metadata, *_BATCH_PARAM_KEYS):
+        for internal_key in (*lineage_metadata, *_BATCH_PARAM_KEYS, *_SONG_PARAM_KEYS):
             effective_params.pop(internal_key, None)
 
         duration_seconds = int(effective_params.pop("duration_seconds"))
