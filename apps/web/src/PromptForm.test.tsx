@@ -165,6 +165,48 @@ describe("PromptForm", () => {
     });
   });
 
+  it("requires explicit GNM selection when it is the only available model", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    const gnm: ModelOption = {
+      ...storyboardModel, id: "gnm-body-preview", displayName: "GNM Body preview",
+      isDefault: false, defaultParams: { pose: "neutral", output_format: "glb" },
+    };
+    render(<PromptForm mediaType="3d" modelOptions={[gnm]}
+      initialValues={{ mediaType: "3d", modelId: "", prompt: "Body" }}
+      submitLabel="生成する" onSubmit={handleSubmit} />);
+    const modelSelect = screen.getByRole("combobox", { name: "モデル" }) as HTMLSelectElement;
+    expect(modelSelect.value).toBe("");
+    expect((screen.getByRole("button", { name: "生成する" }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(handleSubmit).not.toHaveBeenCalled();
+    await user.selectOptions(modelSelect, gnm.id);
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(handleSubmit).toHaveBeenCalledWith(expect.objectContaining({ modelId: gnm.id }));
+  });
+
+  it("exposes GNM fixed identity pose instead of procedural shape controls", async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn();
+    const model: ModelOption = {
+      ...storyboardModel, id: "gnm-body-preview", displayName: "GNM Body preview",
+      defaultParams: { pose: "neutral", output_format: "glb" }, tags: ["3d", "cpu"],
+    };
+    render(<PromptForm
+      mediaType="3d" modelOptions={[model]}
+      initialValues={{ mediaType: "3d", modelId: model.id, outputFormat: "glb" }}
+      submitLabel="生成する" onSubmit={handleSubmit} />);
+    expect(screen.queryByLabelText("形")).toBeNull();
+    expect(screen.queryByLabelText("細かさ")).toBeNull();
+    await user.type(screen.getByLabelText("プロンプト"), "Fixed clay preview");
+    await user.selectOptions(screen.getByLabelText("ポーズ"), "wave");
+    await user.click(screen.getByRole("button", { name: "生成する" }));
+    expect(buildGeneratePayload(handleSubmit.mock.calls[0][0], null)).toMatchObject({
+      model_id: model.id, output_format: "glb", seed: null,
+      params: { pose: "wave" },
+    });
+  });
+
   it("submits the simple image brief without requiring a separate prompt action", async () => {
     const user = userEvent.setup();
     const handleSubmit = vi.fn();

@@ -42,6 +42,7 @@ import {
 } from "./lib/mediaReadiness";
 import { learnedVideoSetup } from "./lib/modelInstallGuide";
 import { apiDownloadClient } from "./lib/modelDownloads";
+import { preferredAutomaticModel } from "./lib/modelCards";
 import { buildGeneratePayload, buildReusePayload } from "./lib/payloads";
 import {
   buildQuickReviewPrompt,
@@ -723,9 +724,7 @@ function App() {
             return current;
           }
 
-          const preferredModel =
-            nextModels.find((option) => option.isAvailable && option.isDefault) ??
-            nextModels.find((option) => option.isAvailable);
+          const preferredModel = preferredAutomaticModel(nextModels);
           if (!preferredModel && !currentModelId) {
             return current;
           }
@@ -1223,8 +1222,8 @@ function App() {
           asset_id: reviewedAsset.asset_id,
           project_id: reviewedAsset.project_id,
           quality_rating: kind === "accept" ? 5 : 3,
-          semantic_rating: kind === "accept" ? 5 : 3,
-          creative_rating: kind === "accept" ? 5 : 3,
+          semantic_rating: reviewedAsset.media_type === "3d" ? null : kind === "accept" ? 5 : 3,
+          creative_rating: reviewedAsset.media_type === "3d" ? null : kind === "accept" ? 5 : 3,
           reuse_intent: kind !== "accept",
           export_ready: kind === "accept",
           issue_tags: applicableIssueTags,
@@ -1245,6 +1244,13 @@ function App() {
       if (kind === "prepare") {
         loadAssetIntoComposer(reviewedAsset, applicableIssueTags, { openCreate: true });
         return true;
+      }
+
+      if (kind === "rerun" && reviewedAsset.can_replay_without_seed) {
+        return await handleAssetReuse({
+          action: "rerun", sourceAsset: reviewedAsset,
+          basis: "source-request", sameSeed: true,
+        });
       }
 
       return await handleAssetReuse({
@@ -1405,7 +1411,11 @@ function App() {
       );
       setAssetMessage(
         action === "rerun"
-          ? sameSeed ? t("保存されたシードと設定で再試行します。") : t("新しいシードで別テイクを作ります。")
+          ? sameSeed
+            ? sourceAsset.can_replay_without_seed
+              ? t("保存された固定人物とポーズで再試行します。")
+              : t("保存されたシードと設定で再試行します。")
+            : t("新しいシードで別テイクを作ります。")
           : action === "melody"
             ? t("選んだ成果物をメロディの参照に使います。")
           : t("判定を反映した別案を作ります。"),

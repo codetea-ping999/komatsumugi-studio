@@ -83,13 +83,16 @@ export function AssetDetailPanel({
   onSubmitFeedback,
 }: AssetDetailPanelProps) {
   const t = useT();
+  const is3d = detail.media_type === "3d";
+  const fixedIdentityReplay = is3d && detail.can_replay_without_seed === true;
   const hasSavedSeed = typeof detail.seed === "number" || typeof detail.request_snapshot?.seed === "number";
+  const canReplay = hasSavedSeed || fixedIdentityReplay;
   const canRevise = followsInstructions(detail.model_id);
   const [isQuickReviewOpen, setIsQuickReviewOpen] = useState(false);
   const [quickReviewIssueTags, setQuickReviewIssueTags] = useState<QuickReviewIssueTag[]>([]);
   const [feedbackQuality, setFeedbackQuality] = useState("4");
-  const [feedbackSemantic, setFeedbackSemantic] = useState("4");
-  const [feedbackCreative, setFeedbackCreative] = useState("4");
+  const [feedbackSemantic, setFeedbackSemantic] = useState(is3d ? "" : "4");
+  const [feedbackCreative, setFeedbackCreative] = useState(is3d ? "" : "4");
   const [feedbackReuseIntent, setFeedbackReuseIntent] = useState(false);
   const [feedbackExportReady, setFeedbackExportReady] = useState(false);
   const [feedbackIssueTags, setFeedbackIssueTags] = useState("");
@@ -261,20 +264,24 @@ export function AssetDetailPanel({
             type="button"
             className="dock-submit"
             onClick={onReuse}
-            disabled={isAssetBusy || !hasSavedSeed}
-            aria-describedby={hasSavedSeed ? undefined : "missing-source-seed"}
+            disabled={isAssetBusy || !canReplay}
+            aria-describedby={canReplay ? undefined : "missing-source-seed"}
           >
             {t("同じ設定でもう一度")}
           </button>
-          <button type="button" className="secondary-button" onClick={onNewTake} disabled={isAssetBusy}>
-            {t("別テイクを作る")}
-          </button>
+          {fixedIdentityReplay ? (
+            <small className="field-help">{t("固定人物です。ポーズは入力欄に読み込んで変更できます。")}</small>
+          ) : (
+            <button type="button" className="secondary-button" onClick={onNewTake} disabled={isAssetBusy}>
+              {t("別テイクを作る")}
+            </button>
+          )}
           {onEditedTake ? (
             <button type="button" className="secondary-button" onClick={onEditedTake} disabled={isAssetBusy}>
               {t("編集内容で別案を作る")}
             </button>
           ) : null}
-          {!hasSavedSeed ? (
+          {!canReplay ? (
             <small id="missing-source-seed" className="field-help">
               {t("この作品は同じ結果を再現できません（乱数の種が残っていません）。似たものを作るには「別テイクを作る」を使ってください。")}
             </small>
@@ -369,15 +376,15 @@ export function AssetDetailPanel({
             <strong>{formatDate(detail.updated_at)}</strong>
           </div>
           <div className="metadata-item">
-            <span>{t("品質")}</span>
+            <span>{t(is3d ? "形状検査（技術）" : "品質")}</span>
             <strong>
-              {formatScore(detail.quality_score_calibrated ?? detail.quality_score)}
+              {formatScore(is3d ? detail.quality_score : detail.quality_score_calibrated ?? detail.quality_score)}
             </strong>
           </div>
           <div className="metadata-item">
             <span>{t("内容の一致")}</span>
             <strong>
-              {formatScore(
+              {is3d ? t("自動評価なし") : formatScore(
                 detail.semantic_alignment_score_calibrated ?? detail.semantic_alignment_score,
               )}
             </strong>
@@ -385,7 +392,7 @@ export function AssetDetailPanel({
           <div className="metadata-item">
             <span>{t("表現")}</span>
             <strong>
-              {formatScore(
+              {is3d ? t("自動評価なし") : formatScore(
                 detail.creative_alignment_score_calibrated ?? detail.creative_alignment_score,
               )}
             </strong>
@@ -396,6 +403,7 @@ export function AssetDetailPanel({
           </div>
         </div>
 
+        {is3d ? <p className="section-footnote">{t("形状検査は構造とジオメトリの技術的な指標です。見た目や表現の採点ではありません。")}</p> : null}
         {detail.media_type === "3d" ? (
           <Model3DFactsPanel metadata={detail.metadata} outputPath={detail.output_path} />
         ) : null}
@@ -459,6 +467,7 @@ export function AssetDetailPanel({
                 onChange={(event) => setFeedbackSemantic(event.target.value)}
                 disabled={isFeedbackBusy}
               >
+                {is3d ? <option value="">{t("未評価")}</option> : null}
                 {RATING_OPTIONS.map((rating) => (
                   <option key={rating} value={rating}>
                     {rating}
@@ -473,6 +482,7 @@ export function AssetDetailPanel({
                 onChange={(event) => setFeedbackCreative(event.target.value)}
                 disabled={isFeedbackBusy}
               >
+                {is3d ? <option value="">{t("未評価")}</option> : null}
                 {RATING_OPTIONS.map((rating) => (
                   <option key={rating} value={rating}>
                     {rating}

@@ -290,6 +290,18 @@ def evaluate_readiness(
     """Evaluate readiness from the manifest fields that describe local files."""
 
     params = dict(default_params or {})
+    if runtime == "gnm_body_preview":
+        from core.models.gnm_body import configured_gnm_body
+
+        try:
+            configured_gnm_body()
+        except ValueError as exc:
+            return ModelReadiness(STATUS_INVALID_CONFIGURATION, str(exc))
+        return ModelReadiness(
+            STATUS_CONFIGURED,
+            "GNM Body local bundle is configured. "
+            "CPU worker and checkpoint hash are verified at generation.",
+        )
     if runtime == "voicevox_http":
         return _voicevox_readiness(remote_ref)
     if runtime == "cloud_http_tts":

@@ -68,7 +68,7 @@ export function getQuickReviewIssueOptions(
  * The procedural models draw or match the prompt's own words, so an added
  * instruction would show up as text in the storyboard instead of changing it.
  */
-const literalPromptModels: ReadonlySet<string> = new Set(["storyboard-video", "procedural-mesh"]);
+const literalPromptModels: ReadonlySet<string> = new Set(["storyboard-video", "procedural-mesh", "gnm-body-preview", "gnm-body-preview-local"]);
 
 export function followsInstructions(modelId: string): boolean {
   return !literalPromptModels.has(modelId);

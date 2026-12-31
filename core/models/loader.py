@@ -674,6 +674,22 @@ class ProceduralMeshLoader(ProceduralVideoLoader):
         }
 
 
+class GnmBodyLoader(BaseModelLoader):
+    """Only load CPU worker configuration; inference remains an isolated job."""
+
+    def load(self, manifest: ModelManifest) -> dict[str, Any]:
+        from .gnm_body import configured_gnm_body
+
+        configured_gnm_body()
+        return {
+            "stub": False,
+            "gnm_body": True,
+            "device": "cpu",
+            "manifest_id": manifest.id,
+            "loader": self.__class__.__name__,
+        }
+
+
 class LearnedVideoLoader(BaseModelLoader):
     """Load a learned text-to-video runtime through a local adapter entrypoint.
 
@@ -1136,6 +1152,7 @@ def create_default_loader_registry() -> LoaderRegistry:
     registry.register("procedural_video_loader", ProceduralVideoLoader())
     registry.register("learned_video_loader", LearnedVideoLoader())
     registry.register("procedural_mesh_loader", ProceduralMeshLoader())
+    registry.register("gnm_body_loader", GnmBodyLoader())
     registry.register("template_text_loader", TemplateTextLoader())
     registry.register("llama_cpp_text_loader", LlamaCppTextLoader())
     registry.register("openai_compatible_text_loader", OpenAICompatibleTextLoader())

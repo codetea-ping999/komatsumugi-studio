@@ -67,3 +67,10 @@ export function suggestedFirst(models: ModelOption[], recommendedId: string | nu
     (a, b) => Number(b.id === recommendedId) - Number(a.id === recommendedId),
   );
 }
+
+/** A fixed identity preview is opt-in even when it is the only ready model. */
+export function preferredAutomaticModel(models: readonly ModelOption[]): ModelOption | undefined {
+  const eligible = models.filter((model) => model.isAvailable &&
+    model.id !== "gnm-body-preview" && model.id !== "gnm-body-preview-local");
+  return eligible.find((model) => model.isDefault) ?? eligible[0];
+}

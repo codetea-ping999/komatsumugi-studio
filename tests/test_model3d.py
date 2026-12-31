@@ -184,8 +184,11 @@ class Model3DApiTests(TestCase):
             client = TestClient(create_app(services, start_job_runner=False))
 
             models = client.get("/models?media_type=3d").json()["models"]
-            self.assertEqual([m["id"] for m in models], ["procedural-mesh"])
-            self.assertTrue(models[0]["is_available"])
+            indexed = {m["id"]: m for m in models}
+            self.assertEqual(set(indexed), {"procedural-mesh", "gnm-body-preview"})
+            self.assertTrue(indexed["procedural-mesh"]["is_available"])
+            self.assertTrue(indexed["procedural-mesh"]["is_default"])
+            self.assertFalse(indexed["gnm-body-preview"]["is_default"])
 
             project_id = client.post("/projects", json={"name": "3D"}).json()["id"]
             create_response = client.post(

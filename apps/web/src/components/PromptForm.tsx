@@ -1,5 +1,6 @@
 import { isPlaceholderModel, placeholderNote } from "../lib/placeholderModels";
 import { needsEnglishPrompt } from "../lib/promptLanguage";
+import { preferredAutomaticModel } from "../lib/modelCards";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   audioDurationRange,
@@ -248,6 +249,8 @@ export function PromptForm({
   const selectedModel = modelOptions.find(
     (option) => option.id === formValues.modelId,
   );
+  const missingModelSelection = modelOptions.length > 0 && !selectedModel?.isAvailable;
+  const isGnmBody = mediaType === "3d" && formValues.modelId === "gnm-body-preview";
   const isLongFormAudio =
     mediaType === "audio" && Boolean(selectedModel?.tags.includes("long-form"));
   const isSongModel =
@@ -318,9 +321,7 @@ export function PromptForm({
       return;
     }
 
-    const preferredModel =
-      modelOptions.find((option) => option.isAvailable && option.isDefault) ??
-      modelOptions.find((option) => option.isAvailable);
+    const preferredModel = preferredAutomaticModel(modelOptions);
     const nextModelId = preferredModel?.id ?? "";
     if (nextModelId === formValues.modelId) {
       return;
@@ -329,6 +330,10 @@ export function PromptForm({
     setFormValues((current) => ({
       ...current,
       modelId: nextModelId,
+      meshShape: current.modelId === "gnm-body-preview"
+        ? (typeof preferredModel?.defaultParams.shape === "string"
+          ? preferredModel.defaultParams.shape : "auto")
+        : current.meshShape,
       durationSeconds:
         typeof preferredModel?.defaultParams.duration_seconds === "number"
           ? String(preferredModel.defaultParams.duration_seconds)
@@ -504,9 +509,11 @@ export function PromptForm({
           ? selectedModel.defaultParams.visual_style
           : current.visualStyle,
       meshShape:
-        typeof selectedModel?.defaultParams.shape === "string"
-          ? selectedModel.defaultParams.shape
-          : current.meshShape,
+        modelId === "gnm-body-preview"
+          ? "neutral"
+          : typeof selectedModel?.defaultParams.shape === "string"
+            ? selectedModel.defaultParams.shape
+            : current.modelId === "gnm-body-preview" ? "auto" : current.meshShape,
       meshDetail:
         typeof selectedModel?.defaultParams.detail === "string"
           ? selectedModel.defaultParams.detail
@@ -517,7 +524,7 @@ export function PromptForm({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // The keyboard shortcut reaches this even while the button is disabled.
-    if (disabled || !canSubmit) {
+    if (disabled || !canSubmit || missingModelSelection) {
       return;
     }
 
@@ -634,7 +641,9 @@ export function PromptForm({
                   ? t("何の音がどう鳴るかを書きます")
                   : t("細かな設定の前に、まず雰囲気を言葉で決めます")
                 : mediaType === "3d"
-                  ? t("箱・球・円柱・円錐・ドーナツ型・結晶の基本形を、言葉から選んで作ります")
+                  ? isGnmBody
+                    ? t("固定人物の試作名を入力します。人物の形は変わりません。")
+                    : t("箱・球・円柱・円錐・ドーナツ型・結晶の基本形を、言葉から選んで作ります")
                   : t("細かな設定の前に、まず見せたい場面を言葉で決めます")}
           </p>
         </div>
@@ -655,7 +664,7 @@ export function PromptForm({
                   ? t("例：heavy wooden door slamming shut, short echo")
                   : t("作りたい音楽を書いてください")
                 : mediaType === "3d"
-                  ? t("作りたい立体を書いてください（例：金色のドーナツ、青い結晶）")
+                  ? isGnmBody ? t("試作名（例：固定人物・手振り）") : t("作りたい立体を書いてください（例：金色のドーナツ、青い結晶）")
                   : t("作りたい動画（絵コンテ）の場面を書いてください")
           }
           value={formValues.prompt}
@@ -1077,6 +1086,30 @@ export function PromptForm({
     }
 
     if (mediaType === "3d") {
+      if (isGnmBody) {
+        return (
+          <section className="form-section">
+            <div className="form-section__header">
+              <div>
+                <h3>{t("GNM Body ポーズ試作")}</h3>
+                <p>{t("固定された人物の静止3Dメッシュです。CPUで生成し、プロンプトやシードは体の形に反映しません。")}</p>
+              </div>
+            </div>
+            <label className="field-group">
+              <span>{t("ポーズ")}</span>
+              <select
+                name="meshShape"
+                value={formValues.meshShape === "wave" ? "wave" : "neutral"}
+                onChange={(event) => setFieldValue("meshShape", event.target.value)}
+                disabled={disabled}
+              >
+                <option value="neutral">{t("ニュートラル")}</option>
+                <option value="wave">{t("手を振る")}</option>
+              </select>
+            </label>
+          </section>
+        );
+      }
       return (
         <section className="form-section">
           <div className="form-section__header">
@@ -1394,6 +1427,30 @@ export function PromptForm({
     }
 
     if (mediaType === "3d") {
+      if (isGnmBody) {
+        return (
+          <section className="form-section">
+            <div className="form-section__header">
+              <div>
+                <h3>{t("GNM Body ポーズ試作")}</h3>
+                <p>{t("固定された人物の静止3Dメッシュです。CPUで生成し、プロンプトやシードは体の形に反映しません。")}</p>
+              </div>
+            </div>
+            <label className="field-group">
+              <span>{t("ポーズ")}</span>
+              <select
+                name="meshShape"
+                value={formValues.meshShape === "wave" ? "wave" : "neutral"}
+                onChange={(event) => setFieldValue("meshShape", event.target.value)}
+                disabled={disabled}
+              >
+                <option value="neutral">{t("ニュートラル")}</option>
+                <option value="wave">{t("手を振る")}</option>
+              </select>
+            </label>
+          </section>
+        );
+      }
       return (
         <section className="form-section">
           <div className="form-section__header">
@@ -1539,7 +1596,7 @@ export function PromptForm({
                   ? t("何の音かと長さを決めて、すぐに再生できる効果音を作ります。")
                   : t("雰囲気、テンポ、長さを先に決めて、すぐに再生できるローカルループを作ります。")
                 : mediaType === "3d"
-                  ? t("プロンプトから GLB の立体を作り、プレビュー画像で形と色を確かめます。")
+                  ? isGnmBody ? t("固定人物のポーズを選び、CPUで静止GLBを生成します。") : t("プロンプトから GLB の立体を作り、プレビュー画像で形と色を確かめます。")
                   : t("プロンプトを絵コンテ動画にして、構図とカメラの動きをすばやく確かめます。")}
           </p>
         </div>
@@ -1726,6 +1783,8 @@ export function PromptForm({
                 >
                   {availableModelCount === 0 ? (
                     <option value="">{t("使えるモデルがありません")}</option>
+                  ) : missingModelSelection ? (
+                    <option value="" disabled>{t("モデルを選ぶ")}</option>
                   ) : null}
                   {modelOptions.map((option) => (
                     <option
@@ -1794,7 +1853,7 @@ export function PromptForm({
       <div className="form-actions form-actions--footer">
         <button 
           type="submit" 
-          disabled={disabled || !canSubmit}
+          disabled={disabled || !canSubmit || missingModelSelection}
         >
           {submitLabel ?? t("生成する")}
         </button>

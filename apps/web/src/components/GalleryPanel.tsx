@@ -135,7 +135,9 @@ export function GalleryPanel({
             <div className="gallery-item__topline">
               <span className="history-item__media">{item.project_name || t("プロジェクトなし")}</span>
               <span className="history-score">
-                {formatScore(item.quality_score_calibrated ?? item.quality_score)}
+                {item.media_type === "3d"
+                  ? t("形状検査 {score}", { score: formatScore(item.quality_score) })
+                  : formatScore(item.quality_score_calibrated ?? item.quality_score)}
               </span>
             </div>
             <strong>{item.batch_label || item.prompt}</strong>
@@ -221,9 +223,11 @@ export function GalleryPanel({
                           })}
                       </span>
                       <span className="history-score">
-                        {formatScore(
-                          representative.quality_score_calibrated ?? representative.quality_score,
-                        )}
+                        {representative.media_type === "3d"
+                          ? t("形状検査 {score}", { score: formatScore(representative.quality_score) })
+                          : formatScore(
+                            representative.quality_score_calibrated ?? representative.quality_score,
+                          )}
                       </span>
                     </div>
                     <strong>{row.label || t("未分類")}</strong>

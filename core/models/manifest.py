@@ -192,7 +192,23 @@ class ModelManifest(BaseModel):
 
     @model_validator(mode="after")
     def validate_manifest(self) -> "ModelManifest":
-        if not self.local_path and not self.remote_ref:
+        if self.runtime == "gnm_body_preview":
+            # This one fixed local worker's source and weight are configured
+            # only by the operator environment, never by a request or a
+            # downloadable model manifest. It must not become a default.
+            if (
+                self.id != "gnm-body-preview-local"
+                or self.loader != "gnm_body_loader"
+                or self.provider != "local"
+                or self.media_type != "3d"
+                or self.task_type != "text-to-3d"
+                or self.is_default
+                or self.download is not None
+                or self.local_path is not None
+                or self.remote_ref is not None
+            ):
+                raise ValueError("GNM Body requires the fixed, opt-in local preview manifest.")
+        elif not self.local_path and not self.remote_ref:
             raise ValueError("Model manifest requires local_path or remote_ref.")
         seen_aliases: set[str] = set()
         for alias in self.aliases:
